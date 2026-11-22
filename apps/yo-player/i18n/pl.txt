@@ -320,3 +320,5 @@
 314	aby pisać
 315	nieznany link lub ID
 316	±1 min
+317	Kanały
+318	Nowe filmy

@@ -320,3 +320,5 @@
 314	tuşuna bas
 315	tanınmayan bağlantı veya kimlik
 316	±1 dk
+317	Kanallar
+318	Yeni videolar

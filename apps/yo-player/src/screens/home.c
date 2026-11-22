@@ -45,6 +45,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <limits.h>             // (V3.1.1) INT_MAX: an upload without an age goes last
 
 // The page is Bild 4's: the cards from x 176, next to the collapsed rail, under a one-line header. On the
 // left of that line the page title (on Trending its three categories follow as chips, on Live its six); on
@@ -132,6 +133,17 @@ static int isLiveCategory(int category)
 // L1/R1 ring - the rail leads there
 #define HOME_DOWNLOADS   (HOME_LIVE_FIRST + LIVE_COUNT)
 static unsigned downloadsRevisionSeen;
+
+// (V3.1.1) New videos: the newest videos of the channels followed, together, newest first - Subscriptions' second
+// chip beside the channel tiles (asked for on GitHub: "a screen that shows new videos from the channels I subscribe
+// to right away"). Not cached, as Live is not: what is new changes, and a cache slot is a SearchResults (about
+// 170 KB) that 4K playback cannot spare; a page older than NEW_MAX_AGE_US is fetched again on the way back. In the
+// L1/R1 ring it sits between Subscriptions and Continue watching (switchCategory); the rail's star opens the one of
+// the two that was on screen last (settings.txt subscriptions-view=).
+#define HOME_NEW         (HOME_DOWNLOADS + 1)
+#define NEW_MAX_AGE_US   (15ull * 60ull * 1000000ull)
+static const char *SubsChipNames[2] = { N_("Channels"), N_("New videos") };
+static int subsNewRevisionSeen;   // the subscriptions the New videos page on screen was built from
 static char     pendingDeleteId[16];   // the download the notice asks about ...
 static char     pendingMoveId[16];     // ... or the one it asks to move into the XMB
 static char     pendingCancelId[16];   // ... or the one on its way it asks to stop (V3.0.0)
@@ -168,6 +180,7 @@ static struct {
    char      pendingUnsubId[CHANNEL_ID_LEN];   // what the confirmation is about, copied out of the tile
    char      pendingUnsubName[CHANNEL_NAME_LEN];
    uint64_t  liveLoadedUs;                     // when the Live page on screen asked for its first page
+   uint64_t  newLoadedUs;                      // (V3.1.1) ... and the New videos page
    int       liveChipPad;                      // the Live chips' padding, and the run of them the header
    int       liveChipFirst, liveChipLast;      //   has room for (fitLiveChips)
 } home;
@@ -182,6 +195,7 @@ static HomeList homeList;                       // (Test 15) the list view's sta
 static UiDigits pageDigits;                     // ... round the numbers, which step in equal cells
 static Label    chipLabels[TREND_COUNT];        // Trending's categories, rendered white and tinted per state
 static Label    liveChipLabels[LIVE_COUNT];     // Live's, likewise
+static Label    subsChipLabels[2];              // (V3.1.1) Subscriptions': Channels, New videos
 static Label    noticeLabel;
 static UiHints  closeHints, confirmHints;       // the notice's answers: X Close, or X Unsubscribe / O Cancel
 static UiHints  interruptedHints;               // (V3.0.0) X Restart, Triangle Delete, O Later
@@ -309,6 +323,94 @@ static int fetchSubscriptionsFromFeed(const char *token, SearchResults *out)
    return rc;
 }
 
+// (V3.1.1) How long ago a video came out, in seconds, from YouTube's own words for it ("3 hours ago", "Streamed 2 days
+// ago", "1 month ago" - the parsers ask in English). A live stream and a premiere still to come are newer than
+// anything (-1), as YouTube's own feed puts them first; words without an age go after everything that has one.
+static int uploadAgeSeconds(const SearchResult *video)
+{
+   if (video->isLive) return -1;
+   const char *text = video->published;
+   if (strstr(text, "Premieres") || strstr(text, "Scheduled") || strstr(text, "Upcoming")) return -1;
+   const char *at = text;
+   while (*at && (*at < '0' || *at > '9')) at++;
+   if (!*at) return INT_MAX;
+   long count = strtol(at, (char **)&at, 10);
+   while (*at == ' ') at++;
+   static const struct { const char *unit; int seconds; } UNITS[] = {
+      { "second", 1 }, { "minute", 60 }, { "hour", 3600 }, { "day", 86400 }, { "week", 604800 },
+      { "month", 2629800 }, { "year", 31557600 },
+   };
+   for (unsigned u = 0; u < sizeof UNITS / sizeof UNITS[0]; u++)
+      if (strncmp(at, UNITS[u].unit, strlen(UNITS[u].unit)) == 0) {
+         long long seconds = (long long)count * UNITS[u].seconds;
+         return seconds >= INT_MAX ? INT_MAX - 1 : (int)seconds;
+      }
+   return INT_MAX;
+}
+
+// (V3.1.1) New videos while signed out: every followed channel's page (getChannelVideos - one request a channel, as the
+// channel tiles ask for), their videos merged and ordered by age, newest first; videos of the same age keep the order
+// they came in, a channel's own order channel after channel. The page holds the newest MAX_SEARCH_RESULTS of them all.
+// A run that was cut short counts as failed, as the channel tiles' does: shown, it would be taken for the whole feed.
+// Signed in, it is the account's subscription feed instead (homeFetch), which YouTube orders itself.
+static int uploadAges[MAX_SEARCH_RESULTS];   // the grid worker's, beside the items it fills: one fetch runs at a time
+
+static int fetchSubscriptionUploads(SearchResults *out)
+{
+   memset(out, 0, sizeof *out);
+   Subscription *channels = (Subscription *)malloc(MAX_SUBSCRIPTIONS * sizeof *channels);
+   if (!channels) return -1;
+   int channelCount = getSubscriptionList(channels, MAX_SUBSCRIPTIONS);
+   if (channelCount <= 0) { free(channels); return -1; }   // 0 = none, -1 = unreadable; neither is a feed
+   SearchResults *page = (SearchResults *)malloc(sizeof *page);
+   if (!page) { free(channels); return -1; }
+
+   int aborted = 0, read = 0, found = 0;
+   for (int c = 0; c < channelCount; c++) {
+      if (gridStopRequested(&home.grid)) { aborted = 1; break; }
+      if (getChannelVideos(channels[c].id, NULL, page) != 0) continue;
+      read++;
+      const char *name = page->channelName[0] ? page->channelName : channels[c].name;
+      for (int i = 0; i < page->count; i++) {
+         SearchResult video = page->items[i];
+         if (!video.videoId[0]) continue;
+         found++;
+         if (!video.channelId[0]) strCopy(video.channelId, sizeof video.channelId, channels[c].id);
+         if (!video.author[0] && name[0]) strCopy(video.author, sizeof video.author, name);
+         int age = uploadAgeSeconds(&video), slot = out->count;
+         if (slot == MAX_SEARCH_RESULTS) {   // full: it takes the oldest one's place, if it is newer
+            slot = 0;
+            for (int k = 1; k < out->count; k++) if (uploadAges[k] > uploadAges[slot]) slot = k;
+            if (age >= uploadAges[slot]) continue;
+         } else {
+            out->count++;
+         }
+         out->items[slot] = video;
+         uploadAges[slot] = age;
+      }
+   }
+   free(page);
+   free(channels);
+   if (aborted) return -1;
+
+   // newest first, by insertion: stable, so videos of the same age stay in the order they came
+   for (int i = 1; i < out->count; i++) {
+      SearchResult video = out->items[i];
+      int age = uploadAges[i], j = i - 1;
+      while (j >= 0 && uploadAges[j] > age) {
+         out->items[j + 1] = out->items[j];
+         uploadAges[j + 1] = uploadAges[j];
+         j--;
+      }
+      out->items[j + 1] = video;
+      uploadAges[j + 1] = age;
+   }
+   out->continuation[0] = 0;   // every channel's page is in: there is no next page
+   logInfo("[home] new videos: %d of %d channels read, %d videos, the newest %d of them shown\n", read, channelCount,
+           found, out->count);
+   return out->count > 0 ? 0 : -1;
+}
+
 // The Watch Later tag on a card: the account's list while signed in, the console's otherwise.
 static int tileInWatchLater(const char *videoId)
 {
@@ -331,6 +433,8 @@ static int homeFetch(const char *token, SearchResults *out, void *user)
    if (category == HOME_FORYOU)     return getAccountFeed(ACCOUNT_FEED_HOME, token, out);
    if (category == HOME_SUBS)
       return signedIn ? fetchAccountSubscriptionChannels(token, out) : fetchSubscriptionChannels(out);
+   if (category == HOME_NEW)   // (V3.1.1) the account's feed of its channels' uploads, or the console's channels'
+      return signedIn ? getAccountFeed(ACCOUNT_FEED_SUBSCRIPTIONS, token, out) : fetchSubscriptionUploads(out);
    if (category == HOME_CONTINUE)   return getContinueWatching(out) > 0 ? 0 : -1;
    if (category == HOME_DOWNLOADS)  return listDownloads(out) > 0 ? 0 : -1;
    if (category == HOME_WATCHLATER)
@@ -469,7 +573,8 @@ static void setHeading(void)
 {
    char heading[128];
    if      (home.category == HOME_FORYOU)     snprintf(heading, sizeof heading, "%s", tr("For you"));
-   else if (home.category == HOME_SUBS)       snprintf(heading, sizeof heading, "%s", tr("Subscriptions"));
+   else if (home.category == HOME_SUBS ||
+            home.category == HOME_NEW)        snprintf(heading, sizeof heading, "%s", tr("Subscriptions"));   // + chips
    else if (home.category == HOME_CONTINUE)   snprintf(heading, sizeof heading, "%s", tr("Continue watching"));
    else if (home.category == HOME_WATCHLATER) snprintf(heading, sizeof heading, "%s", tr("Watch Later"));
    else if (home.category == HOME_HISTORY)    snprintf(heading, sizeof heading, "%s", tr("History"));
@@ -512,6 +617,11 @@ static void loadCategory(void)
       setGridSource(&home.grid, homeFetch, NULL);
       return;
    }
+   if (home.category == HOME_NEW) {   // never cached: what is new changes (see HOME_NEW)
+      home.newLoadedUs = sys_time_get_system_time();
+      setGridSource(&home.grid, homeFetch, NULL);
+      return;
+   }
    if (categoryCached[home.category]) setGridCached(&home.grid, &categoryCache[home.category], homeFetch, NULL);
    else                               setGridSource(&home.grid, homeFetch, NULL);
 }
@@ -524,6 +634,7 @@ static SidebarItem itemForCategory(int category)
    if (isLiveCategory(category))    return SIDE_LIVE;
    if (category == HOME_FORYOU)     return SIDE_FORYOU;
    if (category == HOME_SUBS)       return SIDE_SUBS;
+   if (category == HOME_NEW)        return SIDE_SUBS;   // (V3.1.1) Subscriptions' second chip
    if (category == HOME_CONTINUE)   return SIDE_CONTINUE;
    if (category == HOME_WATCHLATER) return SIDE_LATER;
    if (category == HOME_HISTORY)    return SIDE_HISTORY;
@@ -539,7 +650,9 @@ static int categoryForItem(SidebarItem item)
    case SIDE_TRENDING: return home.category < TREND_COUNT ? home.category : 0;   // keep the trending tab you were on
    case SIDE_LIVE:     return isLiveCategory(home.category) ? home.category : HOME_LIVE_FIRST;   // or Popular
    case SIDE_FORYOU:   return HOME_FORYOU;
-   case SIDE_SUBS:     return HOME_SUBS;
+   case SIDE_SUBS:     // (V3.1.1) the chip on screen, or the one that was on screen last
+      if (home.category == HOME_SUBS || home.category == HOME_NEW) return home.category;
+      return getSubscriptionsVideos() ? HOME_NEW : HOME_SUBS;
    case SIDE_CONTINUE: return HOME_CONTINUE;
    case SIDE_LATER:    return HOME_WATCHLATER;
    case SIDE_HISTORY:  return HOME_HISTORY;
@@ -555,7 +668,8 @@ static int categoryForItem(SidebarItem item)
 // Trending list came back on the next visit.
 static void cacheCurrent(void)
 {
-   if (isLiveCategory(home.category) || home.category == HOME_DOWNLOADS || home.pendingReload) return;
+   if (isLiveCategory(home.category) || home.category == HOME_DOWNLOADS || home.category == HOME_NEW ||
+       home.pendingReload) return;
    if (gridStage(&home.grid) != GRID_READY || gridBusy(&home.grid)) return;   // don't copy mid-append
    categoryCache[home.category] = *gridResults(&home.grid);
    categoryCached[home.category] = 1;
@@ -699,17 +813,23 @@ static void openSelectedChannel(const SearchResult *item)
 }
 
 // L1/R1. Outside Live they walk the ring of the eight cached categories, Live not among them; on Live they walk
-// its six chips and never leave it.
+// its six chips and never leave it. (V3.1.1) New videos, not cached, has its place in the ring all the same: right
+// after Subscriptions, as its second chip - and the one of the two reached last is what the star opens from then on.
 static void switchCategory(int delta)
 {
    cacheCurrent();
    if (isLiveCategory(home.category))
       home.category = HOME_LIVE_FIRST + (home.category - HOME_LIVE_FIRST + delta + LIVE_COUNT) % LIVE_COUNT;
+   else if (home.category == HOME_NEW)
+      home.category = delta > 0 ? HOME_SUBS + 1 : HOME_SUBS;
+   else if ((home.category == HOME_SUBS && delta > 0) || (home.category == HOME_SUBS + 1 && delta < 0))
+      home.category = HOME_NEW;
    else {
       if (home.category >= HOME_CAT_COUNT) home.category = delta > 0 ? HOME_CAT_COUNT - 1 : 0;   // Downloads
       do home.category = (home.category + delta + HOME_CAT_COUNT) % HOME_CAT_COUNT;
       while (home.category == HOME_FORYOU && !isAccountSignedIn());   // nothing to show there signed out
    }
+   if (home.category == HOME_SUBS || home.category == HOME_NEW) setSubscriptionsVideos(home.category == HOME_NEW);
    loadCategory();
 }
 
@@ -840,6 +960,8 @@ static void initHome(void)
       uiInitLabel(&chipLabels[c], CHIP_WEIGHT, 0, 0, AUTO, CHIP_SIZE, TEXT_TINTABLE, TEXT_NOWRAP, tr(TrendingNames[c]));
    for (int c = 0; c < LIVE_COUNT; c++)
       uiInitLabel(&liveChipLabels[c], CHIP_WEIGHT, 0, 0, AUTO, CHIP_SIZE, TEXT_TINTABLE, TEXT_NOWRAP, tr(LiveNames[c]));
+   for (int c = 0; c < 2; c++)   // (V3.1.1)
+      uiInitLabel(&subsChipLabels[c], CHIP_WEIGHT, 0, 0, AUTO, CHIP_SIZE, TEXT_TINTABLE, TEXT_NOWRAP, tr(SubsChipNames[c]));
    home.liveChipPad   = CHIP_PAD_X;   // as designed until a Live heading works out what fits (fitLiveChips)
    home.liveChipFirst = 0;
    home.liveChipLast  = LIVE_COUNT - 1;
@@ -884,6 +1006,9 @@ static void initHome(void)
    home.forYouAfterSignIn = 0;
    home.category = homeStartCategory;   // Subscriptions - the account's, while signed in (or the page a new language
    homeStartCategory = HOME_SUBS;       // rebuilt, V3.1.0)
+   // (V3.1.1) Subscriptions as it was left: the channel tiles, or New videos
+   if (home.category == HOME_SUBS && getSubscriptionsVideos()) home.category = HOME_NEW;
+   subsNewRevisionSeen = getSubscriptionsRevision();
    homeLanguageSeen = i18nRevision();
    loadCategory();
 }
@@ -978,7 +1103,7 @@ static int actOnSection(int section)
    int category = -1;
    switch (section) {
    case HOME_SECTION_FOR_YOU:       category = HOME_FORYOU;     break;
-   case HOME_SECTION_SUBSCRIPTIONS: category = HOME_SUBS;       break;
+   case HOME_SECTION_SUBSCRIPTIONS: category = HOME_NEW;        break;   // (V3.1.1) its row says "Newest uploads first"
    case HOME_SECTION_WATCH_LATER:   category = HOME_WATCHLATER; break;
    case HOME_SECTION_HISTORY:       category = HOME_HISTORY;    break;
    case HOME_SECTION_LIKED:         onAccountPlaylistOpened("LL", tr("Liked videos")); return 1;
@@ -1168,6 +1293,7 @@ static void updateHome(void)
    // the feed on screen now reflects these revisions - only at this point is a change really "seen"
    if (!gridBusy(&home.grid)) {
       if (home.category == HOME_SUBS)       subsRevisionSeen = getSubscriptionsRevision();
+      if (home.category == HOME_NEW)        subsNewRevisionSeen = getSubscriptionsRevision();   // (V3.1.1)
       if (home.category == HOME_WATCHLATER) watchLaterRevisionSeen = getWatchLaterRevision();
       if (home.category == HOME_HISTORY ||
           home.category == HOME_CONTINUE)   historyRevisionSeen = getWatchHistoryRevision();
@@ -1368,6 +1494,18 @@ static void drawLiveChips(int x)
    }
 }
 
+// (V3.1.1) Subscriptions' two chips after its title, Channels and New videos: both where there is room before the
+// top hint row, else only the one on screen - which is always drawn, as Live's is.
+static void drawSubsChips(int x)
+{
+   int active = home.category == HOME_NEW ? 1 : 0, limit = hintsTopLeft() - TITLE_GAP;
+   int both = subsChipLabels[0].tt.tex.w + subsChipLabels[1].tt.tex.w + 4 * CHIP_PAD_X + CHIP_GAP;
+   for (int c = 0; c < 2; c++) {
+      if (subsChipLabels[c].tt.tex.w <= 0 || (x + both > limit && c != active)) continue;
+      x += drawChip(&subsChipLabels[c], x, CHIP_PAD_X, c == active) + CHIP_GAP;
+   }
+}
+
 // "Page 3 / 12+" with its right edge at `right`: the word and the "+" are labels, the numbers equal-width
 // digits, so turning a page re-renders nothing and the line does not wobble.
 static void drawPageCounter(int right)
@@ -1399,6 +1537,7 @@ static void drawHeader(void)
    int chipsX = CONTENT_X + titleLabel.tt.tex.w + CHIP_TITLE_GAP;
    if      (home.category < TREND_COUNT)     drawTrendingChips(chipsX);
    else if (isLiveCategory(home.category))   drawLiveChips(chipsX);
+   else if (home.category == HOME_SUBS || home.category == HOME_NEW) drawSubsChips(chipsX);
    if (gridStage(&home.grid) == GRID_READY) drawPageCounter(pageRight());
 
    Font *clockFont = uiGetFont(UI_WEIGHT_BOLD);
@@ -1527,9 +1666,17 @@ static void resumeHome(void)
       }
    }
 
+   // (V3.1.1) New videos, likewise, after NEW_MAX_AGE_US - or at once when a channel was followed or left meanwhile
+   int newStale = home.category == HOME_NEW && gridStage(&home.grid) == GRID_READY &&
+                  (getSubscriptionsRevision() != subsNewRevisionSeen ||
+                   sys_time_get_system_time() - home.newLoadedUs >= NEW_MAX_AGE_US);
+   if (newStale) logInfo("[home] New videos page is %d min old or its channels changed: it reloads\n",
+                         (int)((sys_time_get_system_time() - home.newLoadedUs) / 60000000ull));
+
    home.forYouAfterSignIn = 0;   // whatever came of it: the next resume is not about that sign-in
 
-   int showingStale = (subsStale && home.category == HOME_SUBS) ||
+   int showingStale = (subsStale && home.category == HOME_SUBS) || newStale ||
+                      ((changesStale || accountStale) && home.category == HOME_NEW) ||
                       (laterStale && home.category == HOME_WATCHLATER) ||
                       (historyStale && (home.category == HOME_HISTORY || home.category == HOME_CONTINUE)) ||
                       (playlistStale && home.category == HOME_PLAYLIST) ||
@@ -1566,6 +1713,7 @@ static void termHome(void)
    uiFreeDigits(&pageDigits);
    for (int c = 0; c < TREND_COUNT; c++) freeLabel(&chipLabels[c]);
    for (int c = 0; c < LIVE_COUNT; c++) freeLabel(&liveChipLabels[c]);
+   for (int c = 0; c < 2; c++) freeLabel(&subsChipLabels[c]);
    freeLabel(&noticeLabel);
    uiTermHints(&closeHints);
    uiTermHints(&confirmHints);

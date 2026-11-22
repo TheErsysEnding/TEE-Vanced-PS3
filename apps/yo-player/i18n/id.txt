@@ -320,3 +320,5 @@
 314	untuk mengetik
 315	tautan atau ID tidak dikenal
 316	±1 mnt
+317	Kanal
+318	Video baru

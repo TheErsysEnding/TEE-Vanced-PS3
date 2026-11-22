@@ -320,3 +320,5 @@
 314	zum Tippen
 315	unbekannter Link oder ID
 316	±1 Min.
+317	Kanäle
+318	Neue Videos

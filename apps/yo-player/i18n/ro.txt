@@ -320,3 +320,5 @@
 314	pentru a scrie
 315	link sau ID necunoscut
 316	±1 min
+317	Canale
+318	Videoclipuri noi

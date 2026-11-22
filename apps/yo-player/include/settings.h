@@ -50,6 +50,10 @@ int setDownloadQuality(int quality);
 // setQualityCap changes it and saves it (0 saved, -1 not saved - the cap still applies for this run).
 int getQualityCap(void);
 int getUpdateCheck(void);   // (V3.0.0 Test 12) settings.txt update-check=: 1 on (the default), 0 off (update-check.h)
+// (V3.1.1) settings.txt subscriptions-view=channels|videos: what Subscriptions opens with - a tile per channel (0, the
+// default) or the channels' newest videos together (1). The set saves it, once it changed.
+int getSubscriptionsVideos(void);
+int setSubscriptionsVideos(int videos);
 int setQualityCap(int height);
 
 // ---- content region ----

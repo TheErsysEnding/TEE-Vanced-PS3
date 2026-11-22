@@ -321,3 +321,5 @@
 314	para escribir
 315	enlace o ID no reconocido
 316	±1 min
+317	Canales
+318	Videos nuevos

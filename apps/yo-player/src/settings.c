@@ -67,6 +67,10 @@ static const char *DEFAULT_SETTINGS =
    "# on = at every start, read the newest release's version from the app's GitHub page and say when a newer\n"
    "# one is out (nothing is downloaded); off = never ask GitHub.\n"
    "\n"
+   "subscriptions-view=channels\n"
+   "# what Subscriptions opens with: channels = a tile for every channel you follow, videos = their newest videos\n"
+   "# together, newest first. The app sets it too: L1/R1 between the two, the one you were on last is kept.\n"
+   "\n"
    SUBTITLE_SETTING_BLOCK
    "\n"
    "subtitle-color=white\n"
@@ -86,6 +90,7 @@ static int downloadQuality = 0;   // download-quality=: the R3 page's last choic
 static int qualityCap = 0;   // quality=: the highest video height to play, 0 = auto
 static char subtitleLanguage[12] = "auto";   // (V3.0.0) subtitle-language=: off, auto or a code (V3.0.3: auto)
 static int updateCheck = 1;                  // (V3.0.0 Test 12) update-check=: on / off
+static int subscriptionsVideos = 0;          // (V3.1.1) subscriptions-view=: channels (0) / videos (1)
 static int displaySyncByFlips = 1;           // (V3.1.0 Test 3) display-sync=: flips / wall
 static int logAsync = 1;                     // ... log=: async / sync
 static int vp9ReleaseEarly = 1;              // ... vp9-release=: early / late (not in the file: the bench's A/B)
@@ -358,6 +363,12 @@ void loadSettings(void)
       else logWarn("[settings] subtitle-language takes off, auto or a code such as cs, using auto\n");
    }
    loadSubtitleStyle(text);   // (V3.0.3)
+   const char *view = findSettingValue(text, "subscriptions-view");   // (V3.1.1)
+   if (view) {
+      if      (settingValueEquals(view, "channels")) subscriptionsVideos = 0;
+      else if (settingValueEquals(view, "videos"))   subscriptionsVideos = 1;
+      else logWarn("[settings] subscriptions-view takes channels or videos, using channels\n");
+   }
    const char *update = findSettingValue(text, "update-check");
    if (update) {
       if      (settingValueEquals(update, "on"))  updateCheck = 1;
@@ -503,6 +514,15 @@ int saveLanguageSetting(const char *code)
 
 int getQualityCap(void) { return qualityCap; }
 int getUpdateCheck(void) { return updateCheck; }
+
+int getSubscriptionsVideos(void) { return subscriptionsVideos; }
+int setSubscriptionsVideos(int videos)
+{
+   videos = videos != 0;
+   if (videos == subscriptionsVideos) return 0;
+   subscriptionsVideos = videos;
+   return saveSetting("subscriptions-view", videos ? "videos" : "channels");
+}
 
 int setQualityCap(int height)
 {

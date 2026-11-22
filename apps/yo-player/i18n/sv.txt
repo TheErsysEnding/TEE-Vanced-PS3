@@ -320,3 +320,5 @@
 314	för att skriva
 315	okänd länk eller okänt ID
 316	±1 min
+317	Kanaler
+318	Nya videor

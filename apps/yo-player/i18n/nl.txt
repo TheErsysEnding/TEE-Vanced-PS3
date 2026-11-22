@@ -320,3 +320,5 @@
 314	om te typen
 315	onbekende link of ID
 316	±1 min
+317	Kanalen
+318	Nieuwe video's
