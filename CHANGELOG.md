@@ -29,6 +29,22 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   for 30 s without a stall; then it steps up again. Auto picked again in the menu starts from the top. A quality
   picked by hand stays: only the pause applies. Live streams (segments) are not affected.
 - R3's panel has a Net line: what is in ahead, the download against the media's rate, Auto's cap.
+- The TEE Decoder needs its input faster than it plays: on a line below the media's rate it never began - "no SPE
+  answered for 2000 ms (0 pictures done)", flushed, again, "Loading..." for good (RPCS3 at 3.5 Mbit/s for 4.8; TEE's
+  console did the same on WLAN). With Auto a player without its first picture after 8 s whose download is slower
+  than the media (or after 16 s whatever the speed) steps down too, keeping the saved position.
+- A pause of 1.5 s or more ends with a seek to where it stood. Pausing longer than 2 s made the TEE Decoder say "no
+  SPE answered" (its pictures not taken meanwhile); it went on from the next key frame, ahead of the sound, the
+  player waited and took none of its pictures, and it stopped again - one picture for good, also on TEE's console
+  ("0 pictures shown of 30 due ... 7 of 8 ready"). The seek lands on the key frame before: a few seconds play again.
+- `net-throttle=<kbps>[,<seconds>[,<after>]]` in settings.txt (not in the file): a slow line to test with, every
+  stream's bytes together, for that long from that time on.
+- Checked in RPCS3 (162-edfad8a): 1080p60 at 3.5 Mbit/s - no first picture, 720p60 after 8.4 s, 60 pictures a second;
+  the line fast again, 1080p60 after 115 s (11.6 Mbit/s measured), 60 a second. 1.5 Mbit/s in the middle with Auto:
+  1080p60 played on from its 20 s buffer, 720p60 when it ran dry, 480p30 15 s later, "Slow connection: 720p" shown
+  with the new picture. 1.5 Mbit/s with quality=1080: the spinner for 9 s, then on from 3 s back at 60 a second, no
+  decoder stop. The H.264 ring took 14 MB for 1080p60 (34 MB of user memory free with the TEE Decoder open).
+  Not on a console yet.
 
 **V3.1.1 Test 3 Feed** (2026-11-22): New videos - the newest videos of the channels you follow, together.
 - Asked for on GitHub: "a screen that shows new videos from the channels I subscribe to right away". Subscriptions
