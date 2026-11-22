@@ -54,6 +54,9 @@ int getUpdateCheck(void);   // (V3.0.0 Test 12) settings.txt update-check=: 1 on
 // default) or the channels' newest videos together (1). The set saves it, once it changed.
 int getSubscriptionsVideos(void);
 int setSubscriptionsVideos(int videos);
+// (V3.1.1 Test 4) settings.txt net-throttle=<kbps>[,<seconds>]: a slow line to test with (http.h setHttpStreamThrottle),
+// kbit/s (0: none) and for how long from the start (0: for good). Not in the file.
+int getNetThrottle(int *seconds);
 int setQualityCap(int height);
 
 // ---- content region ----

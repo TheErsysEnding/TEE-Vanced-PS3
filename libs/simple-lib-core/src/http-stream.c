@@ -109,6 +109,12 @@ struct HttpStream {
 
 static __thread uint64_t threadRingMax;   // (V3.1.1 Test 4) setHttpStreamRingMax, for the streams this thread opens
 
+// (V3.1.1 Test 4) setHttpStreamThrottle: one slow line all streams share, to test with - when it is free again (guarded
+// by streamsLock), its rate in kbit/s (0: off) and until when it lasts
+static uint64_t        throttleFreeUs;
+static volatile uint32_t throttleKbps;
+static volatile uint64_t throttleUntilUs;
+
 static HttpStream   streams[MAX_STREAMS];
 static sys_lwmutex_t streamsLock;         // guards the streams[] slot registry (open/close)
 static volatile int streamsLockState;    // 0 uninit, 1 creating, 2 ready
@@ -394,6 +400,17 @@ static void prefetchThread(uint64_t arg)
       if (windowLeft < chunk) chunk = (size_t)windowLeft;
       uint64_t tRead = sys_time_get_system_time();
       int64_t got = transport->read(stream->conn, stream->ring + slot, chunk);
+      // (V3.1.1 Test 4) a test line: the chunk takes as long as it would on it - inside the read's time, so the speed
+      // measured below is the line's
+      if (got > 0 && throttleKbps && sys_time_get_system_time() < throttleUntilUs) {
+         uint64_t costUs = (uint64_t)got * 8000ull / throttleKbps, nowUs = sys_time_get_system_time();
+         lock(&streamsLock);
+         uint64_t startUs = throttleFreeUs > nowUs ? throttleFreeUs : nowUs;
+         throttleFreeUs = startUs + costUs;
+         uint64_t waitUs = throttleFreeUs - nowUs;
+         unlock(&streamsLock);
+         sleepMs((int)((waitUs + 999) / 1000));
+      }
       uint64_t readUs = sys_time_get_system_time() - tRead;
       uint64_t readMs = readUs / 1000;
       if (got > 0) {   // (V3.1.1 Test 4) the download speed: what came in over the time spent waiting for it
@@ -475,6 +492,14 @@ static uint64_t ringSizeFor(const char *url)
 }
 
 void setHttpStreamRingMax(uint64_t bytes) { threadRingMax = bytes; }
+
+void setHttpStreamThrottle(uint32_t kbps, uint32_t seconds)
+{
+   throttleUntilUs = kbps ? sys_time_get_system_time() + (seconds ? seconds : 86400u) * 1000000ull : 0;
+   throttleKbps = kbps;
+   if (kbps) logInfo("[http] a test line of %u kbit/s for the streams, %s%u s\n", kbps, seconds ? "for " : "for good: ",
+                     seconds ? seconds : 86400u);
+}
 
 HttpStream *openHttpStream(const char *url)
 {

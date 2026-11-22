@@ -70,6 +70,10 @@ typedef struct {
 } HttpStreamHealth;
 void        getHttpStreamHealth(HttpStreamHealth *out);
 
+// (V3.1.1 Test 4) a slow line to test with: every stream's bytes, together, at most `kbps` kbit/s, for `seconds` from
+// now (0: for good); kbps 0 turns it off. settings.txt net-throttle=<kbps>[,<seconds>] (main.c), not in the file.
+void        setHttpStreamThrottle(uint32_t kbps, uint32_t seconds);
+
 // section: setup
 
 int  isHttpUrl(const char *path);   // true for an http:// or https:// url
