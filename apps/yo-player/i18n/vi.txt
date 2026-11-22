@@ -322,3 +322,4 @@
 316	±1 phút
 317	Kênh
 318	Video mới
+319	Kết nối chậm: %dp

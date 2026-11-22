@@ -43,6 +43,7 @@
 #include "ui/console-glyphs.h" // the Triangle glyph on the skip prompt
 #include "dbg.h"                // logInfo/logError (bridge)
 #include "bench.h"              // (V3.1.0 Test 3) a bench run's own settings, and what the bench reads of the screen
+#include "http.h"               // (V3.1.1 Test 4) the streams' rings and how they keep up (updateNetwork)
 
 #include <string.h>
 #include <stdlib.h>
@@ -315,6 +316,13 @@ static struct {
    VideoPlayer     *player;
    int              screenW, screenH;
    int              firstFrameSeen;   // a real frame has been presented (loading status ends, save is safe)
+   // (V3.1.1 Test 4) the network (updateNetwork): paused while a stream catches up - since when, and whether the
+   // viewer had paused (X while it waits changes that) - the last two stalls, Auto's last step, and since when the
+   // download has been too slow for the quality playing / fast enough for the next one up (0: it is not)
+   int              netBuffering, netUserPaused;
+   uint64_t         netBufferingSinceUs;
+   uint64_t         netStallUs[2];
+   uint64_t         netLastStepUs, netSlowSinceUs, netFastSinceUs;
    int              showStats;        // R3 toggles a debug overlay
    char             title[256];        // resolved video title (worker sets, UI reads after adoption)
    char             description[2048]; // resolved video description (worker sets, UI reads after adoption)
@@ -463,7 +471,7 @@ static struct {
    LegendPlace      legendPlace;
 } state;
 
-#define STAT_LINES 5   // video, frame rate and decoder, audio, time - and how to put the panel away
+#define STAT_LINES 6   // video, frame rate and decoder, audio, time, (V3.1.1 Test 4) the network - and how to put it away
 // R3's stats panel: in body text, on a panel under the title block and clear of the volume plate below it
 #define STATS_TEXT_SIZE    UI_BODY_SIZE
 #define STATS_TEXT_WEIGHT  UI_BODY_WEIGHT
@@ -622,6 +630,15 @@ static int trackAudioItag(int i, int vp9)
 }
 
 // (Test 14) a player for these streams: with the 1080p VP9 stream beside a 1440p one that has it
+// (V3.1.1 Test 4) the most Auto plays for the rest of the session, since the network was too slow for more (0: no
+// such limit) - kept across videos, so the next one does not start where this one could not keep up (updateNetwork)
+static int netCapHeight;
+
+// (V3.1.1 Test 4) the most an H.264 stream's ring may take (http.h setHttpStreamRingMax): 20 s of a 1080p60 stream ahead
+// of the picture instead of 2.7. With the TEE Decoder open at 1080p some 44 MB stay free; VP9 and 4K, whose memory is
+// spoken for, keep their 4 MB rings.
+#define PLAY_H264_RING_MAX (16ull * 1024 * 1024)
+
 static VideoPlayer *openPlayer(const char *videoUrl, const char *audioUrl)
 {
    const char *low = NULL;
@@ -632,8 +649,16 @@ static VideoPlayer *openPlayer(const char *videoUrl, const char *audioUrl)
          state.vp9LowW = state.vp9Pairs[i].lowW;
          state.vp9LowH = state.vp9Pairs[i].lowH;
       }
-   return createVideoPlayerVp9(videoUrl, low, audioUrl, allocGfxVideoBuffer, freeGfxVideoBuffer);
+   // (V3.1.1 Test 4) googlevideo names the container: H.264 comes as mp4, VP9 as webm
+   setHttpStreamRingMax(!low && strstr(videoUrl, "mime=video%2Fmp4") ? PLAY_H264_RING_MAX : 0);
+   VideoPlayer *player = createVideoPlayerVp9(videoUrl, low, audioUrl, allocGfxVideoBuffer, freeGfxVideoBuffer);
+   setHttpStreamRingMax(0);
+   return player;
 }
+
+// (V3.1.1 Test 4) whether the viewer has the video paused - not the player, which also stands while the network catches
+// up (updateNetwork): the hints, the controls and an audio switch go by this
+static int viewerPaused(void) { return state.netBuffering ? state.netUserPaused : isVideoPaused(state.player); }
 
 static VideoPlayer *createPlayerFor(const StreamFormat *video, const StreamFormat *audio, long playSq)
 {
@@ -693,7 +718,13 @@ static void worker(uint64_t arg)
    if (strncmp(requestedInput, LOCAL_INPUT_PREFIX, strlen(LOCAL_INPUT_PREFIX)) == 0) {
       for (int i = 0; i < info->formatCount && !video; i++) if (info->formats[i].hasVideo) video = &info->formats[i];
    } else {
-      video = pickVideoForPlayback(info, teeUsable, benchRun ? bench.qualityCap : getQualityCap());   // (V3.1.0 Test 3)
+      // (V3.1.1 Test 4) with Auto, not above what the network kept up with earlier in the session (netCapHeight)
+      int cap = benchRun ? bench.qualityCap : getQualityCap();
+      if (!benchRun && !cap && netCapHeight) {
+         cap = netCapHeight;
+         logInfo("[net] Auto starts at most at %dp: the connection was too slow for more earlier\n", cap);
+      }
+      video = pickVideoForPlayback(info, teeUsable, cap);   // (V3.1.0 Test 3)
    }
    if (!video) { fail(tr("no playable mp4 video")); goto done; }
 
@@ -1200,7 +1231,7 @@ static void switchAudioTrack(int target)
    state.switchTarget = target;
    state.switchPending = 1;
    state.switchReverting = 0;
-   state.switchWasPaused = isVideoPaused(state.player);
+   state.switchWasPaused = viewerPaused();
    state.switchStartSec = state.seeking ? state.seekTarget : getVideoPositionSeconds(state.player);
    state.seeking = 0;   // the rebuilt player starts at the scrub target; there is nothing left to apply
 
@@ -1536,7 +1567,9 @@ static void handlePlaybackInput(void)
       showControls();
       // Replay rebuilds the player (seekTo): there is no player left for the rest of this frame's input
       if (isVideoEnded(state.player)) { seekTo(0.0f, 0); return; }
-      setVideoPaused(state.player, !isVideoPaused(state.player));
+      // (V3.1.1 Test 4) while the network catches up the player stands either way: X says what happens after
+      if (state.netBuffering) state.netUserPaused = !state.netUserPaused;
+      else setVideoPaused(state.player, !isVideoPaused(state.player));
    }
 
    // Triangle belongs to the skip offer while that panel is up (see findSkipOffer); subtitles get it back
@@ -1906,6 +1939,7 @@ static void chooseQuality(int choice)
    if (state.qualityCount == 0) return;
    int index = choice < 0 ? autoQualityIndex() : choice;   // Auto plays the best one that is not VP9 (sorted best first)
    setQualityCap(choice < 0 ? 0 : state.qualities[index].height);
+   if (choice < 0) netCapHeight = 0;   // (V3.1.1 Test 4) Auto picked again: from the top, the network decides anew
    if (index == state.qualityPick) { showControls(); return; }
    if (state.threadActive || !state.player || state.stage != STAGE_PLAYING) { showToast(tr("Busy - try again")); return; }
 
@@ -2176,7 +2210,7 @@ static void layoutLegend(void)
 // as having none), so it stays only as Skip, while an offer stands, the one thing it does there.
 static void updateHintCaptions(void)
 {
-   const char *cross = isVideoEnded(state.player) ? tr("Replay") : isVideoPaused(state.player) ? tr("Play") : tr("Pause");
+   const char *cross = isVideoEnded(state.player) ? tr("Replay") : viewerPaused() ? tr("Play") : tr("Pause");
    uiSetHintCaption(&hudHints, HINT_CROSS, cross);
    uiSetHintCaption(&hudHints, HINT_SQUARE, tr("Audio track"));
    uiSetHintShown(&hudHints, HINT_SQUARE, state.audioTrackCount > 1);   // autoplay is in the options menu now
@@ -2199,6 +2233,165 @@ static void updateHud(void)
    if (state.sbReady && !state.legendBuilt) buildLegend();
    updateHintCaptions();
    layoutLegend();
+}
+
+// ---- (V3.1.1 Test 4) the network: a pause while it catches up, and Auto's step when it is too slow ----
+//
+// TEE on WLAN (2026-11-22): 700 - 800 KB/s came in, at times 377, for a 1080p60 stream that needs more, and the player
+// went on - the sound played, the picture showed 8 - 40 of its 60 pictures a second - so it looked like the app's
+// fault, not the connection's, and Auto never left 1080p. Now, the way YouTube does it:
+//   - a stream's reader that has waited NET_STALL_MS for bytes pauses picture and sound together, a spinner on the
+//     picture, until NET_RESUME_MS of every stream is in (or what its full buffer holds, or all of it) - then it plays
+//     on as the viewer had it: X meanwhile says pause or play for afterwards;
+//   - with Auto (quality=auto) a stall of NET_STEP_STALL_MS, a second stall within NET_STALL_WINDOW_US, or a download
+//     below NET_SLOW_PERCENT of the media's rate for NET_SLOW_US with less than NET_SLOW_AHEAD_MS in, steps down to the
+//     next quality at the position, with a word on screen. The step holds for the session (netCapHeight: the next
+//     video starts there too), until the download is NET_UP_PERCENT of the next quality up's rate for NET_UP_US
+//     without a stall for NET_UP_QUIET_US. A quality picked by hand is never changed: only the pause applies to it.
+// A live stream comes in segments (live-source.c), not through these streams: none of this applies to it.
+#define NET_STALL_MS        350
+#define NET_RESUME_MS       3000
+#define NET_STEP_STALL_MS   1500
+#define NET_STALL_WINDOW_US (60ull * 1000000ull)
+#define NET_SLOW_PERCENT    95
+#define NET_SLOW_US         (8ull * 1000000ull)
+#define NET_SLOW_AHEAD_MS   6000
+#define NET_STEP_GAP_US     (15ull * 1000000ull)
+#define NET_UP_PERCENT      160
+#define NET_UP_US           (30ull * 1000000ull)
+#define NET_UP_QUIET_US     (90ull * 1000000ull)
+
+// a numeric parameter of a googlevideo url ("clen", "dur" - its whole seconds), 0 when it has none
+static unsigned long long urlNumber(const char *url, const char *name)
+{
+   size_t length = strlen(name);
+   for (const char *at = strchr(url, '?'); at; at = strchr(at + 1, '&'))
+      if (strncmp(at + 1, name, length) == 0 && at[1 + length] == '=') return strtoull(at + 2 + length, NULL, 10);
+   return 0;
+}
+
+// the media rate of quality `index`'s stream, kbit/s, from its url (0: not known)
+static int qualityKbps(int index)
+{
+   unsigned long long bytes = urlNumber(state.qualities[index].url, "clen"), seconds = urlNumber(state.qualities[index].url, "dur");
+   return bytes && seconds ? (int)(bytes * 8ull / seconds / 1000ull) : 0;
+}
+
+// the next quality below the one playing that Auto may take (no VP9: it would bring a second stream), -1 for none
+static int lowerQualityIndex(void)
+{
+   if (state.qualityPick < 0) return -1;
+   const QualityChoice *now = &state.qualities[state.qualityPick];
+   for (int i = state.qualityPick + 1; i < state.qualityCount; i++) {
+      const QualityChoice *q = &state.qualities[i];
+      if (!q->isVp9 && (q->height < now->height || (q->height == now->height && q->fps < now->fps))) return i;
+   }
+   return -1;
+}
+
+// the nearest quality above the one playing, up to what Auto plays (autoQualityIndex), -1 for none
+static int higherQualityIndex(void)
+{
+   if (state.qualityPick < 0) return -1;
+   const QualityChoice *now = &state.qualities[state.qualityPick];
+   for (int i = state.qualityPick - 1; i >= autoQualityIndex(); i--) {
+      const QualityChoice *q = &state.qualities[i];
+      if (!q->isVp9 && (q->height > now->height || (q->height == now->height && q->fps > now->fps))) return i;
+   }
+   return -1;
+}
+
+// quality `index` at the position, as a pick in the list does - but not saved: Auto stays Auto
+static void netSwitchQuality(int index, const HttpStreamHealth *health, const char *why)
+{
+   const QualityChoice *quality = &state.qualities[index];
+   float at = getVideoPositionSeconds(state.player);
+   if (!state.isLive && !isBenchPlay()) setWatchedPosition(requestedInput, (int)at);
+   logInfo("[net] Auto: %dp%d -> %dp%d at %d s (%s; the download %d kbit/s for %d kbit/s of media, %d ms in)\n",
+           state.vidH, state.vidFps, quality->height, quality->fps, (int)at, why, health->linkKbps, health->mediaKbps,
+           health->aheadMs);
+   state.netLastStepUs = sys_time_get_system_time();
+   state.netSlowSinceUs = state.netFastSinceUs = 0;
+   state.netStallUs[0] = state.netStallUs[1] = 0;   // the stalls were the old quality's
+   state.netBuffering = 0;
+   setPlayingQuality(index);
+   reopenAt(at);
+}
+
+static void updateNetwork(void)
+{
+   if (state.stage != STAGE_PLAYING || !state.player || state.isLive || state.threadActive) return;
+   if (!state.firstFrameSeen || state.seeking || isVideoEnded(state.player)) {   // a pre-roll is loading anyway
+      if (state.netBuffering) { state.netBuffering = 0; setVideoPaused(state.player, state.netUserPaused); }
+      return;
+   }
+   HttpStreamHealth health;
+   getHttpStreamHealth(&health);
+   if (health.streams == 0) return;
+   uint64_t nowUs = sys_time_get_system_time();
+   int automatic = getQualityCap() == 0 && !isBenchPlay();
+
+   // the pause while the network catches up
+   if (!state.netBuffering) {
+      if (health.waitingMs >= NET_STALL_MS && !health.complete) {
+         state.netBuffering = 1;
+         state.netUserPaused = isVideoPaused(state.player);
+         state.netBufferingSinceUs = nowUs;
+         state.netStallUs[1] = state.netStallUs[0];
+         state.netStallUs[0] = nowUs;
+         setVideoPaused(state.player, 1);
+         logInfo("[net] a stream waits for bytes: paused (%d ms in, the download %d kbit/s for %d kbit/s of media)\n",
+                 health.aheadMs, health.linkKbps, health.mediaKbps);
+      }
+   } else {
+      int target = health.aheadFullMs > 0 && health.aheadFullMs < NET_RESUME_MS ? health.aheadFullMs : NET_RESUME_MS;
+      int stalledMs = (int)((nowUs - state.netBufferingSinceUs) / 1000);
+      if (health.complete || (health.waitingMs == 0 && health.aheadMs >= target)) {
+         state.netBuffering = 0;
+         setVideoPaused(state.player, state.netUserPaused);
+         logInfo("[net] %d ms in after %d ms: plays on\n", health.aheadMs, stalledMs);
+      } else if (automatic && stalledMs >= NET_STEP_STALL_MS && lowerQualityIndex() >= 0 &&
+                 nowUs - state.netLastStepUs >= NET_STEP_GAP_US) {
+         int lower = lowerQualityIndex();
+         netCapHeight = state.qualities[lower].height;
+         char word[96];
+         snprintf(word, sizeof word, tr("Slow connection: %dp"), state.qualities[lower].height);
+         showToast(word);
+         netSwitchQuality(lower, &health, "a stall that went on");
+         return;
+      }
+      return;
+   }
+
+   if (!automatic) return;
+
+   // a second stall within the minute, or a download slower than the media with little in: one step down
+   int lower = lowerQualityIndex();
+   int slow = health.speedPercent > 0 && health.speedPercent < NET_SLOW_PERCENT && health.aheadMs >= 0 &&
+              health.aheadMs < NET_SLOW_AHEAD_MS;
+   if (slow) { if (!state.netSlowSinceUs) state.netSlowSinceUs = nowUs; } else state.netSlowSinceUs = 0;
+   int twice = state.netStallUs[1] && nowUs - state.netStallUs[1] < NET_STALL_WINDOW_US;
+   if (lower >= 0 && nowUs - state.netLastStepUs >= NET_STEP_GAP_US &&
+       (twice || (state.netSlowSinceUs && nowUs - state.netSlowSinceUs >= NET_SLOW_US))) {
+      netCapHeight = state.qualities[lower].height;
+      char word[96];
+      snprintf(word, sizeof word, tr("Slow connection: %dp"), state.qualities[lower].height);
+      showToast(word);
+      state.netStallUs[0] = state.netStallUs[1] = 0;
+      netSwitchQuality(lower, &health, twice ? "two stalls within a minute" : "a download slower than the media");
+      return;
+   }
+
+   // fast enough again for the quality above, long enough and without a stall: one step up
+   int higher = netCapHeight ? higherQualityIndex() : -1;
+   int upKbps = higher >= 0 ? qualityKbps(higher) : 0;
+   int fast = upKbps > 0 && health.linkKbps * 100 >= upKbps * NET_UP_PERCENT &&
+              (!state.netStallUs[0] || nowUs - state.netStallUs[0] >= NET_UP_QUIET_US);
+   if (fast) { if (!state.netFastSinceUs) state.netFastSinceUs = nowUs; } else state.netFastSinceUs = 0;
+   if (fast && nowUs - state.netFastSinceUs >= NET_UP_US && nowUs - state.netLastStepUs >= NET_UP_QUIET_US) {
+      netCapHeight = higher == autoQualityIndex() ? 0 : state.qualities[higher].height;   // at the top: no cap any more
+      netSwitchQuality(higher, &health, "the download is fast enough again");
+   }
 }
 
 static void updatePlay(void)
@@ -2268,6 +2461,7 @@ static void updatePlay(void)
       if (state.pendingPlayer) {
          state.player = state.pendingPlayer;
          state.pendingPlayer = NULL;
+         state.netBuffering = 0;                // (V3.1.1 Test 4) a new player has not waited for anything yet
          setAudioPcmFeedVolume(feedVolume());   // (V3.1.0 Test 3) none in a bench run with mute=1
          BenchPlay benchPlay;                   // ... and R3's panel on in one with r3
          if (getBenchPlay(&benchPlay) && benchPlay.showStats) state.showStats = 1;
@@ -2434,6 +2628,7 @@ static void updatePlay(void)
       handlePlaybackInput();
    if (state.sbReady && state.stage == STAGE_PLAYING && state.player && !isVideoPaused(state.player) && !state.seeking)
       autoSkipSponsor();
+   updateNetwork();   // (V3.1.1 Test 4) a pause while the network catches up, Auto's step when it is too slow
 
    // after the input, so the hint captions already say what the buttons do after this frame's presses
    updateHud();
@@ -2493,8 +2688,24 @@ static void updateStatLabels(void)
       snprintf(line, sizeof line, "Time  %s / %s", now, length);
    }
    setLabelText(&statLabels[3], line);
+   // (V3.1.1 Test 4) the network: how much is in ahead, how fast it comes against the media's rate, Auto's cap. Whole
+   // tenths by hand: the app's printf has no floating point
+   HttpStreamHealth health;
+   getHttpStreamHealth(&health);
+   if (health.streams == 0) strCopy(line, sizeof line, "Net  -");
+   else {
+      int ahead = health.aheadMs < 0 ? 0 : health.aheadMs / 100;
+      if (health.aheadMs < 0) strCopy(line, sizeof line, "Net  all in");
+      else snprintf(line, sizeof line, "Net  %d.%d s in", ahead / 10, ahead % 10);
+      size_t n = strlen(line);
+      snprintf(line + n, sizeof line - n, "   %d.%d / %d.%d Mbit/s%s", health.linkKbps / 1000, health.linkKbps % 1000 / 100,
+               health.mediaKbps / 1000, health.mediaKbps % 1000 / 100, state.netBuffering ? "   waits" : "");
+      n = strlen(line);
+      if (netCapHeight) snprintf(line + n, sizeof line - n, "   Auto %dp", netCapHeight);
+   }
+   setLabelText(&statLabels[4], line);
    // so a panel opened by a stray R3 says how it goes away again
-   setLabelText(&statLabels[4], tr("Press R3 to hide"));
+   setLabelText(&statLabels[5], tr("Press R3 to hide"));
 }
 
 // the stats panel sits under the title block, so the two never overlap while the controls are up, and
@@ -2762,7 +2973,7 @@ static void drawHud(void)
 static int controlsVisible(void)
 {
    if (state.controlsHidden) return 0;   // put away with O until the next activity (showControls)
-   if (isVideoPaused(state.player) || isVideoEnded(state.player) || state.seeking) return 1;
+   if (viewerPaused() || isVideoEnded(state.player) || state.seeking) return 1;
    return state.controlsShownUs != 0 && sys_time_get_system_time() - state.controlsShownUs < CONTROLS_VISIBLE_US;
 }
 
@@ -3076,6 +3287,25 @@ static void drawVolume(void)
    drawIconInkCentered(speaker, centerX, VOLUME_ICON_CY, activeTheme->textPrimary);
 }
 
+// (V3.1.1 Test 4) the spinner while the network catches up (updateNetwork): eight dots round the middle of the picture on
+// a dark disc, the brightest one a step on every NET_SPIN_STEP_US, the ones behind it fading
+#define NET_SPIN_STEP_US 110000ull
+#define NET_SPIN_DOT     14
+#define NET_SPIN_DISC    120
+static void drawNetSpinner(void)
+{
+   static const int OFFSETS[8][2] = { { 0, -36 }, { 25, -25 }, { 36, 0 }, { 25, 25 }, { 0, 36 }, { -25, 25 }, { -36, 0 },
+                                      { -25, -25 } };
+   static const uint8_t ALPHAS[8] = { 0xFF, 0xC8, 0x96, 0x6E, 0x50, 0x3C, 0x30, 0x28 };
+   int cx = state.screenW / 2, cy = state.screenH / 2;
+   int head = (int)((sys_time_get_system_time() / NET_SPIN_STEP_US) % 8);
+   uiFillCircleAt(cx, cy, NET_SPIN_DISC, 0x8C000000u);
+   for (int i = 0; i < 8; i++) {
+      int dot = (head - i + 8) % 8;
+      uiFillCircleAt(cx + OFFSETS[dot][0], cy + OFFSETS[dot][1], NET_SPIN_DOT, ((uint32_t)ALPHAS[i] << 24) | 0x00FFFFFFu);
+   }
+}
+
 static void drawPlay(void)
 {
    fillGfxRectangle(0, 0, state.screenW, state.screenH, activeTheme->letterbox);   // letterbox bars read as black, not the app background
@@ -3115,6 +3345,7 @@ static void drawPlay(void)
       int overlayUp = state.chaptersVisible || state.descriptionVisible || state.optionsVisible ||   // a full-screen overlay
                       state.audioPickerVisible;                                                     // hides the HUD noise
       int hudUp = state.stage == STAGE_PLAYING && controlsVisible() && !overlayUp;   // live too: title, chips, LIVE
+      if (state.netBuffering && state.stage == STAGE_PLAYING && !overlayUp) drawNetSpinner();   // (V3.1.1 Test 4)
       if (hudUp) drawHud();
       if (state.showStats && frame) { updateStatLabels(); drawStatsOverlay(); }   // over the HUD's gradient
       if (state.stage == STAGE_PLAYING && !overlayUp) { drawSubtitle(hudUp); drawSkipPrompt(); drawToast(); drawVolume(); }

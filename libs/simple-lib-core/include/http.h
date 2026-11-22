@@ -50,6 +50,26 @@ void        closeHttpStream(HttpStream *stream);
 // makes a read that is waiting for data return -1 at once, so its thread can be joined before closeHttpStream
 void        cancelHttpStream(HttpStream *stream);
 
+// (TEE Vanced V3.1.1 Test 4) streams this thread opens from now on may get a ring up to `bytes` (0 / 4 MB: the usual
+// 4 MB): enough for 20 s of their media ahead where the url gives its rate. The player's worker sets it for H.264,
+// whose videos leave tens of MB free; VP9 and 4K keep the 4 MB rings their memory allows.
+void        setHttpStreamRingMax(uint64_t bytes);
+
+// (V3.1.1 Test 4) how the open media streams keep up - the ones whose url gives their media's rate. For the player's
+// pause while the network catches up, and for Auto's network rule.
+typedef struct {
+   int streams;        // open media streams
+   int waitingMs;      // the longest a reader has waited for bytes, now (0: none is waiting)
+   int aheadMs;        // the least media buffered ahead of a reader, of the streams not yet complete (-1: none)
+   int aheadFullMs;    // ... what that stream holds when its prefetch is through
+   int speedPercent;   // the picture's stream (the most media a second): its download speed against its media's
+                       // rate, % (100: just as fast as it plays; 0: not measured yet)
+   int linkKbps;       // ... that download speed, kbit/s
+   int mediaKbps;      // ... its media's rate, kbit/s
+   int complete;       // every stream has all its bytes
+} HttpStreamHealth;
+void        getHttpStreamHealth(HttpStreamHealth *out);
+
 // section: setup
 
 int  isHttpUrl(const char *path);   // true for an http:// or https:// url

@@ -11,6 +11,23 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 4 Net** (2026-11-22): a slow connection pauses with a spinner, and Auto steps down for it.
+- TEE on WLAN: 700 - 800 KB/s came in (377 at times) for a 1080p60 stream that needs more. The player went on - the
+  sound played, the picture showed 8 - 40 of its 60 pictures a second - so it looked like the app's fault, not the
+  connection's, and Auto never left 1080p: it went by the decoder, never by the network. TEE stepped down by hand.
+- Each H.264 stream may take a ring of up to 16 MB now, sized to 20 s of its media where googlevideo's url gives the
+  rate (clen= / dur=): 18 s of 1080p60 ahead of the picture instead of 2.7. VP9 and 4K keep 4 MB, as their memory needs.
+  The streams also measure how fast their bytes come while they receive, and say how much is in ahead and whether a
+  reader waits (http.h getHttpStreamHealth).
+- A reader that waits 0.35 s for bytes pauses picture and sound together, with a spinner on the picture, until 3 s
+  (or what the buffer holds when full) are in again; X meanwhile decides pause or play for afterwards.
+- With Auto: a stall of 1.5 s, a second stall within a minute, or a download below 95 % of the media's rate for 8 s
+  with less than 6 s in steps down one quality at the position, with "Slow connection: 720p" on screen. The step
+  holds for the session - the next video starts there - until the download is 1.6 times the next quality up's rate
+  for 30 s without a stall; then it steps up again. Auto picked again in the menu starts from the top. A quality
+  picked by hand stays: only the pause applies. Live streams (segments) are not affected.
+- R3's panel has a Net line: what is in ahead, the download against the media's rate, Auto's cap.
+
 **V3.1.1 Test 3 Feed** (2026-11-22): New videos - the newest videos of the channels you follow, together.
 - Asked for on GitHub: "a screen that shows new videos from the channels I subscribe to right away". Subscriptions
   has two chips after its title now, Channels (the tiles as before) and New videos; L1/R1 goes Subscriptions ->

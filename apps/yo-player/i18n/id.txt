@@ -322,3 +322,4 @@
 316	±1 mnt
 317	Kanal
 318	Video baru
+319	Koneksi lambat: %dp

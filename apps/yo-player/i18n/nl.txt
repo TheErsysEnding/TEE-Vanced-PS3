@@ -322,3 +322,4 @@
 316	±1 min
 317	Kanalen
 318	Nieuwe video's
+319	Trage verbinding: %dp

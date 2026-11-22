@@ -322,3 +322,4 @@
 316	±1 perc
 317	Csatornák
 318	Új videók
+319	Lassú kapcsolat: %dp

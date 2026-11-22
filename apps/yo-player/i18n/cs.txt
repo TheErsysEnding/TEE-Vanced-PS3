@@ -322,3 +322,4 @@
 316	±1 min
 317	Kanály
 318	Nová videa
+319	Pomalé připojení: %dp

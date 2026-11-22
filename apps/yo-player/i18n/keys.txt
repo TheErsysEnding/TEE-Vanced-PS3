@@ -319,3 +319,4 @@
 316	±1 min
 317	Channels
 318	New videos
+319	Slow connection: %dp

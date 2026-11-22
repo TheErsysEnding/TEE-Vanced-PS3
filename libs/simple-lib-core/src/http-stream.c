@@ -22,8 +22,13 @@
 // the ring keeps a window of streamed bytes indexed by file offset % RING_SIZE. the prefetch thread fills
 // it forward to PREFETCH_AHEAD past the read position; the rest is history for small back-reads. A read
 // position more than FORWARD_RECONNECT past the window is treated as a seek.
-#define RING_SIZE         (4 * 1024 * 1024)
-#define PREFETCH_AHEAD    (2 * 1024 * 1024)
+#define RING_SIZE         (4 * 1024 * 1024)   // a stream's ring unless its opener allows more (setHttpStreamRingMax)
+#define PREFETCH_AHEAD    (2 * 1024 * 1024)   // ... and how far its prefetch may run ahead
+// (TEE Vanced V3.1.1 Test 4) a stream whose opener allows more gets a ring for PREFETCH_SECONDS of its media plus
+// RING_HISTORY behind the reader: with 2 MB ahead, 1080p60 at 6 Mbit/s had 2.7 s to bridge a dip, and on TEE's WLAN
+// (5.6 - 6.4 Mbit/s, 3 at times) the picture starved every few seconds while the sound went on.
+#define RING_HISTORY      (2 * 1024 * 1024)
+#define LINK_SAMPLE_US    1000000ull   // the download speed is worked out from every second spent receiving
 #define PREFETCH_CHUNK    (8 * 1024)   // bytes per recv step; small keeps seek-reconnect reaction snappy
 #define FORWARD_RECONNECT (1 * 1024 * 1024)
 #define SEEK_COAST_BYTES  (256 * 1024)   // a forward seek gap this small streams through faster than a reconnect
@@ -91,7 +96,18 @@ struct HttpStream {
    uint64_t         rateSinceUs;   // the throughput line: since when, what came in, windows taken over
    uint64_t         rateBytes;
    int              rateWindows;
+   // (V3.1.1 Test 4) the ring's size and how far ahead the prefetch fills it; the download speed while receiving
+   // (prefetch thread: bytes and time of the reads since the last sample, the running estimate in bytes a second);
+   // since when the reader has been waiting for bytes (0: it is not); closing: getHttpStreamHealth leaves it be
+   uint64_t         ringSize;
+   uint64_t         prefetchAhead;
+   uint64_t         linkBytes, linkUs;
+   volatile uint64_t linkRate;
+   volatile uint64_t waitingSinceUs;
+   int              closing;
 };
+
+static __thread uint64_t threadRingMax;   // (V3.1.1 Test 4) setHttpStreamRingMax, for the streams this thread opens
 
 static HttpStream   streams[MAX_STREAMS];
 static sys_lwmutex_t streamsLock;         // guards the streams[] slot registry (open/close)
@@ -255,8 +271,8 @@ static void dropNextWindow(HttpStream *stream)
 // copy n bytes at file offset from the ring into dst (handles the wrap). caller holds stateLock.
 static void copyFromRing(const HttpStream *stream, uint64_t offset, void *dst, uint64_t n)
 {
-   size_t slot = (size_t)(offset % RING_SIZE);
-   size_t firstPart = RING_SIZE - slot;
+   size_t slot = (size_t)(offset % stream->ringSize);
+   size_t firstPart = (size_t)stream->ringSize - slot;
    if (firstPart >= n) {
       memcpy(dst, stream->ring + slot, (size_t)n);
    } else {
@@ -365,20 +381,30 @@ static void prefetchThread(uint64_t arg)
       }
 
       // already buffered far enough ahead, or done: idle. (guard the unsigned subtraction)
-      uint64_t aheadLimit = stream->bytesPerSecond ? stream->bytesPerSecond * PREFETCH_SECONDS : PREFETCH_AHEAD;
-      if (aheadLimit > PREFETCH_AHEAD) aheadLimit = PREFETCH_AHEAD;
+      uint64_t aheadLimit = stream->bytesPerSecond ? stream->bytesPerSecond * PREFETCH_SECONDS : stream->prefetchAhead;
+      if (aheadLimit > stream->prefetchAhead) aheadLimit = stream->prefetchAhead;
       uint64_t ahead = ringEnd > position ? ringEnd - position : 0;
       if (stream->atEof || ahead >= aheadLimit) { sleepMs(PREFETCH_IDLE_MS); continue; }
 
       // fetch one chunk into the ring just past ringEnd, then publish it under the lock
-      size_t slot = (size_t)(ringEnd % RING_SIZE);
-      size_t contiguous = RING_SIZE - slot;
+      size_t slot = (size_t)(ringEnd % stream->ringSize);
+      size_t contiguous = (size_t)stream->ringSize - slot;
       size_t chunk = contiguous < PREFETCH_CHUNK ? contiguous : PREFETCH_CHUNK;
       uint64_t windowLeft = stream->connEnd - ringEnd;   // never read past what this connection was asked for
       if (windowLeft < chunk) chunk = (size_t)windowLeft;
       uint64_t tRead = sys_time_get_system_time();
       int64_t got = transport->read(stream->conn, stream->ring + slot, chunk);
-      uint64_t readMs = (sys_time_get_system_time() - tRead) / 1000;
+      uint64_t readUs = sys_time_get_system_time() - tRead;
+      uint64_t readMs = readUs / 1000;
+      if (got > 0) {   // (V3.1.1 Test 4) the download speed: what came in over the time spent waiting for it
+         stream->linkBytes += (uint64_t)got;
+         stream->linkUs += readUs;
+         if (stream->linkUs >= LINK_SAMPLE_US) {
+            uint64_t rate = stream->linkBytes * 1000000ull / stream->linkUs;
+            stream->linkRate = stream->linkRate ? (stream->linkRate * 2 + rate) / 3 : rate;
+            stream->linkBytes = stream->linkUs = 0;
+         }
+      }
       if (readMs >= 2000)   // a normal chunk arrives in milliseconds; this is the "video stuck loading" shape
          logWarn("[http] slow recv: %llums for a %d-byte chunk at offset %llu\n",
                  (unsigned long long)readMs, (int)chunk, (unsigned long long)ringEnd);
@@ -386,7 +412,7 @@ static void prefetchThread(uint64_t arg)
       lock(&stream->stateLock);
       if (got > 0) {
          stream->ringEnd += (uint64_t)got;
-         if (stream->ringEnd - stream->ringStart > RING_SIZE) stream->ringStart = stream->ringEnd - RING_SIZE;
+         if (stream->ringEnd - stream->ringStart > stream->ringSize) stream->ringStart = stream->ringEnd - stream->ringSize;
          stream->errorRetries = 0;
          stream->emptyWindows = 0;
       } else if (got == -2) {
@@ -432,11 +458,35 @@ static void prefetchThread(uint64_t arg)
    exitThread();
 }
 
+// (V3.1.1 Test 4) the ring for a stream: RING_SIZE, or - where its opener allows more (setHttpStreamRingMax) and the url
+// gives the media's byte rate - enough for PREFETCH_SECONDS of the media ahead and RING_HISTORY behind, in whole MB, up
+// to that maximum, and no more than the whole resource needs
+static uint64_t ringSizeFor(const char *url)
+{
+   uint64_t max = threadRingMax;
+   if (max <= RING_SIZE || !usesQueryRange(url)) return RING_SIZE;
+   uint64_t size = getQueryNumber(url, "clen="), seconds = getQueryNumber(url, "dur=");
+   if (!size || !seconds) return RING_SIZE;
+   uint64_t want = size / seconds * PREFETCH_SECONDS + RING_HISTORY;
+   if (want > size + RING_HISTORY) want = size + RING_HISTORY;
+   want = (want + 0xFFFFFull) & ~0xFFFFFull;
+   if (want < RING_SIZE) return RING_SIZE;
+   return want > max ? max : want;
+}
+
+void setHttpStreamRingMax(uint64_t bytes) { threadRingMax = bytes; }
+
 HttpStream *openHttpStream(const char *url)
 {
    if (!getActiveTransport()) { logError("[http] no transport bound\n"); return NULL; }
 
-   uint8_t *ring = malloc(RING_SIZE);
+   uint64_t ringSize = ringSizeFor(url);
+   uint8_t *ring = malloc((size_t)ringSize);
+   if (!ring && ringSize > RING_SIZE) {   // no room for the bigger one: the ring as before
+      logWarn("[http] no %llu MB for a stream's ring: %d MB\n", (unsigned long long)(ringSize >> 20), RING_SIZE >> 20);
+      ringSize = RING_SIZE;
+      ring = malloc(RING_SIZE);
+   }
    if (!ring) return NULL;
 
    ensureStreamsLock();
@@ -451,8 +501,13 @@ HttpStream *openHttpStream(const char *url)
    unlock(&streamsLock);
 
    stream->ring = ring;
+   stream->ringSize = ringSize;
+   stream->prefetchAhead = ringSize > RING_SIZE ? ringSize - RING_HISTORY : PREFETCH_AHEAD;
+   if (ringSize > RING_SIZE) logInfo("[http] s%d: a %llu MB ring, %llu MB of it ahead\n", stream->slot,
+                                     (unsigned long long)(ringSize >> 20), (unsigned long long)(stream->prefetchAhead >> 20));
    strCopy(stream->url, sizeof stream->url, url);
    createLock(&stream->stateLock);
+   __sync_synchronize();
    stream->lockReady = 1;
 
    // open synchronously so the size is known on return and the prefetch starts already connected
@@ -483,7 +538,7 @@ int64_t readHttpStream(HttpStream *stream, void *buffer, uint64_t length)
    int starvedMs = 0;   // how long this call has waited on an empty ring (diagnoses a stalled stream)
    int waitedMs = 0;    // the same, not reset by the log line
    for (;;) {
-      if (stream->cancelled) return -1;
+      if (stream->cancelled) { stream->waitingSinceUs = 0; return -1; }
       lock(&stream->stateLock);
       if (!stream->inUse) { unlock(&stream->stateLock); return -1; }
 
@@ -500,17 +555,21 @@ int64_t readHttpStream(HttpStream *stream, void *buffer, uint64_t length)
          uint64_t served = available < length ? available : length;
          if (served > 0) copyFromRing(stream, stream->position, buffer, served);
          stream->position += served;
+         stream->waitingSinceUs = 0;   // (V3.1.1 Test 4)
          unlock(&stream->stateLock);
          return (int64_t)served;
       }
       unlock(&stream->stateLock);
-      if (failed) return -1;
+      if (failed) { stream->waitingSinceUs = 0; return -1; }
+      // (V3.1.1 Test 4) the reader waits for bytes from here: the player pauses on it (getHttpStreamHealth)
+      if (!stream->waitingSinceUs) stream->waitingSinceUs = sys_time_get_system_time();
       sleepMs(READER_WAIT_MS);   // nothing buffered yet; let the prefetch thread catch up
       starvedMs += READER_WAIT_MS;
       waitedMs += READER_WAIT_MS;
       if (waitedMs >= READER_GIVE_UP_MS) {
          logError("[http] s%d gave up after %d s without data at offset %llu\n", stream->slot, waitedMs / 1000,
                   (unsigned long long)stream->position);
+         stream->waitingSinceUs = 0;
          return -1;
       }
       if (starvedMs >= 3000) {   // repeats every 3s while starved, so a long stall leaves a trail in the log
@@ -557,6 +616,9 @@ void cancelHttpStream(HttpStream *stream)
 void closeHttpStream(HttpStream *stream)
 {
    if (!stream || !stream->inUse) return;
+   lock(&streamsLock);   // (V3.1.1 Test 4) getHttpStreamHealth leaves it alone from here: its lock is about to go
+   stream->closing = 1;
+   unlock(&streamsLock);
    stream->running = 0;
    if (stream->prefetchActive) { joinThread(stream->prefetchThread); stream->prefetchActive = 0; }
    dropNextWindow(stream);   // (V3.0.0) a next window still opening, or opened and not taken over
@@ -567,5 +629,48 @@ void closeHttpStream(HttpStream *stream)
 
    lock(&streamsLock);
    stream->inUse = 0;
+   stream->closing = 0;
    unlock(&streamsLock);
+}
+
+// (V3.1.1 Test 4) see http.h. Only the streams whose url gives their media's rate (googlevideo's clen= and dur=) count:
+// ahead in ms needs it, and they are the ones a picture and its sound come from.
+void getHttpStreamHealth(HttpStreamHealth *out)
+{
+   memset(out, 0, sizeof *out);
+   out->aheadMs = -1;
+   if (streamsLockState != 2) return;
+   uint64_t nowUs = sys_time_get_system_time(), mainRate = 0;
+   int open = 0, complete = 0;
+   lock(&streamsLock);
+   for (int i = 0; i < MAX_STREAMS; i++) {
+      HttpStream *stream = &streams[i];
+      if (!stream->inUse || stream->closing || !stream->lockReady || !stream->bytesPerSecond) continue;
+      lock(&stream->stateLock);
+      uint64_t ahead = stream->ringEnd > stream->position && stream->position >= stream->ringStart
+                       ? stream->ringEnd - stream->position : 0;
+      int whole = stream->atEof || (stream->size && stream->ringEnd >= stream->size);
+      uint64_t waitingSince = stream->waitingSinceUs;
+      unlock(&stream->stateLock);
+      uint64_t rate = stream->bytesPerSecond, limit = rate * PREFETCH_SECONDS;
+      if (limit > stream->prefetchAhead) limit = stream->prefetchAhead;
+      open++;
+      if (waitingSince && nowUs > waitingSince) {
+         int waited = (int)((nowUs - waitingSince) / 1000);
+         if (waited > out->waitingMs) out->waitingMs = waited;
+      }
+      if (rate > mainRate) {   // the stream with the most media a second: the picture's
+         mainRate = rate;
+         uint64_t link = stream->linkRate;
+         out->speedPercent = link ? (int)(link * 100 / rate) : 0;
+         out->linkKbps = (int)(link * 8 / 1000);
+         out->mediaKbps = (int)(rate * 8 / 1000);
+      }
+      if (whole) { complete++; continue; }   // all its bytes are in: it cannot run dry
+      int aheadMs = (int)(ahead * 1000 / rate), fullMs = (int)(limit * 1000 / rate);
+      if (out->aheadMs < 0 || aheadMs < out->aheadMs) { out->aheadMs = aheadMs; out->aheadFullMs = fullMs; }
+   }
+   unlock(&streamsLock);
+   out->streams = open;
+   out->complete = open > 0 && complete == open;
 }

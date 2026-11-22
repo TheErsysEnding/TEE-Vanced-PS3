@@ -322,3 +322,4 @@
 316	±1 min
 317	Chaînes
 318	Nouvelles vidéos
+319	Connexion lente : %dp

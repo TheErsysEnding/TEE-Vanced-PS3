@@ -322,3 +322,4 @@
 316	±1 dk
 317	Kanallar
 318	Yeni videolar
+319	Yavaş bağlantı: %dp

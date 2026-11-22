@@ -322,3 +322,4 @@
 316	±1 min
 317	Canais
 318	Vídeos novos
+319	Conexão lenta: %dp

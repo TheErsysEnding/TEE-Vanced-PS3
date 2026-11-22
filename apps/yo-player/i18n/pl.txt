@@ -322,3 +322,4 @@
 316	±1 min
 317	Kanały
 318	Nowe filmy
+319	Wolne połączenie: %dp
