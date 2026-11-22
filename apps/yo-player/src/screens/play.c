@@ -2255,6 +2255,10 @@ static void updateHud(void)
                                   // waits only 30 - 90 ms for each access unit, never NET_STALL_MS, and the picture
                                   // stuttered on (RPCS3 at 1.5 Mbit/s for 4.8)
 #define NET_RESUME_MS       3000
+#define NET_RESEEK_MS       1500  // a pause this long ends with a seek to where it stood: the TEE Decoder, its pictures
+                                  // not taken meanwhile, says "no SPE answered" after 2 s and goes on from the NEXT key
+                                  // frame - ahead of the sound, so the player waits, takes none of its pictures, and it
+                                  // stops again: RPCS3 stood on one picture for good, and TEE's console did on WLAN
 #define NET_STEP_STALL_MS   1500
 #define NET_STALL_WINDOW_US (60ull * 1000000ull)
 #define NET_SLOW_PERCENT    95
@@ -2390,8 +2394,11 @@ static void updateNetwork(void)
       int stalledMs = (int)((nowUs - state.netBufferingSinceUs) / 1000);
       if (health.complete || (health.waitingMs == 0 && health.aheadMs >= target)) {
          state.netBuffering = 0;
+         // after a long pause from where it stood, the decoder from the key frame before it (NET_RESEEK_MS)
+         if (stalledMs >= NET_RESEEK_MS) seekVideoPlayer(state.player, getVideoPositionSeconds(state.player));
          setVideoPaused(state.player, state.netUserPaused);
-         logInfo("[net] %d ms in after %d ms: plays on\n", health.aheadMs, stalledMs);
+         logInfo("[net] %d ms in after %d ms: plays on%s\n", health.aheadMs, stalledMs,
+                 stalledMs >= NET_RESEEK_MS ? ", from where it stood" : "");
       } else if (automatic && stalledMs >= NET_STEP_STALL_MS && lowerQualityIndex() >= 0 &&
                  nowUs - state.netLastStepUs >= NET_STEP_GAP_US) {
          int lower = lowerQualityIndex();
