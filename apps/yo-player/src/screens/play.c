@@ -323,6 +323,7 @@ static struct {
    uint64_t         netBufferingSinceUs;
    uint64_t         netStallUs[2];
    uint64_t         netLastStepUs, netSlowSinceUs, netFastSinceUs;
+   uint64_t         netLoadingSinceUs;   // the player has been up this long without its first picture
    int              showStats;        // R3 toggles a debug overlay
    char             title[256];        // resolved video title (worker sets, UI reads after adoption)
    char             description[2048]; // resolved video description (worker sets, UI reads after adoption)
@@ -2305,8 +2306,12 @@ static int higherQualityIndex(void)
 static void netSwitchQuality(int index, const HttpStreamHealth *health, const char *why)
 {
    const QualityChoice *quality = &state.qualities[index];
-   float at = getVideoPositionSeconds(state.player);
-   if (!state.isLive && !isBenchPlay()) setWatchedPosition(requestedInput, (int)at);
+   float at = state.seeking ? state.seekTarget : getVideoPositionSeconds(state.player);
+   if (!state.firstFrameSeen && !state.isLive) {   // no picture yet: where the start went to, the saved position
+      int saved = getWatchedPosition(requestedInput);
+      if (saved > 3 && (float)saved > at) at = (float)saved;
+   }
+   if (state.firstFrameSeen && !state.isLive && !isBenchPlay()) setWatchedPosition(requestedInput, (int)at);
    logInfo("[net] Auto: %dp%d -> %dp%d at %d s (%s; the download %d kbit/s for %d kbit/s of media, %d ms in)\n",
            state.vidH, state.vidFps, quality->height, quality->fps, (int)at, why, health->linkKbps, health->mediaKbps,
            health->aheadMs);
@@ -2318,18 +2323,45 @@ static void netSwitchQuality(int index, const HttpStreamHealth *health, const ch
    reopenAt(at);
 }
 
+// a step down for a start the network cannot carry: with Auto, a player without its first picture after NET_START_US
+// whose download is slower than its media (or after twice that whatever the speed). The TEE Decoder needs its input
+// faster than it plays to begin: in RPCS3 at 3.5 Mbit/s for a 4.8 Mbit/s 1080p60 stream it never did - "no SPE
+// answered for 2000 ms (0 pictures done)", flushed, again, the screen on "Loading..." for good - and TEE's console
+// stopped it the same way on WLAN.
+#define NET_START_US (8ull * 1000000ull)
+
 static void updateNetwork(void)
 {
    if (state.stage != STAGE_PLAYING || !state.player || state.isLive || state.threadActive) return;
-   if (!state.firstFrameSeen || state.seeking || isVideoEnded(state.player)) {   // a pre-roll is loading anyway
+   uint64_t nowUs = sys_time_get_system_time();
+   int automatic = getQualityCap() == 0 && !isBenchPlay();
+   if (!state.firstFrameSeen) {   // a pre-roll is loading: Auto's step for a start that does not come
+      if (state.netBuffering) { state.netBuffering = 0; setVideoPaused(state.player, state.netUserPaused); }
+      if (!state.netLoadingSinceUs) state.netLoadingSinceUs = nowUs;
+      uint64_t loadingUs = nowUs - state.netLoadingSinceUs;
+      int lower = automatic ? lowerQualityIndex() : -1;
+      if (lower < 0 || loadingUs < NET_START_US || nowUs - state.netLastStepUs < NET_STEP_GAP_US) return;
+      HttpStreamHealth health;
+      getHttpStreamHealth(&health);
+      int slow = health.speedPercent > 0 && health.speedPercent < 100;
+      if (!slow && loadingUs < 2 * NET_START_US) return;
+      netCapHeight = state.qualities[lower].height;
+      char word[96];
+      snprintf(word, sizeof word, tr("Slow connection: %dp"), state.qualities[lower].height);
+      showToast(word);
+      state.netLoadingSinceUs = 0;
+      netSwitchQuality(lower, &health, slow ? "no first picture, the download slower than the media"
+                                            : "no first picture for long");
+      return;
+   }
+   state.netLoadingSinceUs = 0;
+   if (state.seeking || isVideoEnded(state.player)) {   // a seek's pre-roll is loading anyway
       if (state.netBuffering) { state.netBuffering = 0; setVideoPaused(state.player, state.netUserPaused); }
       return;
    }
    HttpStreamHealth health;
    getHttpStreamHealth(&health);
    if (health.streams == 0) return;
-   uint64_t nowUs = sys_time_get_system_time();
-   int automatic = getQualityCap() == 0 && !isBenchPlay();
 
    // the pause while the network catches up
    if (!state.netBuffering) {
@@ -2462,6 +2494,7 @@ static void updatePlay(void)
          state.player = state.pendingPlayer;
          state.pendingPlayer = NULL;
          state.netBuffering = 0;                // (V3.1.1 Test 4) a new player has not waited for anything yet
+         state.netLoadingSinceUs = 0;
          setAudioPcmFeedVolume(feedVolume());   // (V3.1.0 Test 3) none in a bench run with mute=1
          BenchPlay benchPlay;                   // ... and R3's panel on in one with r3
          if (getBenchPlay(&benchPlay) && benchPlay.showStats) state.showStats = 1;
