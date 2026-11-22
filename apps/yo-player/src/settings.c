@@ -91,7 +91,7 @@ static int qualityCap = 0;   // quality=: the highest video height to play, 0 = 
 static char subtitleLanguage[12] = "auto";   // (V3.0.0) subtitle-language=: off, auto or a code (V3.0.3: auto)
 static int updateCheck = 1;                  // (V3.0.0 Test 12) update-check=: on / off
 static int subscriptionsVideos = 0;          // (V3.1.1) subscriptions-view=: channels (0) / videos (1)
-static int netThrottleKbps, netThrottleSeconds;   // (V3.1.1 Test 4) net-throttle=<kbps>[,<seconds>]: a test line (not in the file)
+static int netThrottleKbps, netThrottleSeconds, netThrottleAfter;   // (V3.1.1 Test 4) net-throttle=: a test line (not in the file)
 static int displaySyncByFlips = 1;           // (V3.1.0 Test 3) display-sync=: flips / wall
 static int logAsync = 1;                     // ... log=: async / sync
 static int vp9ReleaseEarly = 1;              // ... vp9-release=: early / late (not in the file: the bench's A/B)
@@ -364,16 +364,21 @@ void loadSettings(void)
       else logWarn("[settings] subtitle-language takes off, auto or a code such as cs, using auto\n");
    }
    loadSubtitleStyle(text);   // (V3.0.3)
-   const char *throttle = findSettingValue(text, "net-throttle");   // (V3.1.1 Test 4) "4000" or "4000,90"
+   const char *throttle = findSettingValue(text, "net-throttle");   // (V3.1.1 Test 4) "4000", "4000,90" or "1500,40,70"
    if (throttle) {
       char word[32];
       copySettingWord(throttle, word, sizeof word);
-      netThrottleKbps = 0;
-      netThrottleSeconds = 0;
-      const char *at = word;
-      while (*at >= '0' && *at <= '9') netThrottleKbps = netThrottleKbps * 10 + (*at++ - '0');
-      if (*at == ',') for (at++; *at >= '0' && *at <= '9'; at++) netThrottleSeconds = netThrottleSeconds * 10 + (*at - '0');
-      if (netThrottleKbps) logInfo("[settings] net-throttle %d kbit/s%s\n", netThrottleKbps, netThrottleSeconds ? " for a while" : "");
+      int numbers[3] = { 0, 0, 0 }, count = 0;
+      for (const char *at = word; *at && count < 3; at++) {
+         if (*at >= '0' && *at <= '9') numbers[count] = numbers[count] * 10 + (*at - '0');
+         else if (*at == ',') count++;
+         else break;
+      }
+      netThrottleKbps = numbers[0];
+      netThrottleSeconds = numbers[1];
+      netThrottleAfter = numbers[2];
+      if (netThrottleKbps) logInfo("[settings] net-throttle %d kbit/s, %d s, from %d s\n", netThrottleKbps, netThrottleSeconds,
+                                   netThrottleAfter);
    }
    const char *view = findSettingValue(text, "subscriptions-view");   // (V3.1.1)
    if (view) {
@@ -528,7 +533,12 @@ int getQualityCap(void) { return qualityCap; }
 int getUpdateCheck(void) { return updateCheck; }
 
 int getSubscriptionsVideos(void) { return subscriptionsVideos; }
-int getNetThrottle(int *seconds) { if (seconds) *seconds = netThrottleSeconds; return netThrottleKbps; }
+int getNetThrottle(int *seconds, int *after)
+{
+   if (seconds) *seconds = netThrottleSeconds;
+   if (after) *after = netThrottleAfter;
+   return netThrottleKbps;
+}
 int setSubscriptionsVideos(int videos)
 {
    videos = videos != 0;

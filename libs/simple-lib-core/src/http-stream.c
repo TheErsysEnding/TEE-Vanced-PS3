@@ -113,7 +113,7 @@ static __thread uint64_t threadRingMax;   // (V3.1.1 Test 4) setHttpStreamRingMa
 // by streamsLock), its rate in kbit/s (0: off) and until when it lasts
 static uint64_t        throttleFreeUs;
 static volatile uint32_t throttleKbps;
-static volatile uint64_t throttleUntilUs;
+static volatile uint64_t throttleFromUs, throttleUntilUs;
 
 static HttpStream   streams[MAX_STREAMS];
 static sys_lwmutex_t streamsLock;         // guards the streams[] slot registry (open/close)
@@ -402,7 +402,8 @@ static void prefetchThread(uint64_t arg)
       int64_t got = transport->read(stream->conn, stream->ring + slot, chunk);
       // (V3.1.1 Test 4) a test line: the chunk takes as long as it would on it - inside the read's time, so the speed
       // measured below is the line's
-      if (got > 0 && throttleKbps && sys_time_get_system_time() < throttleUntilUs) {
+      if (got > 0 && throttleKbps && sys_time_get_system_time() >= throttleFromUs &&
+          sys_time_get_system_time() < throttleUntilUs) {
          uint64_t costUs = (uint64_t)got * 8000ull / throttleKbps, nowUs = sys_time_get_system_time();
          lock(&streamsLock);
          uint64_t startUs = throttleFreeUs > nowUs ? throttleFreeUs : nowUs;
@@ -493,12 +494,13 @@ static uint64_t ringSizeFor(const char *url)
 
 void setHttpStreamRingMax(uint64_t bytes) { threadRingMax = bytes; }
 
-void setHttpStreamThrottle(uint32_t kbps, uint32_t seconds)
+void setHttpStreamThrottle(uint32_t kbps, uint32_t seconds, uint32_t afterSeconds)
 {
-   throttleUntilUs = kbps ? sys_time_get_system_time() + (seconds ? seconds : 86400u) * 1000000ull : 0;
+   throttleFromUs = sys_time_get_system_time() + afterSeconds * 1000000ull;
+   throttleUntilUs = kbps ? throttleFromUs + (seconds ? seconds : 86400u) * 1000000ull : 0;
    throttleKbps = kbps;
-   if (kbps) logInfo("[http] a test line of %u kbit/s for the streams, %s%u s\n", kbps, seconds ? "for " : "for good: ",
-                     seconds ? seconds : 86400u);
+   if (kbps) logInfo("[http] a test line of %u kbit/s for the streams, for %u s from %u s on\n", kbps,
+                     seconds ? seconds : 86400u, afterSeconds);
 }
 
 HttpStream *openHttpStream(const char *url)

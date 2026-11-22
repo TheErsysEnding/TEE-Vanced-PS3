@@ -85,8 +85,8 @@ int main(int argc, char **argv)
 
    initStats(5, 5, 14, activeTheme->textSecondary);
    loadSettings();         // user-editable settings.txt (created with defaults on first launch)
-   int throttleSeconds, throttleKbps = getNetThrottle(&throttleSeconds);   // (V3.1.1 Test 4) a test line, if asked for
-   if (throttleKbps) setHttpStreamThrottle((uint32_t)throttleKbps, (uint32_t)throttleSeconds);
+   int throttleSeconds, throttleAfter, throttleKbps = getNetThrottle(&throttleSeconds, &throttleAfter);   // (V3.1.1 Test 4)
+   if (throttleKbps) setHttpStreamThrottle((uint32_t)throttleKbps, (uint32_t)throttleSeconds, (uint32_t)throttleAfter);
    initI18n();             // (V3.1.0) the app's language (language= in the settings; none yet: Home asks first)
    // (V3.1.0 Test 3) the player's switches, and the log on a thread of its own (a job file may ask for log=sync)
    setVideoDisplaySync(getDisplaySyncByFlips());

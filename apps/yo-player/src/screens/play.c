@@ -2302,6 +2302,14 @@ static int higherQualityIndex(void)
    return -1;
 }
 
+// the word for a step down - said once the new quality's picture is there, as an audio switch's is: the rebuild's
+// "Loading..." outlasts a toast
+static void netSayStep(int height)
+{
+   snprintf(state.audioNotice, sizeof state.audioNotice, tr("Slow connection: %dp"), height);
+   state.audioNoticePending = 1;
+}
+
 // quality `index` at the position, as a pick in the list does - but not saved: Auto stays Auto
 static void netSwitchQuality(int index, const HttpStreamHealth *health, const char *why)
 {
@@ -2346,9 +2354,7 @@ static void updateNetwork(void)
       int slow = health.speedPercent > 0 && health.speedPercent < 100;
       if (!slow && loadingUs < 2 * NET_START_US) return;
       netCapHeight = state.qualities[lower].height;
-      char word[96];
-      snprintf(word, sizeof word, tr("Slow connection: %dp"), state.qualities[lower].height);
-      showToast(word);
+      netSayStep(state.qualities[lower].height);
       state.netLoadingSinceUs = 0;
       netSwitchQuality(lower, &health, slow ? "no first picture, the download slower than the media"
                                             : "no first picture for long");
@@ -2386,9 +2392,7 @@ static void updateNetwork(void)
                  nowUs - state.netLastStepUs >= NET_STEP_GAP_US) {
          int lower = lowerQualityIndex();
          netCapHeight = state.qualities[lower].height;
-         char word[96];
-         snprintf(word, sizeof word, tr("Slow connection: %dp"), state.qualities[lower].height);
-         showToast(word);
+         netSayStep(state.qualities[lower].height);
          netSwitchQuality(lower, &health, "a stall that went on");
          return;
       }
@@ -2406,9 +2410,7 @@ static void updateNetwork(void)
    if (lower >= 0 && nowUs - state.netLastStepUs >= NET_STEP_GAP_US &&
        (twice || (state.netSlowSinceUs && nowUs - state.netSlowSinceUs >= NET_SLOW_US))) {
       netCapHeight = state.qualities[lower].height;
-      char word[96];
-      snprintf(word, sizeof word, tr("Slow connection: %dp"), state.qualities[lower].height);
-      showToast(word);
+      netSayStep(state.qualities[lower].height);
       state.netStallUs[0] = state.netStallUs[1] = 0;
       netSwitchQuality(lower, &health, twice ? "two stalls within a minute" : "a download slower than the media");
       return;

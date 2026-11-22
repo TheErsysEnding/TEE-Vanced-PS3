@@ -70,9 +70,10 @@ typedef struct {
 } HttpStreamHealth;
 void        getHttpStreamHealth(HttpStreamHealth *out);
 
-// (V3.1.1 Test 4) a slow line to test with: every stream's bytes, together, at most `kbps` kbit/s, for `seconds` from
-// now (0: for good); kbps 0 turns it off. settings.txt net-throttle=<kbps>[,<seconds>] (main.c), not in the file.
-void        setHttpStreamThrottle(uint32_t kbps, uint32_t seconds);
+// (V3.1.1 Test 4) a slow line to test with: every stream's bytes, together, at most `kbps` kbit/s, for `seconds` (0: for
+// good) from `afterSeconds` on; kbps 0 turns it off. settings.txt net-throttle=<kbps>[,<seconds>[,<after>]] (main.c),
+// not in the file.
+void        setHttpStreamThrottle(uint32_t kbps, uint32_t seconds, uint32_t afterSeconds);
 
 // section: setup
 
