@@ -19,7 +19,9 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   rate (clen= / dur=): 18 s of 1080p60 ahead of the picture instead of 2.7. VP9 and 4K keep 4 MB, as their memory needs.
   The streams also measure how fast their bytes come while they receive, and say how much is in ahead and whether a
   reader waits (http.h getHttpStreamHealth).
-- A reader that waits 0.35 s for bytes pauses picture and sound together, with a spinner on the picture, until 3 s
+- A reader that waits 0.35 s for bytes, or a stream with less than 0.25 s of media left (on a line slower than the
+  media the reader waits only 30 - 90 ms for each access unit, and the picture stuttered on), pauses picture and
+  sound together, with a spinner on the picture, until 3 s
   (or what the buffer holds when full) are in again; X meanwhile decides pause or play for afterwards.
 - With Auto: a stall of 1.5 s, a second stall within a minute, or a download below 95 % of the media's rate for 8 s
   with less than 6 s in steps down one quality at the position, with "Slow connection: 720p" on screen. The step

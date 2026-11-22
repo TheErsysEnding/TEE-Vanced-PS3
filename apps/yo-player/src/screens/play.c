@@ -2251,6 +2251,9 @@ static void updateHud(void)
 //     without a stall for NET_UP_QUIET_US. A quality picked by hand is never changed: only the pause applies to it.
 // A live stream comes in segments (live-source.c), not through these streams: none of this applies to it.
 #define NET_STALL_MS        350
+#define NET_DRY_MS          250   // ... or this little media left in a stream: on a line slower than the media the reader
+                                  // waits only 30 - 90 ms for each access unit, never NET_STALL_MS, and the picture
+                                  // stuttered on (RPCS3 at 1.5 Mbit/s for 4.8)
 #define NET_RESUME_MS       3000
 #define NET_STEP_STALL_MS   1500
 #define NET_STALL_WINDOW_US (60ull * 1000000ull)
@@ -2371,7 +2374,8 @@ static void updateNetwork(void)
 
    // the pause while the network catches up
    if (!state.netBuffering) {
-      if (health.waitingMs >= NET_STALL_MS && !health.complete) {
+      int dry = health.aheadMs >= 0 && health.aheadMs < NET_DRY_MS;
+      if ((health.waitingMs >= NET_STALL_MS || dry) && !health.complete) {
          state.netBuffering = 1;
          state.netUserPaused = isVideoPaused(state.player);
          state.netBufferingSinceUs = nowUs;
