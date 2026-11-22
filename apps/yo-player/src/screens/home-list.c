@@ -229,10 +229,13 @@ static void labelRow(const SearchResults *results, int index)
       char title[sizeof item->title];
       itemTitle(item, title, sizeof title);
       uiSetTextLabel(&slot->title, UI_WEIGHT_BOLD, title);
-      char meta[160];
-      const char *second = item->isLive ? item->views : item->duration;
+      // (V3.1.1) the row's "52K watching" and "2 days ago" in the app's language too, as the details beside it have them
+      char meta[256], watching[96], age[96];
+      localizeYouTubeText(item->views, watching, sizeof watching);
+      localizeYouTubeText(item->published, age, sizeof age);
+      const char *second = item->isLive ? watching : item->duration;
       snprintf(meta, sizeof meta, "%s%s%s%s%s", item->author, item->author[0] && second[0] ? DOT : "", second,
-               item->published[0] ? DOT : "", item->published);
+               age[0] ? DOT : "", age);
       slot->indent = hasChannelAvatar(item->channelId);
       freeLabel(&slot->meta);   // a new width needs a new texture: setLabelText skips a text it already shows
       slot->meta.width = ROW_TEXT_W - (slot->indent ? ROW_AVATAR + ROW_AVATAR_GAP : 0);

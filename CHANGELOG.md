@@ -3,7 +3,27 @@
 Every release listed here was installed and used on a real PS3 (EVILNAT 4.92 DEX)
 before it was tagged. Anything that had not been is said so plainly.
 
-## v3.1.0 4K30 beta — 2026-11-22
+## v3.1.1 — not released yet
+
+### The test builds
+
+V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, for a user in Russia whose provider
+blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
+pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
+
+**V3.1.1 Test 3 Feed** (2026-11-22): New videos - the newest videos of the channels you follow, together.
+- Asked for on GitHub: "a screen that shows new videos from the channels I subscribe to right away". Subscriptions
+  has two chips after its title now, Channels (the tiles as before) and New videos; L1/R1 goes Subscriptions ->
+  New videos -> Continue watching. The star in the rail, and the next start, open the one of the two you were on
+  last (`subscriptions-view=channels|videos` in settings.txt). The account page's "Newest uploads first" leads there.
+- Signed out it is made from every followed channel's page - one request a channel, as the tiles ask for - the
+  videos ordered by YouTube's own word for their age ("3 hours ago"), live streams and premieres first, the newest
+  500 kept. YouTube's ages are coarse ("2 days ago"), so videos of the same age stand channel by channel. Signed in
+  it is the account's subscription feed, which YouTube orders itself.
+- Not cached, as Live is not: what is new changes, and a cache slot is about 170 KB that 4K playback cannot spare.
+  Back on it after 15 minutes, or after a channel was followed or left, it is fetched again.
+- The list view's rows said "2 days ago" and "52K watching" in English in every language; now in the language in
+  use, as the details beside them already did.
 
 Released as a beta. The 4K30 playback and the faster fallbacks were played on TEE's console through the V3.1.0 test
 builds (Test 12 the last of them); the languages, the Arabic text and the 4K30 page were checked in RPCS3 only - this
