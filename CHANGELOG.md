@@ -11,6 +11,16 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 6 VP9** (2026-11-26): the VP9 thresholds raised for TEE VP9 0.4.1 (TEE: "Schwellen anheben").
+- 1440p goes down to 1080p above 36 Mbit/s in the next 10 s and back up below 30 (was 15 / 12); with the RSX part the
+  same (was 30 / 25 - below the SPEs' own now). 4K goes down to 1440p above 18 and back up below 15 (was 16 / 13): the
+  VP9 project's values before M4.2, and the console downloads 20 - 30 Mbit/s.
+- On TEE's console (171-e4ab31f, with the lower stream as users play): LXb3EKWsInQ's busy scene stays in 1440p60 now,
+  60.0 pictures a second; the Elden Ring DLC goes 1080p only for 17:06 - 17:31 ("40.2 Mbit/s ahead") and is back in
+  1440p after it, 3600 of 3600 shown; London and both Norway films play in 4K - London and the second 30.0 with none
+  late, the first 29.7 (about 40 of 900 pictures not ready in time, until M4.2); the forest (21.5 Mbit/s ahead) and the
+  fireworks (44.6) go 1440p and play there at 30.0.
+
 **V3.1.1 Test 5 VP9** (2026-11-26): TEE VP9 0.4.1, and the player measures where the decoder's time goes.
 - TEE VP9 0.4.1 in place of 0.3.2, from TEE's codecs repository (tag vp9-0.4.1), unchanged. Much faster on the SPEs
   alone: in the VP9 project's test app on the console Elden Ring 1440p60 at 38 Mbit/s 71.9 pictures a second with
