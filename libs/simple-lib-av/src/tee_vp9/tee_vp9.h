@@ -53,7 +53,12 @@
    console). Sound that runs on an SPE (cellAdec) has no room beside the default; it has to run on the PPU, or the
    decoder gets fewer pixel SPEs and is slower.
 
-   Memory: tvp9_picture_memory_size + tvp9_memory_size bytes for a configuration, before the SPEs start. */
+   Memory: tvp9_picture_memory_size + tvp9_memory_size bytes for a configuration, before the SPEs start. (0.4.0) The
+   decoder's log says what it holds: a line "tee_vp9 memory: <n> bytes ..." at tvp9_open and when a stream's set-up
+   changes it (the RSX part's at the first key frame, another size), split into picture buffers, records, tables,
+   input and the RSX part's surfaces; and at tvp9_close a line "tee_vp9 waits: ..." with where the time went since
+   tvp9_open (tvp9_stats.wait_buffers_ms ...) and a line "tee_vp9 refs: ..." with the picture buffers given back from
+   reference slots no frame read (tvp9_stats.refs_freed, refs_lost). */
 #ifndef TEE_VP9_H
 #define TEE_VP9_H
 
@@ -64,16 +69,19 @@
 extern "C" {
 #endif
 
-#define TEE_VP9_VERSION "0.3.2"
+#define TEE_VP9_VERSION "0.4.0"
 
 typedef struct tvp9 tvp9;
 
 typedef struct {
-	int entropy_spes;               /* 2 (default) or 1: the entropy stage's SPEs */
+	int entropy_spes;               /* 2 (default) or 1: the entropy stage's SPEs ((0.4.0) 1 only up to 2560 x 1472: one
+	                                   SPE has 5 MB for a larger frame's records, a 4K key frame needs up to 7 MB) */
 	int pixel_spes;                 /* 4 (default), 2 or 3: the pixel stage's SPEs */
 	int max_width, max_height;      /* the largest stream it is set up for (default 2560 x 1440) */
 	int pictures;                   /* picture buffers (default 10 = 65 MB at 1440p): the stream's reference frames (3 - 4
-	                                   with YouTube, 8 at most), the frames being decoded and the pictures the app holds */
+	                                   with YouTube, 8 at most), the frames being decoded and the pictures the app holds.
+	                                   (0.4.0) With none free, YouTube's references hold 3: the 4th is a key frame's copy
+	                                   no frame reads, given back then (tvp9_stats.refs_freed) */
 	uint32_t input_bytes;           /* blocks fed and not parsed yet (default 6 MB) */
 	void *picture_memory;           /* optional: the picture buffers' block, 1 MB aligned and at least
 	                                   tvp9_picture_memory_size(&config) bytes (e.g. one the app has mapped for the
@@ -114,7 +122,8 @@ typedef struct {
 	int64_t pts;                    /* the time stamp fed with its block */
 	int index;                      /* 0, 1, 2 ... since tvp9_open / tvp9_flush (numbers are skipped where pictures
 	                                   were not handed out after the RSX part failed: see tvp9_config.rsx; (0.3.2) and
-	                                   where frames were skipped: tvp9_skip_before) */
+	                                   where frames were skipped: tvp9_skip_before; (0.4.0) and after a frame read a
+	                                   reference slot whose buffer was given back: tvp9_stats.refs_lost) */
 	int key_frame;                  /* 1: a key frame */
 	uint32_t offset_y, offset_u, offset_v;   /* y, u, v as byte offsets into the picture memory block */
 	int out_, gen_;                 /* internal */
@@ -183,6 +192,31 @@ typedef struct {
 	double fps;                     /* frames decoded a second of wall time while the decoder was not waiting for
 	                                   input or for the app to release pictures */
 	int skipped;                    /* (0.3.2) shown frames not decoded (tvp9_skip_before) */
+	int buffer_waits;               /* (0.4.0) frames that waited for a free picture buffer */
+	/* (0.4.0) where the time went, in ms - why a stream runs below the decoder's speed. The decoder's thread, wall
+	   time (a wait may have several reasons at once): */
+	double wait_buffers_ms;         /* the next frame out of the entropy stage waited for a free picture buffer: the
+	                                   reference frames, the frames being decoded and the pictures on their way to the
+	                                   app or held by it had them all */
+	double wait_input_ms;           /* the entropy SPEs had nothing to do and nothing fed was waiting (from the first
+	                                   frame on, up to tvp9_end_of_stream) */
+	double idle_ms;                 /* no SPE had a job (from the first frame on, up to tvp9_end_of_stream) */
+	double wait_tasks_ms;           /* the next frame waited for a task: the pixel stage was full */
+	double wait_pools_ms;           /* a frame waited for room in a pool of records (entropy_waits, records_waits) */
+	double wait_slots_ms;           /* a pixel SPE was free and the next pixel job waited for a slot at the RSX */
+	double busy_ms;                 /* it waited while an SPE had a job (fps = frames / busy_ms) */
+	double ppu_ms;                  /* it worked between its waits (with the time it was ready to run and did not) */
+	/* ... and the pixel SPEs' time, summed over them: */
+	double wait_rsx_ms;             /* waiting for the RSX's rows of predictions (tvp9_config.rsx) */
+	double wait_halves_ms;          /* in a frame split by tile columns, one half waiting for the other */
+	double wait_refs_ms;            /* waiting for rows of reference frames that other jobs still decode */
+	/* (0.4.0) A key frame fills all 8 reference slots, YouTube's frames read only 3 of them: the key frame's copy in the
+	   others keeps a picture buffer no frame reads up to the next key frame. With no buffer free the decoder gives
+	   such a buffer back (slots a key frame set that no frame has read since). A stream that reads such a slot later
+	   still gets no wrong picture: that frame's and those up to the next key frame are not handed out
+	   (tvp9_picture.index skips their numbers), and the decoder gives no buffer back any more until tvp9_close */
+	int refs_freed;                 /* picture buffers given back that way */
+	int refs_lost;                  /* frames that read a slot given back (never in YouTube's streams) */
 } tvp9_stats;
 void   tvp9_get_stats(const tvp9 *d, tvp9_stats *s);
 
