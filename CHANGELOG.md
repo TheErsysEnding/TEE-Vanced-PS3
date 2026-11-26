@@ -11,6 +11,29 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 5 VP9** (2026-11-26): TEE VP9 0.4.1, and the player measures where the decoder's time goes.
+- TEE VP9 0.4.1 in place of 0.3.2, from TEE's codecs repository (tag vp9-0.4.1), unchanged. Much faster on the SPEs
+  alone: in the VP9 project's test app on the console Elden Ring 1440p60 at 38 Mbit/s 71.9 pictures a second with
+  TEE Vanced's set-up (0.3.2: 52.2), 4K30 the forest 38.0 (25.5), London 49.9 (33.8). Same interface. `vp9-rsx=off`
+  stays the default: on the SPEs alone 0.4.1 is about as fast as with the RSX.
+- 0.4 refuses one entropy SPE above 2560 x 1472: `vp9-spes=5` plays 4K on 2 + 4 SPEs.
+- For the VP9 project's M4.2 / M4.8: every 5 s a log line with where the decoder's time went (no free picture buffer,
+  no input, no job, busy ...), the pictures the player held, the feeder's time and the media's rate; the bench's
+  result line has the same for its run.
+- Fixed from Test 4 Net: VP9's network pause went by the http ring, which the feeder empties into the decoder's
+  10 - 20 MB of input as the bytes come, and a pause of 1.5 s or more ended with a seek - meant for the TEE Decoder,
+  but its check is true for VP9 too - that threw that input away. RPCS3 paused every 4K start for good; on TEE's
+  console the 4K forest and the fireworks stood still for 90 s. VP9 now pauses when the decoder has less than 0.25 s
+  in hand ahead of the clock, plays on with 3 s of it or with its input full, and never seeks for it.
+- On TEE's console (168-d49e294, the fix 169-35b7af4; the SPEs alone, without the lower stream, so the stream asked for
+  stays): Elden Ring at 17:11 60.0 pictures a second and none late, its busiest 5 s at 36 Mbit/s; LXb3EKWsInQ from 0
+  and nNBsYTzPxbc at 1:00 60.0. 4K: London (17.6 Mbit/s) and the second Norway film 30.0; the first Norway film (17.9)
+  and the forest (21.4) 29.7 - about 40 of 900 pictures not ready in time, the decoder waiting for a free picture
+  buffer 80 % of the time with the picture just at the clock (the player holds 2.9 of its 3: the case for M4.2); the
+  fireworks finale 12.7, its densest seconds above the 20 - 30 Mbit/s the console downloads. With the lower stream
+  today's thresholds still take Elden Ring to 1080p and London and the Norway films to 1440p, although they hold:
+  they are unchanged until TEE says (M4.8).
+
 **V3.1.1 Test 4 Net** (2026-11-22): a slow connection pauses with a spinner, and Auto steps down for it.
 - TEE on WLAN: 700 - 800 KB/s came in (377 at times) for a 1080p60 stream that needs more. The player went on - the
   sound played, the picture showed 8 - 40 of its 60 pictures a second - so it looked like the app's fault, not the
