@@ -11,6 +11,25 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 7 Copy** (2026-11-27): a 30 fps VP9 picture drawn once into a surface of its own, its decoder buffer back
+a vblank sooner (the VP9 project's M4.2) - and no spinner right after a 4K start.
+- At 4K30 on a 60 Hz screen each picture was drawn from the decoder's buffer at two presents and went back after the
+  second one's flip. With the one leaving the screen and the next one ready the player held all three of 4K's slots,
+  and TEE VP9 (8 buffers, 3 - 4 of them references) waited for a free one 80 % of the time while the picture stood at
+  the clock.
+- Now the first present draws the picture from its planes as before and copies it into one of two surfaces the size of
+  the picture on screen (8 MB of VRAM each); the presents after it draw the surface, and the decoder has the buffer back
+  once that frame has flipped. 60 fps pictures are not copied (they go back after their one frame anyway), nor with TEE
+  VP9's RSX part. `vp9-display=copy|direct` in settings.txt (not in the file; copy by default), `display=` in the bench.
+- The first three copies of every video and every 600th are checked: nine points of the surface against the picture,
+  converted as the shader does. On TEE's console 16 of 16 checks matched, the largest difference 1 of 255.
+- On TEE's console (173-81b0668, without the lower stream, 30 s each, with and without the copy in turn): the first Norway
+  film 4 - 5 pictures late and 29 - 32 not ready in time with the copy, 9 - 10 and 45 - 47 without; the forest 5 and
+  23 - 26 against 8 - 10 and 42 - 43; London none either way; 1440p60 unchanged (nothing copied there).
+- A VP9 pre-roll waits until a second of the stream is fed ahead of its first picture (at most 2 s): every 4K start in
+  Tests 5 - 7 paused for bytes right after its first picture, a second of spinner. Six starts on TEE's console
+  (174-9372d29): none did.
+
 **V3.1.1 Test 6 VP9** (2026-11-26): the VP9 thresholds raised for TEE VP9 0.4.1 (TEE: "Schwellen anheben").
 - 1440p goes down to 1080p above 36 Mbit/s in the next 10 s and back up below 30 (was 15 / 12); with the RSX part the
   same (was 30 / 25 - below the SPEs' own now). 4K goes down to 1440p above 18 and back up below 15 (was 16 / 13): the
