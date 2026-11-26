@@ -3364,12 +3364,183 @@ static void drawNetSpinner(void)
    }
 }
 
+// ---- (V3.1.1 Test 7) copy mode, the VP9 project's M4.2 ----
+// A 30 fps VP9 picture is drawn from the decoder's buffer once, in the frame that shows it first, and beside that into one
+// of two surfaces of our own; the presents after it draw the surface, and the player gives the buffer back once that frame
+// has flipped (video-player.h isVideoFrameCopyWanted / markVideoFrameCopied). Two, so a copy never writes the one the frame
+// before may still read. The first copies of every player, and every COPY_CHECK_EVERY-th after them, are checked: points of
+// the picture read on the PPU at the copy and converted as the shader does, against the surface once that frame has flipped
+// - the copy is what is on screen, and nobody watches the screen during a bench. Never with the display shared with TEE
+// VP9's RSX part (gfx-share): its rules are its own.
+#define COPY_CHECK_FIRST  3
+#define COPY_CHECK_EVERY  600
+#define COPY_CHECK_POINTS 9
+#define COPY_CHECK_SLACK  8   // a channel may differ this much: the RSX filters with 8-bit weights, the PPU in floats
+static struct {
+   GfxRenderTarget surface[2];
+   int      w, h;              // the size both were made for (the picture's letterbox)
+   int      shown;             // the surface the picture on screen is in, -1: none
+   int      failed;            // they could not be made: the picture is drawn from the planes for the rest of the run
+   const VideoPlayer *player;  // the player the copies belong to
+   uint32_t copies;            // ... and how many it made
+   int      checkArmed, checkSurface;
+   uint32_t checkFlip, checkCopy;
+   int      checkX[COPY_CHECK_POINTS], checkY[COPY_CHECK_POINTS];
+   uint8_t  checkRgb[COPY_CHECK_POINTS][3];
+   int      checksDone, checksFailed;
+} copyView = { .shown = -1 };
+
+// a plane's value (0 - 1) at a normalised point, bilinear as the RSX filters: texel centres at .5, the edges clamped
+static float copyPlaneSample(const uint8_t *plane, int pitch, int w, int h, float u, float v)
+{
+   float s = u * (float)w - 0.5f, t = v * (float)h - 0.5f;
+   int i0 = (int)(s + 1.0f) - 1, j0 = (int)(t + 1.0f) - 1;   // floor, for s, t > -1
+   float fs = s - (float)i0, ft = t - (float)j0;
+   int i1 = i0 + 1, j1 = j0 + 1;
+   if (i0 < 0) i0 = 0;
+   if (j0 < 0) j0 = 0;
+   if (i1 > w - 1) i1 = w - 1;
+   if (j1 > h - 1) j1 = h - 1;
+   if (i0 > w - 1) i0 = w - 1;
+   if (j0 > h - 1) j0 = h - 1;
+   float a = plane[j0 * pitch + i0], b = plane[j0 * pitch + i1], c = plane[j1 * pitch + i0], d = plane[j1 * pitch + i1];
+   return ((a * (1.0f - fs) + b * fs) * (1.0f - ft) + (c * (1.0f - fs) + d * fs) * ft) / 255.0f;
+}
+
+// what the shader (fpshader-yuv.cg) writes for pixel (px, py) of a w x h surface the picture fills
+static void copyCheckExpect(const GfxYuvPlanes *p, int w, int h, int px, int py, uint8_t rgb[3])
+{
+   float fx = ((float)px + 0.5f) / (float)w, fy = ((float)py + 0.5f) / (float)h;
+   float u = ((float)p->left + fx * (float)p->width) / (float)p->planeW;
+   float v = ((float)p->top + fy * (float)p->height) / (float)p->planeH;
+   float uc = u * (float)p->planeW / (2.0f * (float)p->planeWC) + ((float)p->leftC - (float)p->left * 0.5f) / (float)p->planeWC;
+   float vc = v * (float)p->planeH / (2.0f * (float)p->planeHC) + ((float)p->topC - (float)p->top * 0.5f) / (float)p->planeHC;
+   float y = (copyPlaneSample(p->y, p->pitchY, p->planeW, p->planeH, u, v) - 0.0625f) * 1.1644f;
+   float cu = copyPlaneSample(p->u, p->pitchC, p->planeWC, p->planeHC, uc, vc) - 0.5f;
+   float cv = copyPlaneSample(p->v, p->pitchC, p->planeWC, p->planeHC, uc, vc) - 0.5f;
+   float c[3] = { y + 1.7928f * cv, y - 0.2132f * cu - 0.5329f * cv, y + 2.1124f * cu };
+   for (int k = 0; k < 3; k++) {
+      float x = c[k] < 0.0f ? 0.0f : c[k] > 1.0f ? 1.0f : c[k];
+      rgb[k] = (uint8_t)(x * 255.0f + 0.5f);
+   }
+}
+
+// the points of the copy just made into surface k, and what they should hold, for copyCheckRun after its flip
+static void copyCheckArm(const GfxYuvPlanes *p, int k)
+{
+   static const int AT[3] = { 17, 50, 83 };   // percent across and down
+   int n = 0;
+   for (int a = 0; a < 3; a++)
+      for (int b = 0; b < 3; b++, n++) {
+         copyView.checkX[n] = copyView.w * AT[a] / 100;
+         copyView.checkY[n] = copyView.h * AT[b] / 100;
+         copyCheckExpect(p, copyView.w, copyView.h, copyView.checkX[n], copyView.checkY[n], copyView.checkRgb[n]);
+      }
+   copyView.checkArmed = 1;
+   copyView.checkSurface = k;
+   copyView.checkFlip = getGfxNextFlipId();
+   copyView.checkCopy = copyView.copies;
+}
+
+// at a present after the copy's frame has flipped: the surface's pixels against the picture's, to the log
+static void copyCheckRun(void)
+{
+   if (!copyView.checkArmed || (int32_t)(getGfxFlipsDone() - copyView.checkFlip) < 0) return;
+   copyView.checkArmed = 0;
+   if (copyView.copies - copyView.checkCopy >= 2) return;   // written again meanwhile (two copies on): nothing to compare
+   const GfxTexture *tex = &copyView.surface[copyView.checkSurface].tex;
+   const uint8_t *base = getGfxTexturePixels(tex);
+   if (!base) return;
+   int within = 0, worst = 0, worstPoint = -1;
+   uint32_t worstWord = 0;
+   for (int n = 0; n < COPY_CHECK_POINTS; n++) {
+      const uint8_t *px = base + (size_t)copyView.checkY[n] * (size_t)tex->pitch + (size_t)copyView.checkX[n] * 4;
+      int diff = 0;
+      for (int k = 0; k < 3; k++) {   // A8R8G8B8: alpha, red, green, blue in memory
+         int d = (int)px[1 + k] - (int)copyView.checkRgb[n][k];
+         if (d < 0) d = -d;
+         if (d > diff) diff = d;
+      }
+      if (diff <= COPY_CHECK_SLACK) within++;
+      if (diff > worst) {
+         worst = diff;
+         worstPoint = n;
+         worstWord = ((uint32_t)px[0] << 24) | ((uint32_t)px[1] << 16) | ((uint32_t)px[2] << 8) | px[3];
+      }
+   }
+   copyView.checksDone++;
+   if (within < COPY_CHECK_POINTS) copyView.checksFailed++;
+   if (within == COPY_CHECK_POINTS)
+      logInfo("[play] copy check, copy %u: %d of %d points as the picture (largest difference %d) - checks %d, failed %d\n",
+              copyView.checkCopy, within, COPY_CHECK_POINTS, worst, copyView.checksDone, copyView.checksFailed);
+   else
+      logWarn("[play] copy check, copy %u: %d of %d points as the picture - at (%d, %d) the surface holds %08x, the picture "
+              "%02x%02x%02x (difference %d) - checks %d, failed %d\n", copyView.checkCopy, within, COPY_CHECK_POINTS,
+              copyView.checkX[worstPoint], copyView.checkY[worstPoint], (unsigned)worstWord, copyView.checkRgb[worstPoint][0],
+              copyView.checkRgb[worstPoint][1], copyView.checkRgb[worstPoint][2], worst, copyView.checksDone,
+              copyView.checksFailed);
+}
+
+// the two surfaces for a picture drawn w x h: made at the first copy, made anew when the letterbox changes (the old ones
+// retired: the frame in flight may still read one). 0: none - the picture is drawn from its planes
+static int copySurfacesFor(int w, int h)
+{
+   if (copyView.failed) return 0;
+   if (copyView.surface[0].tex.offset && copyView.surface[1].tex.offset && copyView.w == w && copyView.h == h) return 1;
+   for (int k = 0; k < 2; k++)
+      if (copyView.surface[k].tex.offset) retireGfxTexture(&copyView.surface[k].tex);
+   copyView.shown = -1;
+   copyView.checkArmed = 0;
+   if (createGfxRenderTarget(&copyView.surface[0], w, h) != 0 || createGfxRenderTarget(&copyView.surface[1], w, h) != 0) {
+      if (copyView.surface[0].tex.offset) freeGfxRenderTarget(&copyView.surface[0]);   // (made just now: nothing reads it)
+      copyView.failed = 1;
+      logWarn("[play] copy mode: no VRAM for two %dx%d surfaces - the picture is drawn from the decoder's buffer\n", w, h);
+      return 0;
+   }
+   copyView.w = w;
+   copyView.h = h;
+   logInfo("[play] copy mode: two %dx%d surfaces, %d KB of VRAM each\n", w, h, copyView.surface[0].tex.pitch * h / 1024);
+   return 1;
+}
+
+// the picture whose planes were just drawn, into the other surface - 1 when it is there
+static int copyIntoSurface(const GfxYuvPlanes *planes, int w, int h)
+{
+   if (isGfxShared() || !copySurfacesFor(w, h)) return 0;
+   int k = copyView.shown == 0 ? 1 : 0;
+   beginGfxRenderTarget(&copyView.surface[k]);
+   drawGfxYuvPlanes(0, 0, w, h, planes);
+   endGfxRenderTarget();
+   copyView.shown = k;
+   copyView.copies++;
+   if (copyView.copies <= COPY_CHECK_FIRST || copyView.copies % COPY_CHECK_EVERY == 0) copyCheckArm(planes, k);
+   return 1;
+}
+
+// the screen is done with the surfaces (termPlay, after finishGfx)
+static void freeCopySurfaces(void)
+{
+   for (int k = 0; k < 2; k++)
+      if (copyView.surface[k].tex.offset) freeGfxRenderTarget(&copyView.surface[k]);
+   copyView.shown = -1;
+   copyView.checkArmed = 0;
+   copyView.player = NULL;
+}
+
 static void drawPlay(void)
 {
    fillGfxRectangle(0, 0, state.screenW, state.screenH, activeTheme->letterbox);   // letterbox bars read as black, not the app background
 
    const uint8_t *frame = NULL;
    if (state.player) {
+      // (V3.1.1 Test 7) copy mode: a new player's pictures are not in the surfaces; a check under way is looked at
+      if (copyView.player != state.player) {
+         copyView.player = state.player;
+         copyView.shown = -1;
+         copyView.copies = 0;
+         copyView.checkArmed = 0;
+      }
+      copyCheckRun();
       int w, h;
       frame = getVideoFrame(state.player, &w, &h);
       if (frame) {
@@ -3392,11 +3563,19 @@ static void drawPlay(void)
          getGfxLetterboxRect(w, h, &dx, &dy, &dw, &dh);
          // drawn where the decoder put it: a packed H.264 frame, or a VP9 picture in the decoder's own buffer
          VideoFrameLayout layout;
-         if (getVideoFrameLayout(state.player, &layout)) {
+         int drawable = getVideoFrameLayout(state.player, &layout);
+         if (drawable == 1) {
             GfxYuvPlanes planes = { layout.y, layout.u, layout.v, layout.pitchY, layout.pitchC, layout.planeW, layout.planeH,
                                     layout.planeWC, layout.planeHC, layout.left, layout.top, layout.width, layout.height,
                                     layout.leftC, layout.topC };
             drawGfxYuvPlanes(dx, dy, dw, dh, &planes);
+            // (V3.1.1 Test 7) copy mode: and into a surface of our own - the presents after this one draw that, and the
+            // decoder has the buffer back once this frame has flipped
+            if (isVideoFrameCopyWanted(state.player) && copyIntoSurface(&planes, dw, dh))
+               markVideoFrameCopied(state.player, layout.pts);
+         } else if (drawable == 2 && copyView.shown >= 0) {   // the picture on screen, from its copy
+            drawGfxTexture(dx, dy, dw, dh, copyView.surface[copyView.shown].tex, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFFFFFFFu,
+                           GFX_FILTER_NEAREST);
          }
       }
       measureFps(frame);
@@ -3439,6 +3618,7 @@ static void termPlay(void)
    if (state.player && state.firstFrameSeen && (!state.isLive || state.liveEnded) && !isBenchPlay())
       setWatchedPosition(requestedInput, isVideoEnded(state.player) ? 0 : (int)timelinePosition());
    if (state.player || state.pendingPlayer) finishGfx();   // RSX may still be sampling a frame buffer
+   freeCopySurfaces();   // (V3.1.1 Test 7) ... or a copy of one: after finishGfx nothing reads them
    if (state.player) { destroyVideoPlayer(state.player); state.player = NULL; }
    if (state.pendingPlayer) { destroyVideoPlayer(state.pendingPlayer); state.pendingPlayer = NULL; }
    freeLabel(&statusLabel);

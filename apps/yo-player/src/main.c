@@ -91,6 +91,7 @@ int main(int argc, char **argv)
    // (V3.1.0 Test 3) the player's switches, and the log on a thread of its own (a job file may ask for log=sync)
    setVideoDisplaySync(getDisplaySyncByFlips());
    setVideoVp9ReleaseEarly(getVp9ReleaseEarly());
+   setVideoVp9Copy(getVp9Copy());          // (V3.1.1 Test 7) M4.2
    setVideoVp9Rsx(getVp9Rsx());            // (V3.1.0 Test 4) TEE VP9's RSX part - with gfx-share=on only
    char benchRsx[8];                       // ... a bench job's global vp9-rsx= for this launch, as its gfx-share=
    if (peekBenchGlobal("vp9-rsx", benchRsx, sizeof benchRsx)) {

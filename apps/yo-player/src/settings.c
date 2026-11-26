@@ -95,6 +95,7 @@ static int netThrottleKbps, netThrottleSeconds, netThrottleAfter;   // (V3.1.1 T
 static int displaySyncByFlips = 1;           // (V3.1.0 Test 3) display-sync=: flips / wall
 static int logAsync = 1;                     // ... log=: async / sync
 static int vp9ReleaseEarly = 1;              // ... vp9-release=: early / late (not in the file: the bench's A/B)
+static int vp9Copy = 1;                      // (V3.1.1 Test 7) vp9-display=: copy / direct (not in the file either)
 static int gfxShare = 0;                     // (V3.1.0 Test 4) gfx-share=: off / on (not in the file: experimental)
 static int vp9Rsx = 0;                       // ... vp9-rsx=: off / 1440 / on
 static char rsxTest[16];                     // ... rsx-test=: a test's word, "" for none
@@ -417,6 +418,12 @@ void loadSettings(void)
       else if (settingValueEquals(release, "late"))  vp9ReleaseEarly = 0;
       else logWarn("[settings] vp9-release takes early or late, using early\n");
    }
+   const char *display = findSettingValue(text, "vp9-display");   // (V3.1.1 Test 7)
+   if (display) {
+      if      (settingValueEquals(display, "copy"))   vp9Copy = 1;
+      else if (settingValueEquals(display, "direct")) vp9Copy = 0;
+      else logWarn("[settings] vp9-display takes copy or direct, using copy\n");
+   }
    // (V3.1.0 Test 4) TEE VP9's RSX part: main.c has read gfx-share= already (readEarlySetting) - this is for the line below
    const char *share = findSettingValue(text, "gfx-share");
    if (share) {
@@ -435,10 +442,10 @@ void loadSettings(void)
    if (test) copySettingWord(test, rsxTest, sizeof rsxTest);
    const char *language = findSettingValue(text, "language");   // (V3.1.0) the menu's language: i18n.c asks for it
    if (language) copySettingWord(language, languageSetting, sizeof languageSetting);
-   logInfo("[settings] video-decoder %s, tee-decoder-spes %d, vp9-spes %d, display-sync %s, log %s, vp9-release %s, gfx-share %s, "
-           "vp9-rsx %s%s%s\n", videoDecoder == VIDEO_DECODER_SONY ? "sony" : "auto", teeDecoderSpes, vp9Spes,
+   logInfo("[settings] video-decoder %s, tee-decoder-spes %d, vp9-spes %d, display-sync %s, log %s, vp9-release %s, vp9-display %s, "
+           "gfx-share %s, vp9-rsx %s%s%s\n", videoDecoder == VIDEO_DECODER_SONY ? "sony" : "auto", teeDecoderSpes, vp9Spes,
            displaySyncByFlips ? "flips" : "wall", logAsync ? "async" : "sync", vp9ReleaseEarly ? "early" : "late",
-           gfxShare ? "on" : "off", vp9Rsx == 2 ? "on" : vp9Rsx == 1 ? "1440" : "off", rsxTest[0] ? ", rsx-test " : "", rsxTest);
+           vp9Copy ? "copy" : "direct", gfxShare ? "on" : "off", vp9Rsx == 2 ? "on" : vp9Rsx == 1 ? "1440" : "off", rsxTest[0] ? ", rsx-test " : "", rsxTest);
    const char *quality = findSettingValue(text, "quality");
    if (quality && !settingValueEquals(quality, "auto")) {
       int height = 0;
@@ -585,6 +592,7 @@ int getVp9Spes(void) { return vp9Spes; }
 int getDisplaySyncByFlips(void) { return displaySyncByFlips; }   // (V3.1.0 Test 3)
 int getLogAsync(void) { return logAsync; }
 int getVp9ReleaseEarly(void) { return vp9ReleaseEarly; }
+int getVp9Copy(void) { return vp9Copy; }
 int getGfxShare(void) { return gfxShare; }   // (V3.1.0 Test 4)
 int getVp9Rsx(void) { return vp9Rsx; }
 const char *getRsxTest(void) { return rsxTest; }

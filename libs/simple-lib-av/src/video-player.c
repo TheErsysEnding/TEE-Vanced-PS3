@@ -47,6 +47,12 @@ typedef struct {
    uint32_t drawnFlip;
    int      drawn;
    uint64_t retiringUs; // when it left the screen (a flip that never comes holds it no longer than RETIRE_FENCE_MAX_US)
+   // (V3.1.1 Test 7) copy mode (M4.2): the UI drew this VP9 picture into a surface of its own, in the frame of copiedFlip -
+   // once that flip has happened the decode thread gives the picture back while the slot stays on screen, its luma kept in
+   // shownY for getVideoFrame (a pointer to say "a picture", never read)
+   int      copied;
+   uint32_t copiedFlip;
+   const uint8_t *shownY;
 } FrameSlot;
 
 // VP9 (TEE VP9 building block): the slots hold the decoder's pictures, not copies of them. A held picture keeps
@@ -173,6 +179,9 @@ static int haveDisplayHooks;
 static int syncByFlips = 1;
 static int releaseEarly = 1;
 #define RETIRE_FENCE_MAX_US 250000ull   // a flip that has not happened by then (the flip handler stopped?) holds no picture
+// (V3.1.1 Test 7) vp9-display=copy (setVideoVp9Copy), and the longest frame of a stream it copies: up to 40 fps
+static int vp9CopyMode;
+#define VP9_COPY_MIN_FRAME_NS 25000000ull
 // (V3.1.0 Test 4) TEE VP9's RSX part (setVideoVp9Rsx). Its state in the block is file-static (rsx_mc.c), so at most one
 // decoder has it at a time, and a player left behind turns it off for the run
 static int vp9RsxMode;                     // 0 off, 1 up to 1440p, 2 4K too
@@ -430,12 +439,21 @@ static void steerPresentationClock(VideoPlayer *player, uint64_t nowUs)
 // decode thread
 // ============================================================================
 
+static int slotCopyDone(const FrameSlot *slot);
+
 // VP9 (caller holds player->lock, decode thread): gives the pictures of the slots the UI is done with back to
-// the decoder and empties those slots
+// the decoder and empties those slots. (V3.1.1 Test 7) And the pictures the UI has in its copy once the flip of the frame
+// that copied them has happened: their slots stay on screen without them (the copy is drawn), and are emptied as usual
 static void releaseVp9Slots(VideoPlayer *player)
 {
    for (int i = 0; i < FRAME_SLOTS; i++) {
       FrameSlot *slot = &player->slots[i];
+      if ((slot->state == SLOT_DISPLAYING || slot->state == SLOT_RETIRING) && slotCopyDone(slot)) {
+         tvp9_release_picture(player->vp9, &slot->vp9);
+         slot->hasVp9 = 0;
+         player->totals.copyReleases++;
+         continue;
+      }
       if (slot->state != SLOT_RELEASE) continue;
       if (slot->hasVp9) tvp9_release_picture(player->vp9, &slot->vp9);
       slot->hasVp9 = 0;
@@ -479,10 +497,18 @@ static int releaseByFlip(const VideoPlayer *player)
    return releaseEarly || player->vp9Rsx;
 }
 
-// what a slot shows: its YUV buffer, or a VP9 picture's luma (non-NULL is all getVideoFrame's callers ask)
+// what a slot shows: its YUV buffer, or a VP9 picture's luma (non-NULL is all getVideoFrame's callers ask) - (V3.1.1 Test 7)
+// the luma it had, when the UI's copy shows it and the picture went back
 static const uint8_t *slotPicture(const FrameSlot *slot)
 {
-   return slot->hasVp9 ? slot->vp9.y : slot->yuv;
+   return slot->hasVp9 ? slot->vp9.y : slot->copied && slot->shownY ? slot->shownY : slot->yuv;
+}
+
+// (V3.1.1 Test 7) a slot whose picture the UI copied, and the flip of the frame that copied it has happened: its buffer may
+// go back (caller holds player->lock, or reads without it only to ask)
+static int slotCopyDone(const FrameSlot *slot)
+{
+   return slot->copied && slot->hasVp9 && haveDisplayHooks && (int32_t)(displayHooks.flipsDone() - slot->copiedFlip) >= 0;
 }
 
 // claims a free slot for the decode thread to fill; returns its index or -1 if the ring is full.
@@ -497,7 +523,14 @@ static int claimEmptySlot(VideoPlayer *player)
       if (inUse >= player->vp9Slots) { unlock(&player->lock); return -1; }   // (V3.1.0) 4K's ring is shorter
    }
    for (int i = 0; i < FRAME_SLOTS; i++)
-      if (player->slots[i].state == SLOT_EMPTY) { player->slots[i].state = SLOT_FILLING; player->slots[i].drawn = 0; found = i; break; }
+      if (player->slots[i].state == SLOT_EMPTY) {
+         player->slots[i].state = SLOT_FILLING;
+         player->slots[i].drawn = 0;
+         player->slots[i].copied = 0;   // (V3.1.1 Test 7)
+         player->slots[i].shownY = NULL;
+         found = i;
+         break;
+      }
    unlock(&player->lock);
    return found;
 }
@@ -880,9 +913,11 @@ static int decodeNextVp9(VideoPlayer *player, tvp9_picture *pic)
       if (player->vp9Fed != fedSeen) { fedSeen = player->vp9Fed; stalledMs = 0; }
       // (V3.1.0 Test 3) a picture the screen let go of goes back while the decoder waits - it may be the buffer the next
       // picture needs (until Test 2 only claimEmptySlot handed them back, after the next picture had come out)
-      if (releaseByFlip(player)) {
+      // (V3.1.1 Test 7) ... and a picture the UI's copy shows, once the frame that copied it has flipped (copy mode)
+      if (releaseByFlip(player) || vp9CopyMode) {
          int any = 0;
-         for (int i = 0; i < FRAME_SLOTS; i++) if (player->slots[i].state == SLOT_RELEASE) any = 1;
+         for (int i = 0; i < FRAME_SLOTS; i++)
+            if ((player->slots[i].state == SLOT_RELEASE && releaseByFlip(player)) || slotCopyDone(&player->slots[i])) any = 1;
          if (any) { lock(&player->lock); releaseVp9Slots(player); unlock(&player->lock); }
       }
       sleepMs(1); stalledMs++;
@@ -1016,14 +1051,15 @@ static void vp9WindowLine(VideoPlayer *player, const tvp9_picture *pic, uint64_t
    int64_t aheadNs = pic->pts - (int64_t)presentationClockNs(player, nowUs);
    logInfo("[video-player] TEE VP9 window of %u ms in %s: %u frames, %u pictures, %u left out | waits: buffers %u, input %u, "
            "idle %u ms (busy %u, ppu %u, tasks %u, pools %u, refs %u); %u frames waited for a buffer | held %u.%u on average, "
-           "%d at most, %d slots | feeder: reading %u, lead %u, decoder full %u ms, the media fed %u kbit/s | the newest "
+           "%d at most, %d slots, %u copied (%u back early) | feeder: reading %u, lead %u, decoder full %u ms, the media fed "
+           "%u kbit/s | the newest "
            "picture %d ms %s the clock | shown %u, late %u, repeats %u, starved %u\n",
            (unsigned)((nowUs - player->vp9WindowUs) / 1000), !player->hasLowDemuxer || !player->vp9OnLow ? player->vp9HighName :
            player->vp9LowName, VP9_WINDOW(vp9Frames), VP9_WINDOW(vp9Pictures), VP9_WINDOW(vp9Skipped),
            VP9_WINDOW(vp9WaitBuffersMs), VP9_WINDOW(vp9WaitInputMs), VP9_WINDOW(vp9IdleMs), VP9_WINDOW(vp9BusyMs),
            VP9_WINDOW(vp9PpuMs), VP9_WINDOW(vp9WaitTasksMs), VP9_WINDOW(vp9WaitPoolsMs), VP9_WINDOW(vp9WaitRefsMs),
            VP9_WINDOW(vp9BufferWaits), heldX10 / 10, heldX10 % 10, player->vp9WindowHeldMax, player->vp9Slots,
-           VP9_WINDOW(feedReadMs), VP9_WINDOW(feedLeadMs), VP9_WINDOW(feedFullMs),
+           VP9_WINDOW(copies), VP9_WINDOW(copyReleases), VP9_WINDOW(feedReadMs), VP9_WINDOW(feedLeadMs), VP9_WINDOW(feedFullMs),
            vp9MediaKbps(VP9_WINDOW(feedKB), VP9_WINDOW(feedPtsMs)), (int)((aheadNs < 0 ? -aheadNs : aheadNs) / 1000000), aheadNs < 0 ? "behind" : "ahead of", VP9_WINDOW(shown),
            VP9_WINDOW(late), VP9_WINDOW(repeats), VP9_WINDOW(starved));
 #undef VP9_WINDOW
@@ -1894,6 +1930,36 @@ void setVideoDisplayHooks(const VideoDisplayHooks *hooks)
 }
 void setVideoDisplaySync(int byFlips) { syncByFlips = byFlips ? 1 : 0; }
 void setVideoVp9ReleaseEarly(int early) { releaseEarly = early ? 1 : 0; }
+
+// (V3.1.1 Test 7) copy mode, the VP9 project's M4.2 - see video-player.h. At 4K30 on a 60 Hz screen a picture was drawn
+// from the decoder's buffer at two presents and went back after the second one's flip: with the one on screen, the one
+// leaving it and the next one ready the player held all three of 4K's slots, and the decoder (8 buffers, 3 - 4 of them
+// references) waited for a free one 80 % of the time while the picture stood at the clock - the first Norway film and the
+// forest showed about 40 of 900 pictures late (Test 5). Copied in the frame that shows it first, the picture goes back
+// after that frame's flip: a vblank sooner, and the slot it leaves holds no buffer for the rest of its time on screen
+void setVideoVp9Copy(int on) { vp9CopyMode = on ? 1 : 0; }
+
+int isVideoFrameCopyWanted(VideoPlayer *player)
+{
+   return player && vp9CopyMode && player->vp9 && !player->vp9Rsx && haveDisplayHooks &&
+          player->demuxer.frameDurationNs >= VP9_COPY_MIN_FRAME_NS;
+}
+
+void markVideoFrameCopied(VideoPlayer *player, uint64_t pts)
+{
+   if (!player || !haveDisplayHooks) return;
+   lock(&player->lock);
+   int idx = player->displayIndex;
+   // the picture the copy was made of: a seek or a restart of the decoder between the layout and now put another one here
+   if (idx >= 0 && player->slots[idx].hasVp9 && !player->slots[idx].copied && player->slots[idx].pts == pts) {
+      FrameSlot *slot = &player->slots[idx];
+      slot->shownY = slot->vp9.y;
+      slot->copiedFlip = displayHooks.nextFlipId();   // the frame being drawn: its flip comes after the copy
+      slot->copied = 1;
+      player->totals.copies++;
+   }
+   unlock(&player->lock);
+}
 // (V3.1.0 Test 4) see video-player.h
 void setVideoVp9Rsx(int mode) { vp9RsxMode = mode == 1 || mode == 2 ? mode : 0; }
 void setVideoVp9RsxTest(const char *test) { vp9RsxTest = test ? test : ""; }
@@ -2866,6 +2932,8 @@ int getVideoFrameLayout(VideoPlayer *player, VideoFrameLayout *out)
    int idx = player->displayIndex;
    if (idx < 0) { unlock(&player->lock); return 0; }
    FrameSlot *slot = &player->slots[idx];
+   // (V3.1.1 Test 7) in the UI's copy: drawn from there, not from the planes - which may be back with the decoder already
+   if (slot->copied) { unlock(&player->lock); return 2; }
    // (V3.1.0 Test 4) a picture of a decoder with the RSX part is drawn only once the latch trusts it (vp9RsxTrust) - not
    // stamped either, so it goes back at once
    if (slot->hasVp9 && player->vp9Rsx && !player->vp9RsxTrusted) { unlock(&player->lock); return 0; }
@@ -2886,6 +2954,7 @@ int getVideoFrameLayout(VideoPlayer *player, VideoFrameLayout *out)
       out->left = borderY;                  out->top = borderY;
       out->width = pic->width;              out->height = pic->height;
       out->leftC = borderC;                 out->topC = borderC;
+      out->pts = slot->pts;
    } else {
       int w = slot->width, h = slot->height;
       out->y = slot->yuv;                   out->u = slot->yuv + w * h;      out->v = out->u + w * h / 4;
@@ -2894,6 +2963,7 @@ int getVideoFrameLayout(VideoPlayer *player, VideoFrameLayout *out)
       out->planeWC = w / 2;                 out->planeHC = h / 2;
       out->left = out->top = 0;             out->width = w;                  out->height = h;
       out->leftC = out->topC = 0;
+      out->pts = slot->pts;
    }
    unlock(&player->lock);
    return out->y != 0;

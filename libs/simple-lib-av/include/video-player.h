@@ -90,8 +90,20 @@ typedef struct {
    int planeWC, planeHC;             // the chroma planes
    int left, top, width, height;     // the picture inside the luma plane
    int leftC, topC;                  // its top left inside the chroma planes
+   uint64_t pts;                     // (V3.1.1 Test 7) its time stamp: which picture, for markVideoFrameCopied
 } VideoFrameLayout;
+// 1 with the planes in *layout. (V3.1.1 Test 7) 2: the picture on screen is in the UI's own copy (markVideoFrameCopied) -
+// its planes may be back with the decoder, so draw the copy. 0: nothing to draw
 int getVideoFrameLayout(VideoPlayer *player, VideoFrameLayout *layout);
+// (V3.1.1 Test 7) the VP9 project's M4.2 - the picture drawn once into a surface of the UI's own, its decoder buffer back
+// before the picture leaves the screen. vp9-display=copy|direct (1 / 0): process-wide, read when a player is built.
+// isVideoFrameCopyWanted: copy the picture getVideoFrameLayout just gave the planes of - VP9 on the SPEs alone, copy on, a
+// picture that stays for more than one vblank (up to 40 fps: at 60 a picture is on screen for one frame, as long as its
+// copy would take, and goes back after that frame's flip anyway). markVideoFrameCopied: it is in the copy now, drawn in the
+// frame being built - the decode thread gives its buffer back once that frame's flip has happened, while the copy shows it
+void setVideoVp9Copy(int on);
+int  isVideoFrameCopyWanted(VideoPlayer *player);
+void markVideoFrameCopied(VideoPlayer *player, uint64_t pts);   // pts: the layout's, so only that picture is marked
 
 // ---- (V3.1.0 Test 3) the display's counters, and the switches the bench (apps/yo-player bench.c) turns ----
 // The app's gfx layer counts flips and vertical blanks; main.c hands them over after initGfx. Without them the player
@@ -157,5 +169,7 @@ typedef struct {
    // ahead of the clock, waiting because the decoder had enough input
    uint32_t feedReadMs, feedLeadMs, feedFullMs;
    uint32_t feedKB, feedPtsMs;   // ... the media fed: its KB, and the last block's time stamp in ms (kbit/s between counts)
+   // (V3.1.1 Test 7) copy mode (M4.2): pictures the UI copied, and those of them whose buffer went back while on screen
+   uint32_t copies, copyReleases;
 } VideoPlayerCounters;
 void getVideoPlayerCounters(VideoPlayer *player, VideoPlayerCounters *counters);

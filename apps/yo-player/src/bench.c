@@ -23,7 +23,8 @@
 // in the log and left at its default.
 //
 // Every other line is a run, its words apart by spaces or tabs:
-//   <videoId> <startSec> <seconds> <quality> [nohybrid] [spes=5|6] [sync=flips|wall] [release=early|late] [r3] [repeat=n]
+//   <videoId> <startSec> <seconds> <quality> [nohybrid] [spes=5|6] [sync=flips|wall] [release=early|late]
+//   [display=copy|direct] [r3] [repeat=n]
 //   videoId    the video's 11-character id
 //   startSec   where it starts, in whole seconds (the player lands on the key frame at or before it)
 //   seconds    how many seconds of the video are counted once the warmup is over
@@ -32,6 +33,8 @@
 //   spes=      the TEE VP9 building block's SPEs (settings.txt vp9-spes)
 //   sync=      display sync by the vblanks missed or by the wall clock (display-sync, setVideoDisplaySync)
 //   release=   a VP9 picture goes back at its flip or at the next present (vp9-release, setVideoVp9ReleaseEarly)
+//   display=   (V3.1.1 Test 7) a 30 fps VP9 picture copied once and given back (M4.2), or drawn from the decoder's
+//              buffer at every present (vp9-display, setVideoVp9Copy)
 //   r3         R3's panel on, as TEE watches while he tests: its numbers are rendered anew every second, on the UI thread
 //   repeat=n   the line n times in a row
 // spes=, sync= and release= left out are the user's settings, and those are back after every run. At most 32 runs in
@@ -133,7 +136,7 @@ enum { C_PRESENTS, C_SHOWN, C_LATE, C_REPEATS, C_STARVED, C_HOLDS, C_HOLD_MS, C_
        // (V3.1.1 Test 5) TEE VP9 0.4's wait reasons (ms), the pictures the player held, the feeder's time (ms)
        C_WAIT_BUFFERS, C_WAIT_INPUT, C_IDLE, C_BUSY, C_PPU, C_WAIT_TASKS, C_WAIT_POOLS, C_WAIT_REFS, C_BUFFER_WAITS,
        C_REFS_FREED, C_REFS_LOST, C_HELD_SUM, C_HELD_SAMPLES, C_FEED_READ, C_FEED_LEAD, C_FEED_FULL, C_FEED_KB, C_FEED_PTS,
-       C_COUNT };
+       C_COPIES, C_COPY_RELEASES, C_COUNT };   // (V3.1.1 Test 7) copy mode's
 
 typedef struct {
    char id[12];
@@ -143,6 +146,7 @@ typedef struct {
    int  spes;      // 5 or 6; 0: the user's (vp9-spes)
    int  sync;      // 1 flips, 0 wall; -1: the user's (display-sync)
    int  release;   // 1 early, 0 late; -1: the user's (vp9-release)
+   int  display;   // (V3.1.1 Test 7) 1 copy, 0 direct; -1: the user's (vp9-display)
    int  r3;        // R3's panel on
 } BenchRun;
 
@@ -409,7 +413,7 @@ static void readRun(int number, char *line, int *dropped)
    BenchRun run;
    memset(&run, 0, sizeof run);
    run.hybrid = 1;
-   run.sync = run.release = -1;
+   run.sync = run.release = run.display = -1;
    int repeat = 1;
    if (!isVideoId(words[0])) {
       logWarn("[bench] line %d: \"%.24s\" is no video id (11 letters, digits, - or _) - left out\n", number, words[0]);
@@ -439,11 +443,13 @@ static void readRun(int number, char *line, int *dropped)
       else if (strcmp(option, "sync=wall") == 0)     run.sync = 0;
       else if (strcmp(option, "release=early") == 0) run.release = 1;
       else if (strcmp(option, "release=late") == 0)  run.release = 0;
+      else if (strcmp(option, "display=copy") == 0)   run.display = 1;
+      else if (strcmp(option, "display=direct") == 0) run.display = 0;
       else if (strcmp(option, "r3") == 0)            run.r3 = 1;
       else if (strncmp(option, "repeat=", 7) == 0 && readNumber(option + 7, &repeat) && repeat >= 1 && repeat <= MAX_RUNS) {
          // the number is in
       } else {
-         logWarn("[bench] line %d: \"%.24s\" is no run option (nohybrid, spes=5|6, sync=flips|wall, release=early|late, r3, "
+         logWarn("[bench] line %d: \"%.24s\" is no run option (nohybrid, spes=5|6, sync=flips|wall, release=early|late, display=copy|direct, r3, "
                  "repeat=1..%d) - left out\n", number, option, MAX_RUNS);
          return;
       }
@@ -478,6 +484,7 @@ static void parseJob(char *text)
 
 static int runSync(const BenchRun *run)    { return run->sync >= 0 ? run->sync : getDisplaySyncByFlips(); }
 static int runRelease(const BenchRun *run) { return run->release >= 0 ? run->release : getVp9ReleaseEarly(); }
+static int runDisplay(const BenchRun *run) { return run->display >= 0 ? run->display : getVp9Copy(); }
 static int runSpes(const BenchRun *run)    { return run->spes ? run->spes : getVp9Spes(); }
 
 // "run 3/8 tqE50cUXGCs 1021+60 q1440 hybrid sync=flips release=early spes=6": how every line about a run begins
@@ -487,9 +494,9 @@ static void describeRun(char *out, int cap, int index)
    char quality[8];
    if (run->quality) snprintf(quality, sizeof quality, "%d", run->quality);
    else              strcpy(quality, "auto");
-   snprintf(out, (size_t)cap, "run %d/%d %s %d+%d q%s %s sync=%s release=%s spes=%d%s", index + 1, bench.runCount, run->id,
-            run->startSec, run->seconds, quality, run->hybrid ? "hybrid" : "nohybrid", runSync(run) ? "flips" : "wall",
-            runRelease(run) ? "early" : "late", runSpes(run), run->r3 ? " r3" : "");
+   snprintf(out, (size_t)cap, "run %d/%d %s %d+%d q%s %s sync=%s release=%s display=%s spes=%d%s", index + 1, bench.runCount,
+            run->id, run->startSec, run->seconds, quality, run->hybrid ? "hybrid" : "nohybrid", runSync(run) ? "flips" : "wall",
+            runRelease(run) ? "early" : "late", runDisplay(run) ? "copy" : "direct", runSpes(run), run->r3 ? " r3" : "");
 }
 
 // the user's switches, as settings.txt has them: after every run, and when a job stops
@@ -497,6 +504,7 @@ static void restoreSwitches(void)
 {
    setVideoDisplaySync(getDisplaySyncByFlips());
    setVideoVp9ReleaseEarly(getVp9ReleaseEarly());
+   setVideoVp9Copy(getVp9Copy());
    setVideoVp9Spes(getVp9Spes());
 }
 
@@ -677,6 +685,7 @@ static void startRun(uint64_t now)
    // the process-wide switches the player reads, before it is built (play.c's worker takes the SPEs from getBenchPlay)
    setVideoDisplaySync(runSync(run));
    setVideoVp9ReleaseEarly(runRelease(run));
+   setVideoVp9Copy(runDisplay(run));
    setVideoVp9Spes(bench.play.vp9Spes);
 
    char what[160], note[200];
@@ -749,6 +758,8 @@ static void sampleRun(void)
    now[C_FEED_FULL] = counters.feedFullMs;
    now[C_FEED_KB] = counters.feedKB;
    now[C_FEED_PTS] = counters.feedPtsMs;
+   now[C_COPIES] = counters.copies;
+   now[C_COPY_RELEASES] = counters.copyReleases;
    for (int i = 0; i < C_COUNT; i++) {
       // a number that went back has started again (TEE VP9 opened anew, a new player where the old one was): the same
       if (now[i] < on->seen[i]) {
@@ -821,14 +832,15 @@ static void endRun(int result, uint64_t now)
       if (on->lastVp9) {
          unsigned heldX10 = total[C_HELD_SAMPLES] ? (unsigned)(total[C_HELD_SUM] * 10u / total[C_HELD_SAMPLES]) : 0;
          used = addText(line, sizeof line, used, " | vp9 waits buf %u in %u idle %u busy %u ppu %u tasks %u pools %u refs %u"
-                        " bufwaits %u freed %u lost %u | entropy %d pixel %d us | held %u.%u | feed read %u lead %u full %u, %u kbit/s",
+                        " bufwaits %u freed %u lost %u | entropy %d pixel %d us | held %u.%u | feed read %u lead %u full %u, %u kbit/s"
+                        " | copied %u early %u",
                         (unsigned)total[C_WAIT_BUFFERS], (unsigned)total[C_WAIT_INPUT], (unsigned)total[C_IDLE],
                         (unsigned)total[C_BUSY], (unsigned)total[C_PPU], (unsigned)total[C_WAIT_TASKS],
                         (unsigned)total[C_WAIT_POOLS], (unsigned)total[C_WAIT_REFS], (unsigned)total[C_BUFFER_WAITS],
                         (unsigned)total[C_REFS_FREED], (unsigned)total[C_REFS_LOST], c->vp9EntropyUs, c->vp9PixelUs,
                         heldX10 / 10, heldX10 % 10, (unsigned)total[C_FEED_READ], (unsigned)total[C_FEED_LEAD],
                         (unsigned)total[C_FEED_FULL], total[C_FEED_PTS] ? (unsigned)((uint64_t)total[C_FEED_KB] * 8192u /
-                        total[C_FEED_PTS]) : 0u);
+                        total[C_FEED_PTS]) : 0u, (unsigned)total[C_COPIES], (unsigned)total[C_COPY_RELEASES]);
       }
    }
    logInfo("%s\n", line);

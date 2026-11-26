@@ -1793,6 +1793,13 @@ void freeGfxRenderTarget(GfxRenderTarget *rt)
    freeGfxTexture(&rt->tex);   // frees the VRAM and zeroes tex
 }
 
+// (TEE Vanced V3.1.1 Test 7) see gfx.h
+const uint8_t *getGfxTexturePixels(const GfxTexture *tex)
+{
+   if (!initialized || !tex || tex->offset == 0) return 0;
+   return (const uint8_t *)vramBase + tex->offset;
+}
+
 uint32_t uploadGfxTexture(const void *rgba, int w, int h, int srcPitch)
 {
    if (w <= 0 || h <= 0 || w > MAX_TEX_DIM || h > MAX_TEX_DIM) return 0;
