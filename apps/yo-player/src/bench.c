@@ -132,7 +132,8 @@ enum { C_PRESENTS, C_SHOWN, C_LATE, C_REPEATS, C_STARVED, C_HOLDS, C_HOLD_MS, C_
        C_FRAMES, C_PICTURES, C_LEFT_OUT, C_RSX, C_ENTROPY_WAITS, C_RECORDS_WAITS,
        // (V3.1.1 Test 5) TEE VP9 0.4's wait reasons (ms), the pictures the player held, the feeder's time (ms)
        C_WAIT_BUFFERS, C_WAIT_INPUT, C_IDLE, C_BUSY, C_PPU, C_WAIT_TASKS, C_WAIT_POOLS, C_WAIT_REFS, C_BUFFER_WAITS,
-       C_REFS_FREED, C_REFS_LOST, C_HELD_SUM, C_HELD_SAMPLES, C_FEED_READ, C_FEED_LEAD, C_FEED_FULL, C_COUNT };
+       C_REFS_FREED, C_REFS_LOST, C_HELD_SUM, C_HELD_SAMPLES, C_FEED_READ, C_FEED_LEAD, C_FEED_FULL, C_FEED_KB, C_FEED_PTS,
+       C_COUNT };
 
 typedef struct {
    char id[12];
@@ -746,6 +747,8 @@ static void sampleRun(void)
    now[C_FEED_READ] = counters.feedReadMs;
    now[C_FEED_LEAD] = counters.feedLeadMs;
    now[C_FEED_FULL] = counters.feedFullMs;
+   now[C_FEED_KB] = counters.feedKB;
+   now[C_FEED_PTS] = counters.feedPtsMs;
    for (int i = 0; i < C_COUNT; i++) {
       // a number that went back has started again (TEE VP9 opened anew, a new player where the old one was): the same
       if (now[i] < on->seen[i]) {
@@ -818,13 +821,14 @@ static void endRun(int result, uint64_t now)
       if (on->lastVp9) {
          unsigned heldX10 = total[C_HELD_SAMPLES] ? (unsigned)(total[C_HELD_SUM] * 10u / total[C_HELD_SAMPLES]) : 0;
          used = addText(line, sizeof line, used, " | vp9 waits buf %u in %u idle %u busy %u ppu %u tasks %u pools %u refs %u"
-                        " bufwaits %u freed %u lost %u | entropy %d pixel %d us | held %u.%u | feed read %u lead %u full %u",
+                        " bufwaits %u freed %u lost %u | entropy %d pixel %d us | held %u.%u | feed read %u lead %u full %u, %u kbit/s",
                         (unsigned)total[C_WAIT_BUFFERS], (unsigned)total[C_WAIT_INPUT], (unsigned)total[C_IDLE],
                         (unsigned)total[C_BUSY], (unsigned)total[C_PPU], (unsigned)total[C_WAIT_TASKS],
                         (unsigned)total[C_WAIT_POOLS], (unsigned)total[C_WAIT_REFS], (unsigned)total[C_BUFFER_WAITS],
                         (unsigned)total[C_REFS_FREED], (unsigned)total[C_REFS_LOST], c->vp9EntropyUs, c->vp9PixelUs,
                         heldX10 / 10, heldX10 % 10, (unsigned)total[C_FEED_READ], (unsigned)total[C_FEED_LEAD],
-                        (unsigned)total[C_FEED_FULL]);
+                        (unsigned)total[C_FEED_FULL], total[C_FEED_PTS] ? (unsigned)((uint64_t)total[C_FEED_KB] * 8192u /
+                        total[C_FEED_PTS]) : 0u);
       }
    }
    logInfo("%s\n", line);

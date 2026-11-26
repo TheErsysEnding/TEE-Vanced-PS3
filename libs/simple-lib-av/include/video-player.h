@@ -151,5 +151,6 @@ typedef struct {
    // ... the feeder's time in ms: reading the next block (the network), waiting because the block lay more than VP9_AHEAD_NS
    // ahead of the clock, waiting because the decoder had enough input
    uint32_t feedReadMs, feedLeadMs, feedFullMs;
+   uint32_t feedKB, feedPtsMs;   // ... the media fed: its KB, and the last block's time stamp in ms (kbit/s between counts)
 } VideoPlayerCounters;
 void getVideoPlayerCounters(VideoPlayer *player, VideoPlayerCounters *counters);

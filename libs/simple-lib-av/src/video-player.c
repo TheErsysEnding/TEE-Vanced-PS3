@@ -253,6 +253,8 @@ struct VideoPlayer {
    VideoPlayerCounters vp9WindowBase;
    int          vp9WindowHeldMax; // ... the most pictures the player held in the window
    volatile uint64_t vp9FeedReadUs, vp9FeedLeadUs, vp9FeedFullUs;   // ... feeder: its time, in us
+   volatile uint64_t vp9FedBytes;    // ... feeder: the blocks' bytes fed, and the last one's time stamp (ns): the media's rate
+   volatile int64_t  vp9FedPtsNs;
    int          vp9FeedStop;      // ... feeder: why feedVp9 stopped last (1 the lead ahead of the clock, 2 the decoder full)
    uint64_t     vp9FirstPts;      // the rate measurement for a WebM without a frame duration
    int          vp9FirstIndex;    // ... and its picture number: (V3.1.0) a frame left out has a number too
@@ -778,6 +780,10 @@ static int feedVp9(VideoPlayer *player, int *startedAtKeyframe)
          player->vp9Keys[at].pts = player->pendingAu.pts;
          player->vp9Keys[at].size = player->pendingAu.size;
       }
+      if (result > 0) {   // (V3.1.1 Test 5) the rate of what is fed, for the 5 s line and the bench
+         player->vp9FedBytes += (uint64_t)player->pendingAu.size;
+         player->vp9FedPtsNs = (int64_t)player->pendingAu.pts;
+      }
       player->hasPendingAu = 0;
       player->vp9Fed++;
       fed++;
@@ -964,7 +970,12 @@ static void copyVp9Numbers(VideoPlayer *player, const tvp9_stats *now)
    t->feedReadMs = (uint32_t)(player->vp9FeedReadUs / 1000);
    t->feedLeadMs = (uint32_t)(player->vp9FeedLeadUs / 1000);
    t->feedFullMs = (uint32_t)(player->vp9FeedFullUs / 1000);
+   t->feedKB = (uint32_t)(player->vp9FedBytes >> 10);
+   t->feedPtsMs = player->vp9FedPtsNs > 0 ? (uint32_t)(player->vp9FedPtsNs / 1000000) : 0;
 }
+
+// (V3.1.1 Test 5) kbit/s of the media fed between two counts: its KB against the time its time stamps moved (0: not known)
+static unsigned vp9MediaKbps(uint32_t kb, uint32_t ptsMs) { return ptsMs ? (unsigned)((uint64_t)kb * 8192u / ptsMs) : 0; }
 
 // (V3.1.1 Test 5) every 5 s, for M4.2 / M4.8 of the VP9 project: where the decoder's time went in the window (no free
 // picture buffer - the player holds them -, no input, no job), the pictures the player held, the feeder's time (reading,
@@ -988,15 +999,15 @@ static void vp9WindowLine(VideoPlayer *player, const tvp9_picture *pic, uint64_t
    int64_t aheadNs = pic->pts - (int64_t)presentationClockNs(player, nowUs);
    logInfo("[video-player] TEE VP9 window of %u ms in %s: %u frames, %u pictures, %u left out | waits: buffers %u, input %u, "
            "idle %u ms (busy %u, ppu %u, tasks %u, pools %u, refs %u); %u frames waited for a buffer | held %u.%u on average, "
-           "%d at most, %d slots | feeder: reading %u, lead %u, decoder full %u ms | the newest picture %d ms %s the clock | "
-           "shown %u, late %u, repeats %u, starved %u\n",
+           "%d at most, %d slots | feeder: reading %u, lead %u, decoder full %u ms, the media fed %u kbit/s | the newest "
+           "picture %d ms %s the clock | shown %u, late %u, repeats %u, starved %u\n",
            (unsigned)((nowUs - player->vp9WindowUs) / 1000), !player->hasLowDemuxer || !player->vp9OnLow ? player->vp9HighName :
            player->vp9LowName, VP9_WINDOW(vp9Frames), VP9_WINDOW(vp9Pictures), VP9_WINDOW(vp9Skipped),
            VP9_WINDOW(vp9WaitBuffersMs), VP9_WINDOW(vp9WaitInputMs), VP9_WINDOW(vp9IdleMs), VP9_WINDOW(vp9BusyMs),
            VP9_WINDOW(vp9PpuMs), VP9_WINDOW(vp9WaitTasksMs), VP9_WINDOW(vp9WaitPoolsMs), VP9_WINDOW(vp9WaitRefsMs),
            VP9_WINDOW(vp9BufferWaits), heldX10 / 10, heldX10 % 10, player->vp9WindowHeldMax, player->vp9Slots,
            VP9_WINDOW(feedReadMs), VP9_WINDOW(feedLeadMs), VP9_WINDOW(feedFullMs),
-           (int)((aheadNs < 0 ? -aheadNs : aheadNs) / 1000000), aheadNs < 0 ? "behind" : "ahead of", VP9_WINDOW(shown),
+           vp9MediaKbps(VP9_WINDOW(feedKB), VP9_WINDOW(feedPtsMs)), (int)((aheadNs < 0 ? -aheadNs : aheadNs) / 1000000), aheadNs < 0 ? "behind" : "ahead of", VP9_WINDOW(shown),
            VP9_WINDOW(late), VP9_WINDOW(repeats), VP9_WINDOW(starved));
 #undef VP9_WINDOW
    player->vp9WindowBase = player->totals;
