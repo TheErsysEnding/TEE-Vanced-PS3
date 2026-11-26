@@ -72,6 +72,11 @@ int isVideoOnTeeDecoder(const VideoPlayer *player);
 // (slower: 50 - 63 pictures a second measured, so 1440p60 cannot hold 60). Process-wide; settings.txt vp9-spes=.
 void setVideoVp9Spes(int spes);
 int  isVideoVp9(const VideoPlayer *player);      // the picture comes from the TEE VP9 building block
+// (V3.1.1 Test 5) VP9: the media the decoder has in hand ahead of the clock, in ms - the blocks fed and not shown yet. Its
+// input is VP9's cushion (20 MB at 1440p, 10 MB at 4K) beside an http ring of 4 MB the feeder empties into it as the bytes
+// come. *full: it took no more just now, its input full. -1 for H.264, before the clock runs and during a seek: there the
+// http ring is the cushion (http.h getHttpStreamHealth). UI thread
+int  getVideoInputAheadMs(VideoPlayer *player, int *full);
 int  isVideoOnLowTrack(const VideoPlayer *player);   // (Test 14) 1080p VP9 in place of 1440p: the picture on screen
 int  isAudioOpus(const VideoPlayer *player);     // (V3.0.0) the sound is Opus, on TEE Opus (VP9's own track)
 

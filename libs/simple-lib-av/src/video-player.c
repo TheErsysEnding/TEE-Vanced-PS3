@@ -255,6 +255,7 @@ struct VideoPlayer {
    volatile uint64_t vp9FeedReadUs, vp9FeedLeadUs, vp9FeedFullUs;   // ... feeder: its time, in us
    volatile uint64_t vp9FedBytes;    // ... feeder: the blocks' bytes fed, and the last one's time stamp (ns): the media's rate
    volatile int64_t  vp9FedPtsNs;
+   volatile uint64_t vp9FullAtUs;    // ... feeder: when the decoder last took no more (its input full; getVideoInputAheadMs)
    int          vp9FeedStop;      // ... feeder: why feedVp9 stopped last (1 the lead ahead of the clock, 2 the decoder full)
    uint64_t     vp9FirstPts;      // the rate measurement for a WebM without a frame duration
    int          vp9FirstIndex;    // ... and its picture number: (V3.1.0) a frame left out has a number too
@@ -763,7 +764,11 @@ static int feedVp9(VideoPlayer *player, int *startedAtKeyframe)
          }
       }
       int result = tvp9_feed(player->vp9, player->pendingAu.data, (size_t)player->pendingAu.size, (int64_t)player->pendingAu.pts);
-      if (result == 0) { player->vp9FeedStop = 2; break; }   // the decoder has enough: retry this block later
+      if (result == 0) {                 // the decoder has enough: retry this block later
+         player->vp9FeedStop = 2;
+         player->vp9FullAtUs = sys_time_get_system_time();
+         break;
+      }
       if (result < 0) {
          // (V3.0.4) a decoder that stopped refuses every block: 12870 lines of it in one log (TEE, 2026-11-14). Fed no
          // more until a seek starts it over (it clears vp9FeedError).
@@ -1899,6 +1904,18 @@ void getVideoPlayerCounters(VideoPlayer *player, VideoPlayerCounters *counters)
 }
 
 int isVideoVp9(const VideoPlayer *player) { return player && player->vp9; }
+
+// (V3.1.1 Test 5) see video-player.h. The last block fed against the clock: what the decoder holds undecoded and decoded,
+// not shown yet (UI thread; the feeder's two words are read once each - a stale one is a block off)
+int getVideoInputAheadMs(VideoPlayer *player, int *full)
+{
+   if (full) *full = 0;
+   if (!player || !player->vp9 || !player->started || player->seekRequestNs >= 0) return -1;
+   uint64_t nowUs = sys_time_get_system_time(), fullAt = player->vp9FullAtUs;
+   int64_t ahead = player->vp9FedPtsNs - (int64_t)presentationClockNs(player, nowUs);
+   if (full) *full = fullAt && nowUs - fullAt < 250000ull;
+   return ahead > 0 ? (int)(ahead / 1000000) : 0;
+}
 int isAudioOpus(const VideoPlayer *player) { return player && player->opus; }
 // (V3.0.4 Test 2) by the picture on screen: the feeder reads seconds ahead of it, so its stream (vp9OnLow) told R3's
 // panel "1440p" while 1080p still played

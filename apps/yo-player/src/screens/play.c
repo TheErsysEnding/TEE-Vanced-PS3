@@ -2375,30 +2375,40 @@ static void updateNetwork(void)
    HttpStreamHealth health;
    getHttpStreamHealth(&health);
    if (health.streams == 0) return;
+   // (V3.1.1 Test 5) VP9's cushion is the decoder's input, not the http ring: the feeder empties the ring into it as the
+   // bytes come (a 4K ring of 4 MB holds 1 s), so a dry ring or a feeder waiting for bytes there is no stall. In RPCS3 every
+   // 4K start paused for it, and each long pause's seek threw the decoder's input away - paused again, for good. VP9 waits
+   // for bytes when what the decoder has in hand ahead of the clock runs low, and plays on with NET_RESUME_MS of it, or
+   // with its input full (52 Mbit/s fireworks: 10 MB is 1.6 s)
+   int vp9Full = 0, vp9AheadMs = getVideoInputAheadMs(state.player, &vp9Full);
+   int vp9 = vp9AheadMs >= 0, inMs = vp9 ? vp9AheadMs : health.aheadMs;
 
    // the pause while the network catches up
    if (!state.netBuffering) {
-      int dry = health.aheadMs >= 0 && health.aheadMs < NET_DRY_MS;
-      if ((health.waitingMs >= NET_STALL_MS || dry) && !health.complete) {
+      int dry = inMs >= 0 && inMs < NET_DRY_MS;
+      if ((dry || (!vp9 && health.waitingMs >= NET_STALL_MS)) && !health.complete) {
          state.netBuffering = 1;
          state.netUserPaused = isVideoPaused(state.player);
          state.netBufferingSinceUs = nowUs;
          state.netStallUs[1] = state.netStallUs[0];
          state.netStallUs[0] = nowUs;
          setVideoPaused(state.player, 1);
-         logInfo("[net] a stream waits for bytes: paused (%d ms in, the download %d kbit/s for %d kbit/s of media)\n",
-                 health.aheadMs, health.linkKbps, health.mediaKbps);
+         logInfo("[net] a stream waits for bytes: paused (%d ms in%s, the download %d kbit/s for %d kbit/s of media)\n",
+                 inMs, vp9 ? " the decoder" : "", health.linkKbps, health.mediaKbps);
       }
    } else {
       int target = health.aheadFullMs > 0 && health.aheadFullMs < NET_RESUME_MS ? health.aheadFullMs : NET_RESUME_MS;
       int stalledMs = (int)((nowUs - state.netBufferingSinceUs) / 1000);
-      if (health.complete || (health.waitingMs == 0 && health.aheadMs >= target)) {
+      int ready = vp9 ? inMs >= NET_RESUME_MS || vp9Full : health.waitingMs == 0 && health.aheadMs >= target;
+      if (health.complete || ready) {
          state.netBuffering = 0;
-         // after a long pause from where it stood, the decoder from the key frame before it (NET_RESEEK_MS)
-         if (stalledMs >= NET_RESEEK_MS) seekVideoPlayer(state.player, getVideoPositionSeconds(state.player));
+         // after a long pause from where it stood, the TEE Decoder from the key frame before it (NET_RESEEK_MS). TEE VP9
+         // waits for its pictures to be taken without a stop, and the seek would throw its input away
+         int reseek = stalledMs >= NET_RESEEK_MS && isVideoOnTeeDecoder(state.player);
+         if (reseek) seekVideoPlayer(state.player, getVideoPositionSeconds(state.player));
          setVideoPaused(state.player, state.netUserPaused);
-         logInfo("[net] %d ms in after %d ms: plays on%s\n", health.aheadMs, stalledMs,
-                 stalledMs >= NET_RESEEK_MS ? ", from where it stood" : "");
+         logInfo("[net] %d ms in%s after %d ms: plays on%s\n", inMs, vp9 ? " the decoder" : "", stalledMs,
+                 reseek ? ", from where it stood" : "");
       } else if (automatic && stalledMs >= NET_STEP_STALL_MS && lowerQualityIndex() >= 0 &&
                  nowUs - state.netLastStepUs >= NET_STEP_GAP_US) {
          int lower = lowerQualityIndex();
@@ -2414,8 +2424,7 @@ static void updateNetwork(void)
 
    // a second stall within the minute, or a download slower than the media with little in: one step down
    int lower = lowerQualityIndex();
-   int slow = health.speedPercent > 0 && health.speedPercent < NET_SLOW_PERCENT && health.aheadMs >= 0 &&
-              health.aheadMs < NET_SLOW_AHEAD_MS;
+   int slow = health.speedPercent > 0 && health.speedPercent < NET_SLOW_PERCENT && inMs >= 0 && inMs < NET_SLOW_AHEAD_MS;
    if (slow) { if (!state.netSlowSinceUs) state.netSlowSinceUs = nowUs; } else state.netSlowSinceUs = 0;
    int twice = state.netStallUs[1] && nowUs - state.netStallUs[1] < NET_STALL_WINDOW_US;
    if (lower >= 0 && nowUs - state.netLastStepUs >= NET_STEP_GAP_US &&
