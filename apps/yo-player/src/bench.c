@@ -129,7 +129,10 @@ static const char *const RESULT_NAMES[RESULT_COUNT] = { "ok", "ended", "failed",
 
 // the player's counters that count up (VideoPlayerCounters), as one array: what the window adds of each
 enum { C_PRESENTS, C_SHOWN, C_LATE, C_REPEATS, C_STARVED, C_HOLDS, C_HOLD_MS, C_TO_LOW, C_TO_HIGH, C_SAFETY, C_RESTARTS,
-       C_FRAMES, C_PICTURES, C_LEFT_OUT, C_RSX, C_ENTROPY_WAITS, C_RECORDS_WAITS, C_COUNT };
+       C_FRAMES, C_PICTURES, C_LEFT_OUT, C_RSX, C_ENTROPY_WAITS, C_RECORDS_WAITS,
+       // (V3.1.1 Test 5) TEE VP9 0.4's wait reasons (ms), the pictures the player held, the feeder's time (ms)
+       C_WAIT_BUFFERS, C_WAIT_INPUT, C_IDLE, C_BUSY, C_PPU, C_WAIT_TASKS, C_WAIT_POOLS, C_WAIT_REFS, C_BUFFER_WAITS,
+       C_REFS_FREED, C_REFS_LOST, C_HELD_SUM, C_HELD_SAMPLES, C_FEED_READ, C_FEED_LEAD, C_FEED_FULL, C_COUNT };
 
 typedef struct {
    char id[12];
@@ -725,6 +728,24 @@ static void sampleRun(void)
    now[C_RSX] = counters.vp9RsxFrames > 0 ? (uint32_t)counters.vp9RsxFrames : 0;
    now[C_ENTROPY_WAITS] = counters.vp9EntropyWaits > 0 ? (uint32_t)counters.vp9EntropyWaits : 0;
    now[C_RECORDS_WAITS] = counters.vp9RecordsWaits > 0 ? (uint32_t)counters.vp9RecordsWaits : 0;
+#define BENCH_PLUS(value) ((value) > 0 ? (uint32_t)(value) : 0u)
+   now[C_WAIT_BUFFERS] = BENCH_PLUS(counters.vp9WaitBuffersMs);
+   now[C_WAIT_INPUT] = BENCH_PLUS(counters.vp9WaitInputMs);
+   now[C_IDLE] = BENCH_PLUS(counters.vp9IdleMs);
+   now[C_BUSY] = BENCH_PLUS(counters.vp9BusyMs);
+   now[C_PPU] = BENCH_PLUS(counters.vp9PpuMs);
+   now[C_WAIT_TASKS] = BENCH_PLUS(counters.vp9WaitTasksMs);
+   now[C_WAIT_POOLS] = BENCH_PLUS(counters.vp9WaitPoolsMs);
+   now[C_WAIT_REFS] = BENCH_PLUS(counters.vp9WaitRefsMs);
+   now[C_BUFFER_WAITS] = BENCH_PLUS(counters.vp9BufferWaits);
+   now[C_REFS_FREED] = BENCH_PLUS(counters.vp9RefsFreed);
+   now[C_REFS_LOST] = BENCH_PLUS(counters.vp9RefsLost);
+#undef BENCH_PLUS
+   now[C_HELD_SUM] = counters.heldSum;
+   now[C_HELD_SAMPLES] = counters.heldSamples;
+   now[C_FEED_READ] = counters.feedReadMs;
+   now[C_FEED_LEAD] = counters.feedLeadMs;
+   now[C_FEED_FULL] = counters.feedFullMs;
    for (int i = 0; i < C_COUNT; i++) {
       // a number that went back has started again (TEE VP9 opened anew, a new player where the old one was): the same
       if (now[i] < on->seen[i]) {
@@ -757,7 +778,7 @@ static void endRun(int result, uint64_t now)
    BenchRunState *on = &bench.on;
    char what[160];
    describeRun(what, sizeof what, bench.current);
-   char line[900];
+   char line[1000];   // (V3.1.1 Test 5) the waits made it longer: the result file's line holds 1024 with its time stamp
    int used = addText(line, sizeof line, 0, "[bench] %s: %s", what, RESULT_NAMES[result]);
    unsigned whole, tenth;
    if (bench.stage == BENCH_OPENING) {   // no picture yet: how long it was waited for
@@ -792,6 +813,19 @@ static void endRun(int result, uint64_t now)
       used = addText(line, sizeof line, used, " | holds %u %u ms | down %u up %u safety %u restarts %u | mem %d MB",
                      (unsigned)total[C_HOLDS], (unsigned)total[C_HOLD_MS], (unsigned)total[C_TO_LOW],
                      (unsigned)total[C_TO_HIGH], (unsigned)total[C_SAFETY], (unsigned)total[C_RESTARTS], c->memFreeMb);
+      // (V3.1.1 Test 5) where the decoder's time went in the run (TEE VP9 0.4, ms), its last entropy and pixel time a frame
+      // (us), the pictures the player held on average (x10), the feeder's time (ms)
+      if (on->lastVp9) {
+         unsigned heldX10 = total[C_HELD_SAMPLES] ? (unsigned)(total[C_HELD_SUM] * 10u / total[C_HELD_SAMPLES]) : 0;
+         used = addText(line, sizeof line, used, " | vp9 waits buf %u in %u idle %u busy %u ppu %u tasks %u pools %u refs %u"
+                        " bufwaits %u freed %u lost %u | entropy %d pixel %d us | held %u.%u | feed read %u lead %u full %u",
+                        (unsigned)total[C_WAIT_BUFFERS], (unsigned)total[C_WAIT_INPUT], (unsigned)total[C_IDLE],
+                        (unsigned)total[C_BUSY], (unsigned)total[C_PPU], (unsigned)total[C_WAIT_TASKS],
+                        (unsigned)total[C_WAIT_POOLS], (unsigned)total[C_WAIT_REFS], (unsigned)total[C_BUFFER_WAITS],
+                        (unsigned)total[C_REFS_FREED], (unsigned)total[C_REFS_LOST], c->vp9EntropyUs, c->vp9PixelUs,
+                        heldX10 / 10, heldX10 % 10, (unsigned)total[C_FEED_READ], (unsigned)total[C_FEED_LEAD],
+                        (unsigned)total[C_FEED_FULL]);
+      }
    }
    logInfo("%s\n", line);
    addResult(line);

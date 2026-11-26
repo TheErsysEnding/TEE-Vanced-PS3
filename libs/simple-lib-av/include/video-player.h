@@ -140,5 +140,16 @@ typedef struct {
    // TEE VP9's own numbers (decode thread, copied about once a second); all 0 for H.264
    int      vp9Frames, vp9Pictures, vp9Skipped, vp9RsxFrames, vp9EntropyWaits, vp9RecordsWaits;
    int      vp9BusyFpsX10;  // its "pictures a second while busy", times 10
+   // (V3.1.1 Test 5) TEE VP9 0.4's wait reasons since it opened, in ms (tvp9_stats, copied with the numbers above): no free
+   // picture buffer, nothing fed to decode, no SPE with a job, waiting with an SPE at work, its own PPU work, the pixel stage
+   // full, a pool of records full, a pixel job waiting for rows of its references; frames that waited for a buffer, buffers
+   // given back from reference slots no frame reads, frames that read one after all; a frame's entropy and pixel time (us)
+   int      vp9WaitBuffersMs, vp9WaitInputMs, vp9IdleMs, vp9BusyMs, vp9PpuMs, vp9WaitTasksMs, vp9WaitPoolsMs, vp9WaitRefsMs;
+   int      vp9BufferWaits, vp9RefsFreed, vp9RefsLost, vp9EntropyUs, vp9PixelUs;
+   // ... the decoder's pictures the player held each time it took one (the ring and the screen): summed, how often, the most
+   uint32_t heldSum, heldSamples, heldMax;
+   // ... the feeder's time in ms: reading the next block (the network), waiting because the block lay more than VP9_AHEAD_NS
+   // ahead of the clock, waiting because the decoder had enough input
+   uint32_t feedReadMs, feedLeadMs, feedFullMs;
 } VideoPlayerCounters;
 void getVideoPlayerCounters(VideoPlayer *player, VideoPlayerCounters *counters);

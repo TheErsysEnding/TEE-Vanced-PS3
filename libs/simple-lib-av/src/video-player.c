@@ -247,6 +247,13 @@ struct VideoPlayer {
    const char      *vp9HighName, *vp9LowName;   // ... "1440p" and "1080p", or "2160p" and "1440p" (the log's words)
    uint64_t     vp9StatsUs;       // when the decoder's numbers last went to the log
    uint64_t     vp9CountersUs;    // (V3.1.0 Test 3) ... and into totals
+   int          vp9SpesUsed;      // (V3.1.1 Test 5) 6 (2 + 4) or 5 (1 + 4: AAC keeps an SPE) - vp9-spes=5 stays 6 at 4K
+   // (V3.1.1 Test 5) the 5 s line (vp9WindowLine): when the window began, and every number at its start
+   uint64_t     vp9WindowUs;
+   VideoPlayerCounters vp9WindowBase;
+   int          vp9WindowHeldMax; // ... the most pictures the player held in the window
+   volatile uint64_t vp9FeedReadUs, vp9FeedLeadUs, vp9FeedFullUs;   // ... feeder: its time, in us
+   int          vp9FeedStop;      // ... feeder: why feedVp9 stopped last (1 the lead ahead of the clock, 2 the decoder full)
    uint64_t     vp9FirstPts;      // the rate measurement for a WebM without a frame duration
    int          vp9FirstIndex;    // ... and its picture number: (V3.1.0) a frame left out has a number too
    int          vp9RatePictures;
@@ -729,11 +736,13 @@ static uint64_t vp9SeekTrack(VideoPlayer *player, uint64_t targetNs, int landAft
 static int feedVp9(VideoPlayer *player, int *startedAtKeyframe)
 {
    int fed = 0;
+   player->vp9FeedStop = 0;
    while (fed < 8 && player->running && player->seekRequestNs < 0 && !player->inputEnded) {
       if (!player->hasPendingAu) {
          uint64_t readStartUs = sys_time_get_system_time();
          int r = readVideoAu(player->vp9OnLow ? &player->lowDemuxer : &player->demuxer, &player->pendingAu);   // (Test 14)
          uint64_t readUs = sys_time_get_system_time() - readStartUs;
+         player->vp9FeedReadUs += readUs;   // (V3.1.1 Test 5) the feeder's time reading (the network's, mostly)
          if (readUs > 30000) logWarn("[video-player] reading the next VP9 block took %d ms\n", (int)(readUs / 1000));
          if (r < 0) return -1;
          if (r == 0) { player->inputEnded = 1; tvp9_end_of_stream(player->vp9); break; }
@@ -746,10 +755,13 @@ static int feedVp9(VideoPlayer *player, int *startedAtKeyframe)
       // beside 1080p too
       if (player->hasLowDemuxer && !player->vp9OnLow && player->started && !player->paused) {
          uint64_t clock = presentationClockNs(player, sys_time_get_system_time());
-         if ((int64_t)player->pendingAu.pts > (int64_t)clock + VP9_AHEAD_NS) break;   // (fed later: hasPendingAu stays)
+         if ((int64_t)player->pendingAu.pts > (int64_t)clock + VP9_AHEAD_NS) {   // (fed later: hasPendingAu stays)
+            player->vp9FeedStop = 1;
+            break;
+         }
       }
       int result = tvp9_feed(player->vp9, player->pendingAu.data, (size_t)player->pendingAu.size, (int64_t)player->pendingAu.pts);
-      if (result == 0) break;            // the decoder has enough: retry this block later
+      if (result == 0) { player->vp9FeedStop = 2; break; }   // the decoder has enough: retry this block later
       if (result < 0) {
          // (V3.0.4) a decoder that stopped refuses every block: 12870 lines of it in one log (TEE, 2026-11-14). Fed no
          // more until a seek starts it over (it clears vp9FeedError).
@@ -800,7 +812,14 @@ static void vp9FeedThread(uint64_t arg)
          }
          continue;
       }
-      if (fed == 0) sleepMs(2);          // the decoder is full: it is ahead
+      if (fed == 0) {                    // the decoder is full, or the next block lies too far ahead: it is ahead
+         // (V3.1.1 Test 5) ... by which of the two, for the 5 s line and the bench
+         uint64_t sleptUs = sys_time_get_system_time();
+         sleepMs(2);
+         sleptUs = sys_time_get_system_time() - sleptUs;
+         if (player->vp9FeedStop == 1) player->vp9FeedLeadUs += sleptUs;
+         else if (player->vp9FeedStop == 2) player->vp9FeedFullUs += sleptUs;
+      }
    }
    __sync_synchronize();
    player->vp9FeedExited = 1;
@@ -916,24 +935,95 @@ static int vp9RsxTrust(VideoPlayer *player)
    return 0;
 }
 
+// (V3.1.0 Test 3) the decoder's numbers into totals, for the bench (decode thread, word by word: a torn read costs nothing).
+// (V3.1.1 Test 5) With TEE VP9 0.4's wait reasons and the feeder's time. Integers only: this printf has no floating point,
+// and newlib's would keep memory for it in every decode thread that ends (the VP9 project's 3.82)
+static void copyVp9Numbers(VideoPlayer *player, const tvp9_stats *now)
+{
+   VideoPlayerCounters *t = &player->totals;
+   t->vp9Frames = now->frames;
+   t->vp9Pictures = now->pictures;
+   t->vp9Skipped = now->skipped;
+   t->vp9RsxFrames = now->rsx_frames;
+   t->vp9EntropyWaits = now->entropy_waits;
+   t->vp9RecordsWaits = now->records_waits;
+   t->vp9BusyFpsX10 = (int)(now->fps * 10.0);
+   t->vp9WaitBuffersMs = (int)now->wait_buffers_ms;
+   t->vp9WaitInputMs = (int)now->wait_input_ms;
+   t->vp9IdleMs = (int)now->idle_ms;
+   t->vp9BusyMs = (int)now->busy_ms;
+   t->vp9PpuMs = (int)now->ppu_ms;
+   t->vp9WaitTasksMs = (int)now->wait_tasks_ms;
+   t->vp9WaitPoolsMs = (int)now->wait_pools_ms;
+   t->vp9WaitRefsMs = (int)now->wait_refs_ms;
+   t->vp9BufferWaits = now->buffer_waits;
+   t->vp9RefsFreed = now->refs_freed;
+   t->vp9RefsLost = now->refs_lost;
+   t->vp9EntropyUs = (int)(now->entropy_ms * 1000.0);
+   t->vp9PixelUs = (int)(now->pixel_ms * 1000.0);
+   t->feedReadMs = (uint32_t)(player->vp9FeedReadUs / 1000);
+   t->feedLeadMs = (uint32_t)(player->vp9FeedLeadUs / 1000);
+   t->feedFullMs = (uint32_t)(player->vp9FeedFullUs / 1000);
+}
+
+// (V3.1.1 Test 5) every 5 s, for M4.2 / M4.8 of the VP9 project: where the decoder's time went in the window (no free
+// picture buffer - the player holds them -, no input, no job), the pictures the player held, the feeder's time (reading,
+// the lead ahead of the clock, the decoder full), the newest picture against the clock and what the screen showed
+static void vp9WindowLine(VideoPlayer *player, const tvp9_picture *pic, uint64_t nowUs)
+{
+   if (!player->vp9WindowUs) {
+      player->vp9WindowUs = nowUs;
+      player->vp9WindowBase = player->totals;
+      player->vp9WindowHeldMax = 0;
+      return;
+   }
+   if (nowUs - player->vp9WindowUs < 5000000ull) return;
+   tvp9_stats stats;
+   tvp9_get_stats(player->vp9, &stats);
+   copyVp9Numbers(player, &stats);
+   const VideoPlayerCounters *n = &player->totals, *b = &player->vp9WindowBase;
+   // a number that went back started again (TEE VP9 opened anew): the window has its new count
+#define VP9_WINDOW(field) ((n->field) >= (b->field) ? (unsigned)((n->field) - (b->field)) : (unsigned)(n->field))
+   unsigned samples = VP9_WINDOW(heldSamples), heldX10 = samples ? VP9_WINDOW(heldSum) * 10u / samples : 0;
+   int64_t aheadNs = pic->pts - (int64_t)presentationClockNs(player, nowUs);
+   logInfo("[video-player] TEE VP9 window of %u ms in %s: %u frames, %u pictures, %u left out | waits: buffers %u, input %u, "
+           "idle %u ms (busy %u, ppu %u, tasks %u, pools %u, refs %u); %u frames waited for a buffer | held %u.%u on average, "
+           "%d at most, %d slots | feeder: reading %u, lead %u, decoder full %u ms | the newest picture %d ms %s the clock | "
+           "shown %u, late %u, repeats %u, starved %u\n",
+           (unsigned)((nowUs - player->vp9WindowUs) / 1000), !player->hasLowDemuxer || !player->vp9OnLow ? player->vp9HighName :
+           player->vp9LowName, VP9_WINDOW(vp9Frames), VP9_WINDOW(vp9Pictures), VP9_WINDOW(vp9Skipped),
+           VP9_WINDOW(vp9WaitBuffersMs), VP9_WINDOW(vp9WaitInputMs), VP9_WINDOW(vp9IdleMs), VP9_WINDOW(vp9BusyMs),
+           VP9_WINDOW(vp9PpuMs), VP9_WINDOW(vp9WaitTasksMs), VP9_WINDOW(vp9WaitPoolsMs), VP9_WINDOW(vp9WaitRefsMs),
+           VP9_WINDOW(vp9BufferWaits), heldX10 / 10, heldX10 % 10, player->vp9WindowHeldMax, player->vp9Slots,
+           VP9_WINDOW(feedReadMs), VP9_WINDOW(feedLeadMs), VP9_WINDOW(feedFullMs),
+           (int)((aheadNs < 0 ? -aheadNs : aheadNs) / 1000000), aheadNs < 0 ? "behind" : "ahead of", VP9_WINDOW(shown),
+           VP9_WINDOW(late), VP9_WINDOW(repeats), VP9_WINDOW(starved));
+#undef VP9_WINDOW
+   player->vp9WindowBase = player->totals;
+   player->vp9WindowUs = nowUs;
+   player->vp9WindowHeldMax = 0;
+}
+
 // VP9, after each picture (decode thread): the decoder's numbers to the log every 10 s, and - for a WebM whose
 // track has no frame duration - the frame rate from the first pictures' time stamps, so display sync can lock on
 static void afterVp9Picture(VideoPlayer *player, const tvp9_picture *pic)
 {
    uint64_t nowUs = sys_time_get_system_time();
-   // (V3.1.0 Test 3) the decoder's numbers for the bench, about once a second (word by word: a torn read costs nothing)
+   // (V3.1.1 Test 5) the decoder's pictures the player holds now, this one with them (decode thread: it alone gives them back)
+   int held = 0;
+   for (int i = 0; i < FRAME_SLOTS; i++) held += player->slots[i].hasVp9 != 0;
+   player->totals.heldSum += (uint32_t)held;
+   player->totals.heldSamples++;
+   if ((uint32_t)held > player->totals.heldMax) player->totals.heldMax = (uint32_t)held;
+   if (held > player->vp9WindowHeldMax) player->vp9WindowHeldMax = held;
+   // (V3.1.0 Test 3) the decoder's numbers for the bench, about once a second
    if (nowUs - player->vp9CountersUs >= 1000000ull) {
       player->vp9CountersUs = nowUs;
       tvp9_stats now;
       tvp9_get_stats(player->vp9, &now);
-      player->totals.vp9Frames = now.frames;
-      player->totals.vp9Pictures = now.pictures;
-      player->totals.vp9Skipped = now.skipped;
-      player->totals.vp9RsxFrames = now.rsx_frames;
-      player->totals.vp9EntropyWaits = now.entropy_waits;
-      player->totals.vp9RecordsWaits = now.records_waits;
-      player->totals.vp9BusyFpsX10 = (int)(now.fps * 10.0);
+      copyVp9Numbers(player, &now);
    }
+   vp9WindowLine(player, pic, nowUs);
    if (!player->vp9StatsUs) player->vp9StatsUs = nowUs;
    else if (nowUs - player->vp9StatsUs >= 10000000ull) {
       player->vp9StatsUs = nowUs;
@@ -1815,7 +1905,7 @@ static void logVp9Line(const char *line) { logInfo("[tee-vp9] %s\n", line); }
 static const char *vp9SoundWord(const VideoPlayer *player)
 {
    return player->hasAudioDemuxer && player->audioDemuxer.isOpus ? ", Opus sound on the PPU"
-          : vp9Spes == 6 ? ", no sound (AAC needs an SPE)" : ", AAC sound";
+          : player->vp9SpesUsed == 6 ? ", no sound (AAC needs an SPE)" : ", AAC sound";
 }
 
 // (V3.1.0 Test 4) the picture block back: to the UI's allocator, which mapped it - or, rsx = 1 (the block mapped it and
@@ -1927,7 +2017,11 @@ static int openVp9(VideoPlayer *player, VideoFrameAllocFn allocFrame)
    tvp9_config config;
    tvp9_default(&config);
    config.log = logVp9Line;
-   if (vp9Spes == 5) { config.entropy_spes = 1; config.pixel_spes = 4; }
+   // (V3.1.1 Test 5) TEE VP9 0.4 refuses 1 entropy SPE above 2560 x 1472 (that SPE has 5 MB for a frame's records, a 4K key
+   // frame needs up to 7 MB - 0.3.2 stopped at the first one): 4K always on 2 + 4, and AAC has no SPE then either
+   player->vp9SpesUsed = vp9Spes == 5 && !player->vp9Is4k ? 5 : 6;
+   if (player->vp9SpesUsed == 5) { config.entropy_spes = 1; config.pixel_spes = 4; }
+   else if (vp9Spes == 5) logInfo("[video-player] vp9-spes=5 is for up to 1440p: 4K on 2 + 4 SPEs\n");
    // buffers for the stream's size, not the module's 2560 x 1440 default: a 1080p stream needs less memory.
    // (V3.1.0) A 4K stream (TEE VP9 0.3.0: up to 4096 x 2304) gets buffers as large as it is - and its 1440p stream
    // beside it fits them
@@ -1987,7 +2081,7 @@ static int openVp9(VideoPlayer *player, VideoFrameAllocFn allocFrame)
       player->totals.memFreeMb = (int)(memory.available_user_memory >> 20);   // (V3.1.0 Test 3)
    }
    if (!player->vp9) { logError("[video-player] TEE VP9 did not open: %s\n", err); return -1; }
-   if (vp9Spes == 6 && player->hasAudioDemuxer && !player->audioDemuxer.isOpus) {   // AAC: no SPE left for cellAdec
+   if (player->vp9SpesUsed == 6 && player->hasAudioDemuxer && !player->audioDemuxer.isOpus) {   // AAC: no SPE for cellAdec
       closeVideoDemuxer(&player->audioDemuxer);
       player->hasAudioDemuxer = 0;
    }
