@@ -102,6 +102,9 @@ int getVideoFrameLayout(VideoPlayer *player, VideoFrameLayout *layout);
 // copy would take, and goes back after that frame's flip anyway). markVideoFrameCopied: it is in the copy now, drawn in the
 // frame being built - the decode thread gives its buffer back once that frame's flip has happened, while the copy shows it
 void setVideoVp9Copy(int on);
+// (V3.1.1 Test 7) 4K on the SPEs alone opened with 9 picture buffers first - smaller pools of records and 6 MB of input in
+// about the same memory (the VP9 project's proposal); 0: 8 buffers first, as before. Process-wide, read at the open
+void setVideoVp9Nine(int on);
 int  isVideoFrameCopyWanted(VideoPlayer *player);
 void markVideoFrameCopied(VideoPlayer *player, uint64_t pts);   // pts: the layout's, so only that picture is marked
 

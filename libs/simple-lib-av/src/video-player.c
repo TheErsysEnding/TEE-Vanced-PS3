@@ -171,6 +171,12 @@ static const Vp9Setup VP9_SETUPS_4K[] = { { 8, 4, 10, 0, 0 }, { 7, 4, 10, 0, 0 }
 // pools of 6 / 12 MB 156 MB (not measured), then the VP9 project's recommendation, 6 pictures and 3 tasks (152 MB)
 static const Vp9Setup VP9_SETUPS_RSX[] = { { 11, 0, 8, 0, 0 }, { 10, 0, 8, 0, 0 }, { 10, 0, 6, 0, 0 } };
 static const Vp9Setup VP9_SETUPS_4K_RSX[] = { { 7, 3, 3, 6, 12 }, { 6, 3, 3, 0, 0 } };
+// (V3.1.1 Test 7) the VP9 project's proposal for 4K on the SPEs alone: a 9th picture buffer in about the same memory -
+// pools of records of 6 MB an entropy SPE and 12 MB for the tasks (the decoder's own: 2 x 10 + 16.5 MB) and 6 MB of input
+// (the 2 s lead beside the lower stream takes about 4.5 MB of it): about 157.5 MB against 160. setVideoVp9Nine(1) tries
+// it before VP9_SETUPS_4K (vp9-4k-buffers=9, the bench's buffers=9)
+static const Vp9Setup VP9_SETUP_4K_NINE = { 9, 4, 6, 6, 12 };
+static int vp9Nine;
 
 static int vp9Spes = 6;           // see setVideoVp9Spes
 // (V3.1.0 Test 3) the display's counters (setVideoDisplayHooks) and the switches of display-sync= and vp9-release=
@@ -1945,6 +1951,7 @@ void setVideoVp9ReleaseEarly(int early) { releaseEarly = early ? 1 : 0; }
 // forest showed about 40 of 900 pictures late (Test 5). Copied in the frame that shows it first, the picture goes back
 // after that frame's flip: a vblank sooner, and the slot it leaves holds no buffer for the rest of its time on screen
 void setVideoVp9Copy(int on) { vp9CopyMode = on ? 1 : 0; }
+void setVideoVp9Nine(int on) { vp9Nine = on ? 1 : 0; }   // (V3.1.1 Test 7) see VP9_SETUP_4K_NINE
 
 int isVideoFrameCopyWanted(VideoPlayer *player)
 {
@@ -2149,6 +2156,14 @@ static int openVp9(VideoPlayer *player, VideoFrameAllocFn allocFrame)
               player->demuxer.width <= config.max_width && player->demuxer.height <= config.max_height) {
       config.max_width  = player->demuxer.width;
       config.max_height = player->demuxer.height;
+   }
+   Vp9Setup tried[8];   // (V3.1.1 Test 7) the nine first, then the usual ones
+   if (setups == VP9_SETUPS_4K && vp9Nine) {
+      tried[0] = VP9_SETUP_4K_NINE;
+      unsigned count = 1;
+      for (unsigned i = 0; i < setupCount && count < sizeof tried / sizeof tried[0]; i++) tried[count++] = setups[i];
+      setups = tried;
+      setupCount = count;
    }
    char err[160];
    err[0] = 0;
