@@ -2379,9 +2379,11 @@ static void updateNetwork(void)
    // bytes come (a 4K ring of 4 MB holds 1 s), so a dry ring or a feeder waiting for bytes there is no stall. In RPCS3 every
    // 4K start paused for it, and each long pause's seek threw the decoder's input away - paused again, for good. VP9 waits
    // for bytes when what the decoder has in hand ahead of the clock runs low, and plays on with NET_RESUME_MS of it, or
-   // with its input full (52 Mbit/s fireworks: 10 MB is 1.6 s)
-   int vp9Full = 0, vp9AheadMs = getVideoInputAheadMs(state.player, &vp9Full);
-   int vp9 = vp9AheadMs >= 0, inMs = vp9 ? vp9AheadMs : health.aheadMs;
+   // with its input full (52 Mbit/s fireworks: 10 MB is 1.6 s). While its seek is under way (or before its clock runs) there
+   // is nothing to go by - not the ring either: on TEE's console that paused again at once, for good
+   int vp9 = isVideoVp9(state.player), vp9Full = 0, vp9AheadMs = vp9 ? getVideoInputAheadMs(state.player, &vp9Full) : -1;
+   if (vp9 && vp9AheadMs < 0) return;
+   int inMs = vp9 ? vp9AheadMs : health.aheadMs;
 
    // the pause while the network catches up
    if (!state.netBuffering) {
@@ -2403,8 +2405,9 @@ static void updateNetwork(void)
       if (health.complete || ready) {
          state.netBuffering = 0;
          // after a long pause from where it stood, the TEE Decoder from the key frame before it (NET_RESEEK_MS). TEE VP9
-         // waits for its pictures to be taken without a stop, and the seek would throw its input away
-         int reseek = stalledMs >= NET_RESEEK_MS && isVideoOnTeeDecoder(state.player);
+         // waits for its pictures to be taken without a stop, and the seek would throw its input away (isVideoOnTeeDecoder
+         // is true for VP9 too: the H.264 one only)
+         int reseek = stalledMs >= NET_RESEEK_MS && !vp9 && isVideoOnTeeDecoder(state.player);
          if (reseek) seekVideoPlayer(state.player, getVideoPositionSeconds(state.player));
          setVideoPaused(state.player, state.netUserPaused);
          logInfo("[net] %d ms in%s after %d ms: plays on%s\n", inMs, vp9 ? " the decoder" : "", stalledMs,
