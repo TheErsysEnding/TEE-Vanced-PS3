@@ -182,6 +182,11 @@ static int releaseEarly = 1;
 // (V3.1.1 Test 7) vp9-display=copy (setVideoVp9Copy), and the longest frame of a stream it copies: up to 40 fps
 static int vp9CopyMode;
 #define VP9_COPY_MIN_FRAME_NS 25000000ull
+// (V3.1.1 Test 7) a VP9 pre-roll ends with this much of the stream fed ahead of its first picture - at most this long it
+// waits for it. On TEE's console every 4K start had the feeder 0.25 s ahead when the clock began: the network check
+// paused it at once, a second of spinner right after the first picture (Tests 5 and 6, London and the Norway films)
+#define VP9_PREROLL_INPUT_NS  1000000000ll
+#define VP9_PREROLL_INPUT_US  2000000ull
 // (V3.1.0 Test 4) TEE VP9's RSX part (setVideoVp9Rsx). Its state in the block is file-static (rsx_mc.c), so at most one
 // decoder has it at a time, and a player left behind turns it off for the run
 static int vp9RsxMode;                     // 0 off, 1 up to 1440p, 2 4K too
@@ -334,6 +339,7 @@ struct VideoPlayer {
    uint64_t currentPts;           // pts of the frame currently displayed
    int      displayIndex;         // slot being displayed, or -1
    uint64_t audioWaitStartUs;     // when pre-roll first started waiting on the audio clock (0 = not yet)
+   uint64_t vp9PrerollInputUs;    // (V3.1.1 Test 7) ... when it first waited for VP9 input fed ahead (0 = not yet)
 
    // presentation statistics (getVideoFrame, under lock): a line goes to the log for every second in which a
    // picture was dropped as late or none was ready - the stutter a viewer sees, with what was behind it
@@ -1480,6 +1486,7 @@ static void performSeek(VideoPlayer *player)
    player->audioClockValid = 0;
    player->audioHeld = 0;                // (V3.0.0) the pre-roll below holds and releases the sound itself
    player->audioWaitStartUs = 0;         // fresh pre-roll: each seek gets the full window to wait for audio,
+   player->vp9PrerollInputUs = 0;        // (V3.1.1 Test 7) ... and for VP9 input fed ahead,
                                          // else a stale timer trips instantly and video starts on the wall clock
    player->statsSecondUs = 0;            // the stutter statistics start over with the new position
    player->statsShown = player->statsLate = player->statsRepeats = player->statsStarved = player->statsMissed = 0;
@@ -2518,6 +2525,15 @@ const uint8_t *getVideoFrame(VideoPlayer *player, int *width, int *height)
          if (prerollNeed < 1) prerollNeed = 1;
       }
       int decoderWarm  = readyCount >= prerollNeed || player->ended;   // a short clip may never fill the ring
+      // (V3.1.1 Test 7) VP9: and VP9_PREROLL_INPUT_NS fed ahead of the first picture - unless the decoder takes no more,
+      // the input ended, or it waited VP9_PREROLL_INPUT_US for it
+      if (decoderWarm && player->vp9 && found >= 0 && !player->ended && !player->inputEnded) {
+         uint64_t fullAt = player->vp9FullAtUs;
+         int full = fullAt && nowUs - fullAt < 250000ull;
+         if (!player->vp9PrerollInputUs) player->vp9PrerollInputUs = nowUs;
+         if (player->vp9FedPtsNs - (int64_t)earliest < VP9_PREROLL_INPUT_NS && !full &&
+             nowUs - player->vp9PrerollInputUs < VP9_PREROLL_INPUT_US) decoderWarm = 0;
+      }
       // (V3.1.0 Test 9) the start probe (see VP9_PROBE_FRAMES): once the pictures are there, a few more frames, then the rate
       // TEE VP9 decoded them at says whether this stream holds here
       if (player->vp9ProbeHold && decoderWarm) {
@@ -2574,6 +2590,7 @@ const uint8_t *getVideoFrame(VideoPlayer *player, int *width, int *height)
       player->basePts    = earliest;
       player->baseWallUs = nowUs;
       player->started    = 1;
+      player->vp9PrerollInputUs = 0;   // (V3.1.1 Test 7) the next pre-roll waits afresh
       // (V3.1.0) display sync locks on afresh, from the picture the clock picks: still locked from before a seek, it
       // looked only for pictures later than the position - and the seek's first picture IS the position. With 1440p's
       // ring it was dropped as late; 4K's ring of three it filled for good (the picture stood, RPCS3, 21 Nov)
