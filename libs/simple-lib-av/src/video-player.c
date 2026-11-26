@@ -60,10 +60,17 @@ typedef struct {
 #define VP9_RECOVERIES     5      // (Test 12) read failures a player tries again from where they stopped
 #define VP9_LOOKAHEAD_NS   10000000000ull   // (Test 14) the rule looks this far ahead in the 1440p stream's cues
 #define VP9_STAY_NS        10000000000ull   // ... and goes back up to 1440p no sooner than this after a change
-#define VP9_DOWN_BPS_SPE   15000000.0       // T_down / T_up on the SPEs alone - the VP9 session's estimate from five
-#define VP9_UP_BPS_SPE     12000000.0       //   clips, logged with every change so they can be tuned
-#define VP9_DOWN_BPS_RSX   30000000.0       // ... and with the RSX part predicting (its rsx_frames grow)
-#define VP9_UP_BPS_RSX     25000000.0
+// T_down / T_up on the SPEs alone, logged with every change so they can be tuned. (V3.1.1 Test 6, TEE: "Schwellen anheben")
+// 15 / 12 Mbit/s were for TEE VP9 0.3.x; on 0.4.1 TEE's console held the Elden Ring DLC's passage at 17:11 in 1440p60 -
+// 60.0 pictures a second, none late, its busiest 5 s at 36 Mbit/s - and LXb3EKWsInQ's busy scene, where 15 sent both to
+// 1080p (Test 5). 36 / 30, the VP9 project's M4.8: the start of that passage ("40.2 Mbit/s ahead") still goes 1080p for a
+// while; the safety net stays behind it
+#define VP9_DOWN_BPS_SPE   36000000.0
+#define VP9_UP_BPS_SPE     30000000.0
+// ... and with the RSX part predicting (its rsx_frames grow): 30 / 25 until Test 5, below the SPEs' own now - 0.4.1 is as
+// fast on the SPEs alone as with the RSX (Elden Ring 72.0 against 72.0 in the VP9 project's test app)
+#define VP9_DOWN_BPS_RSX   VP9_DOWN_BPS_SPE
+#define VP9_UP_BPS_RSX     VP9_UP_BPS_SPE
 #define VP9_BEHIND_NS      150000000ll      // the safety net: the picture this far behind its sound ...
 #define VP9_BEHIND_US      1000000ull       // ... for this long - or two holds of the sound within VP9_HOLDS_US
 #define VP9_HOLDS_US       6000000ull
@@ -116,9 +123,14 @@ typedef struct {
 // Norway film (KLuTLF3x9sA / sTsjt8J4OmA, 17.6 Mbit/s) 23 of 30 pictures a second (the decoder 29.5 a second while busy, its
 // pixel stage the limit), London (Ueqm3PQKYPk, 17.4 - 17.9) the sound waiting at 137 s. Until Test 5 20 / 16 Mbit/s, the VP9
 // project's estimate - such a video started in 4K, and its safety net could go down only at 1440p's next key frame (6 s
-// on in the Norway film: 5.4 s more at 23 pictures a second). A passage the next 10 s of which are this busy starts in 1440p
-#define VP9_DOWN_BPS_4K     16000000.0
-#define VP9_UP_BPS_4K       13000000.0
+// on in the Norway film: 5.4 s more at 23 pictures a second). A passage the next 10 s of which are this busy starts in 1440p.
+// (V3.1.1 Test 6) On TEE VP9 0.4.1 TEE's console held London (17.6 Mbit/s) and the second Norway film at 30.0 pictures a
+// second with none late, the first Norway film (17.9) and the forest (21.4) at 29.7 (about 40 of 900 not ready in time:
+// the player holds 2.9 of its 3 slots - M4.2); with 16 / 13 all of them went 1440p (Test 5). 18 / 15, the VP9 project's
+// M4.8 before M4.2: the Norway films and London in 4K, the forest (23.9 Mbit/s ahead) in 1440p - and the console downloads
+// 20 - 30 Mbit/s, more would wait for the network
+#define VP9_DOWN_BPS_4K     18000000.0
+#define VP9_UP_BPS_4K       15000000.0
 #define VP9_KEY_FRAME_BYTES_4K (1200u << 10)   // a 4K key frame above this goes in 1440p: 0.3.x gives each of the two
                                             //   entropy SPEs 5 MB of a 4K frame's records (about 7 times the block)
 // (V3.1.0 Test 5) 4K beside 1440p: the feeder keeps no more than this ahead of the clock once the picture runs. 4K's 10 MB of
