@@ -649,6 +649,11 @@ static uint32_t *vp9KeyLimit(const VideoPlayer *player)
    return player->vp9Is4k ? &vp9KeyFrameLimit4k : &vp9KeyFrameLimit;
 }
 
+// (V3.1.1 Test 16) the bench's keys=all: 1440p's 2 MB key frames at 60 frames a second too (TEE VP9 0.4.6 reserves a big
+// frame's need, not its SPE's whole pool - does that keep 1440p60 in time?)
+static int vp9KeyAllRates;
+void setVideoVp9KeyAllRates(int on) { vp9KeyAllRates = on != 0; }
+
 // (V3.1.1 Test 15) the pictures go to the screen by copy ahead (isVideoFrameCopyWanted's rule: up to 40 frames a second)
 static int vp9CopiesAhead(const VideoPlayer *player)
 {
@@ -666,7 +671,8 @@ static uint32_t vp9KeyLimitNow(const VideoPlayer *player)
       uint32_t cap = c->entropy_pool || c->records_pool ? VP9_KEY_FRAME_BYTES_4K_POOLS
                    : c->rsx ? VP9_KEY_FRAME_BYTES_4K_RSX : VP9_KEY_FRAME_BYTES_4K;
       if (limit > cap) limit = cap;
-   } else if ((c->entropy_pool || c->records_pool || !vp9CopiesAhead(player)) && limit > VP9_KEY_FRAME_BYTES_SHORT) {
+   } else if ((c->entropy_pool || c->records_pool || (!vp9KeyAllRates && !vp9CopiesAhead(player))) &&
+              limit > VP9_KEY_FRAME_BYTES_SHORT) {
       limit = VP9_KEY_FRAME_BYTES_SHORT;   // (V3.1.1 Test 14 / 15) 1440p's 2 MB only with the decoder's pools and copy ahead
    }
    return limit;
