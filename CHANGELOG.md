@@ -29,6 +29,15 @@ a vblank sooner (the VP9 project's M4.2) - and no spinner right after a 4K start
 - A VP9 pre-roll waits until a second of the stream is fed ahead of its first picture (at most 2 s): every 4K start in
   Tests 5 - 7 paused for bytes right after its first picture, a second of spinner. Six starts on TEE's console
   (174-9372d29): none did.
+- An H.264 start paused for 50 - 400 ms right after its first picture (its ring just begun, no reader waiting): for a
+  second after the first picture a dry stream alone pauses nothing now. R3's Net line shows what the VP9 decoder has in
+  hand ahead of the clock ("(full)" when its input is), not the http ring the feeder keeps nearly empty.
+- Measured and left as they were (switches for the bench, not in settings.txt): 9 picture buffers at 4K in about the same
+  memory (pools of records 6 / 12 MB, 6 MB of input - the VP9 project's proposal; `buffers=9`) lost as many pictures as
+  8 at the first Norway film (6 - 7 late, 30 - 31 not ready in time); VP9's decode thread and feeder at priority 1000 or
+  900 (`threads=high|top`) changed nothing either. H.264 checked beside it: 1080p60 and 720p60 on the TEE Decoder 1200 of
+  1200 shown. When the console's download fell to 3 - 12 Mbit/s for three minutes (01:00, nobody's doing) VP9 paused for
+  2 - 10 s and played on without a seek.
 
 **V3.1.1 Test 6 VP9** (2026-11-26): the VP9 thresholds raised for TEE VP9 0.4.1 (TEE: "Schwellen anheben").
 - 1440p goes down to 1080p above 36 Mbit/s in the next 10 s and back up below 30 (was 15 / 12); with the RSX part the
