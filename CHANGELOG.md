@@ -23,7 +23,19 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   whether 0.4.6's shorter wait keeps 1440p60 in time. Without it the Test 15 rule stays: 600 KB without copy ahead.
 - With the RSX part (off by default) 4K keeps 1200 KB: its setups have 3 MB of input, and a block may be at most half
   of it (1572864 bytes). Not measured on the console - the RSX part only with TEE.
-- Built and packaged; not on the console yet.
+- On TEE's console (207-0144e93, 17:45 - 17:50, 20 - 30 s each, with the lower stream):
+  - nNBsYTzPxbc in 1440p60 with the Test 15 rule (1080p from its 1563 KB key frame at 94.3 s to 106.3 s): 1200 of 1200.
+    With keys=all (the 1563 KB key frame at 94.3 s and one of 998 KB at 100.3 s in 1440p): 1 late and 1 not ready in
+    time, the picture at worst 8 ms behind the clock - 0.4.5 had 4 and 4 there (Test 14). So the Test 15 rule stays:
+    600 KB without copy ahead. DJbxiP6hDMs and LHGughAkidk with keys=all none late (their key frames in the counted time
+    below 699 KB).
+  - The Blackmagic film from 1:40 in 4K: 719 of 719, no stop. Its 1592 KB block with the hidden alt-ref at 110.2 s and a
+    1460 KB key frame at 114.1 s went to TEE VP9 in 4K; the least lead in their 5 s windows 194 and 143 ms (copy ahead,
+    270 ms otherwise).
+  - The forest at 1:00 in 4K: 900 of 900 (key frames up to 1247 KB, inter blocks up to 1192 KB), the decoder 34.9
+    frames a second while busy, its waits for the pools as with 0.4.4. Elden Ring 1440p60 at 17:01: 1800 of 1800.
+  - Free memory 16 MB, 5 MB after the forest in 4K that came after the 1440p runs - as in Test 14 in that order -, then
+    the same.
 
 **V3.1.1 Test 15 VP9** (2026-11-27): 1440p's 2 MB key frames only with copy ahead.
 - Test 14 played nNBsYTzPxbc (1440p60) through its 998 KB key frame at 100.3 s in 1440p, but 0.4.5's wait for the empty
