@@ -962,7 +962,13 @@ static uint32_t rows_order(tvp9 *d, int s, uint8_t *dst, uint32_t cap, int seam,
 		}
 	}
 	if (seam_out) {
-		uint32_t total = 0, best = 0xFFFFFFFFu;
+		/* (0.4.2) the seam by a cost model of the pixel SPEs' work instead of the records' bytes alone: a tile column
+		   costs about 58,800 cycles a superblock (its fixed work: prediction set-up, loop filter, borders) and 118
+		   cycles a record byte (leaf 3.1 of the feinschliff scope, fitted over 11 inter jobs of yt_forest4k and
+		   yt_london4k in the SPU emulator; it picked the best seam in all 11, the bytes in 9). Any tile column start is
+		   an exact seam: this only moves work from one half to the other */
+		uint64_t cost[VP9_RES_TILES], total = 0, left = 0, best = ~0ull;
+		const int sbc = d->aw / 64;
 
 		for (int idx = 0; idx < VP9_RES_TILES; idx++) {
 			int k;
@@ -987,10 +993,18 @@ static uint32_t rows_order(tvp9 *d, int s, uint8_t *dst, uint32_t cap, int seam,
 		for (int idx = 0; idx < VP9_RES_TILES; idx++)
 			for (int k = 0; t[idx].mem && k < nst; k++)
 				if (starts[k] == t[idx].c0)
-					cbytes[k] += t[idx].end - t[idx].start, total += t[idx].end - t[idx].start;
-		for (int k = 1, left = (int)cbytes[0]; k < nst; left += (int)cbytes[k], k++) {
-			const uint32_t dd = (uint32_t)abs(2 * left - (int)total);
+					cbytes[k] += t[idx].end - t[idx].start;
+		for (int k = 0; k < nst; k++) {
+			const int cols = (k + 1 < nst ? starts[k + 1] : sbc) - starts[k];
 
+			cost[k] = 58800ull * (uint64_t)(cols > 0 ? cols : 0) * (uint64_t)d->sbr + 118ull * cbytes[k];
+			total += cost[k];
+		}
+		for (int k = 1; k < nst; k++) {
+			uint64_t dd;
+
+			left += cost[k - 1];
+			dd = 2 * left > total ? 2 * left - total : total - 2 * left;
 			if (dd < best)
 				best = dd, *seam_out = starts[k];
 		}
