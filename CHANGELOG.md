@@ -22,6 +22,16 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   the SPEs alone, without copy ahead (gfx-share=on) - Norway 3 late and 22 not ready in time, the others none.
 - Now the feeder skips its 2 s rule from the refused block to the next key frame (either stream's): TEE VP9 drops those
   blocks, the key frame comes at once, and the picture holds only until its time.
+- On TEE's console (210-06a6568, 19:54 - 20:00, with TEE there):
+  - The Blackmagic film with input=3: the block refused at 110.2 s and flushed; the picture held up to the key frame at
+    114.1 s (it went to 1440p there, above the 900 KB of the RSX part's pools), the sound waited once for 1.1 s, no
+    stop, 4K again at 126.1 s.
+  - The forest, the first Norway film and Elden Ring after it ran on the SPEs alone: the RSX part no longer fitted
+    (3 MB free).
+  - A fresh start, everything with the RSX part: the first Norway film in 4K (14 MB free, just what it takes) fell
+    behind - 12 late, 150 not ready in time, 1440p from 9.0 s by the safety net. London in 4K: 899 of 899. Elden Ring
+    after them on the SPEs alone (the RSX part did not fit): 1800 of 1800.
+  - The RSX part stays off by default: it has no copy ahead, and at 4K it fits only into a fresh start.
 
 **V3.1.1 Test 17 RSX** (2026-11-27): TEE VP9's RSX part at 4K with 0.4.6, a refused block flushed.
 - The RSX part's 4K setups have 4 MB of input instead of 3 (1 MB more each). TEE VP9 takes a block of at most half its
