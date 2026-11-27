@@ -1107,8 +1107,9 @@ static void vp9WindowLine(VideoPlayer *player, const tvp9_picture *pic, uint64_t
    }
    // (V3.1.1 Test 13) each picture against the clock as it comes: TEE VP9 0.4.4's key frames above 776 KB wait for the
    // empty pool (the VP9 project's test app, in time with the picture: the latest forest picture 33 - 38 ms late, 26 before)
+   // (only once the picture runs: before, the clock has no base yet - Test 13's first windows showed -62 800 s)
    int64_t aheadNs = pic->pts - (int64_t)presentationClockNs(player, nowUs);
-   if (aheadNs < player->vp9WindowAheadMinNs) player->vp9WindowAheadMinNs = aheadNs;
+   if (player->started && !player->paused && aheadNs < player->vp9WindowAheadMinNs) player->vp9WindowAheadMinNs = aheadNs;
    if (nowUs - player->vp9WindowUs < 5000000ull) return;
    tvp9_stats stats;
    tvp9_get_stats(player->vp9, &stats);
@@ -1131,7 +1132,7 @@ static void vp9WindowLine(VideoPlayer *player, const tvp9_picture *pic, uint64_t
            VP9_WINDOW(copies), VP9_WINDOW(copiesAhead), VP9_WINDOW(copyReleases),
            VP9_WINDOW(feedReadMs), VP9_WINDOW(feedLeadMs), VP9_WINDOW(feedFullMs),
            vp9MediaKbps(VP9_WINDOW(feedKB), VP9_WINDOW(feedPtsMs)), (int)((aheadNs < 0 ? -aheadNs : aheadNs) / 1000000), aheadNs < 0 ? "behind" : "ahead of",
-           (int)(player->vp9WindowAheadMinNs / 1000000), VP9_WINDOW(shown),
+           (int)((player->vp9WindowAheadMinNs == INT64_MAX ? aheadNs : player->vp9WindowAheadMinNs) / 1000000), VP9_WINDOW(shown),
            VP9_WINDOW(late), VP9_WINDOW(repeats), VP9_WINDOW(starved));
 #undef VP9_WINDOW
    player->vp9WindowBase = player->totals;

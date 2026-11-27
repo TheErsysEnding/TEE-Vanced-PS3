@@ -11,6 +11,21 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 13 VP9** (2026-11-27): TEE VP9 0.4.4, and 4K key frames up to 1.5 MB.
+- From TEE's codecs repository (tag vp9-0.4.4), unchanged: a 4K key frame above 776 KB gets its entropy SPE's whole
+  pool of records (10 MB instead of 5) and waits for the frames before it; smaller ones run as in 0.4.3. The pixel SPU
+  takes another 2 - 3 % less time. Interface, numbers, log lines and memory as 0.4.3.
+- 4K's key-frame limit by the setup TEE VP9 opened with, from the VP9 project's sum (at most 9 bytes of records a
+  byte, at most 3/4 of them on one SPE, a block at most half the input): 1536000 bytes with the decoder's own pools on
+  the SPEs alone (was 1200 KB), 1200 KB with the RSX part, 900 KB with pools the app sets itself (vp9-4k-buffers=9 and
+  the RSX part's first setup, where 1200 KB were not safe). 1440p keeps 600 KB.
+- The 5 s window line also gives the least a picture stood ahead of the clock as it came.
+- On TEE's console (196-350e669, 30 s each, against Test 12 on the same list at the same hour): none late and none not
+  ready in time anywhere. The first Norway film 35.6 frames a second while busy (35.2), the pixel SPEs 76.9 ms a frame
+  (79.2); the forest at 1:00 35.0 (34.7), 71.2 ms (73.6). With the lower stream the forest's 1247 KB key frame at 66.7 s
+  stays 4K now (Test 12: 1440p from there to 93.3 s), 34.9 frames a second; the least lead in its 5 s window 121 ms,
+  94 - 213 ms in all 4K30 windows. Elden Ring 1440p60 from 17:01 3606 of 3606, 98.3 frames a second while busy (97.2).
+
 **V3.1.1 Test 12 VP9** (2026-11-27): 4K goes down to 1440p above 28 Mbit/s in the next 10 s and back up below 23 (was
 18 / 15), with copy ahead on the SPEs alone (TEE: raise the threshold, build it in).
 - With copy ahead and TEE VP9 0.4.3 the forest at 1:00 (23.9 Mbit/s ahead) and at 1:00:00 played 4K30 without a late
