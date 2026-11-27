@@ -3729,6 +3729,9 @@ static void termPlay(void)
    uiTermHints(&audioPickerHints);
    uiTermHints(&descriptionHints);
    uiTermHints(&chapterHints);
+   // (V3.1.1 Test 11) the options menu's row too: initPlay makes its captions anew for every video (uiInitHints clears
+   // the row), and since V1.1 their textures stayed - about 34 KB of VRAM a video on TEE's console
+   uiTermHints(&optionHints);
    freeVolumeMeter(&volumeMeter);
    freeTextTexture(&descriptionTexture);
    // no closeFont: the fonts are the app's shared ones, and closing one would blank every label on every
