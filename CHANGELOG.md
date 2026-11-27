@@ -11,6 +11,17 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 12 VP9** (2026-11-27): 4K goes down to 1440p above 28 Mbit/s in the next 10 s and back up below 23 (was
+18 / 15), with copy ahead on the SPEs alone (TEE: raise the threshold, build it in).
+- With copy ahead and TEE VP9 0.4.3 the forest at 1:00 (23.9 Mbit/s ahead) and at 1:00:00 played 4K30 without a late
+  or missing picture (Test 10), yet with the lower stream it went 1440p at once. 28 keeps 15 % beside the forest; the
+  fireworks (44.6 Mbit/s ahead) still start in 1440p. With TEE VP9's RSX part (vp9-rsx=on: no copy there) or without
+  copy ahead 4K keeps 18 / 15.
+- On TEE's console (193-ca30257, with the lower stream, 30 s each): none late and none not ready in time anywhere. The
+  Norway films and London in 4K as before; the fireworks start in 1440p and go 4K at 74.7 s, where the next 10 s are
+  light; the forest plays 4K now and goes 1440p only for a key frame larger than 4K's limit (1247 KB, the limit
+  1200 KB, at 66.7 s - back at 93.3 s) and for a section of 28.2 Mbit/s (166.7 s; 3603 of 3603 pictures in 2 minutes).
+
 **V3.1.1 Test 11 VP9** (2026-11-27): the options menu's hint row freed when the player closes; otherwise Test 10.
 - Since V1.1 every video left the captions of the options menu's hint row ("Select", "Back", "Move") in VRAM:
   initPlay makes them anew for each one, and termPlay never freed them - about 34 KB a video on TEE's console, in every
