@@ -24,6 +24,14 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   key frames above 600 KB again (644, 1563, 911 and 664 KB), none late and none not ready in time, as in Test 13; the
   forest at 1:00 in 1440p30 keeps its 710 KB key frame at 66.7 s in 1440p (it waits for the empty pool): 900 of 900, the
   least lead in its 5 s window 213 ms; Elden Ring 1440p60 at 17:01 and the first Norway film in 4K as before.
+- A long run with the lower stream (13:20 - 13:31): the forest in 4K for 5 minutes 9009 of 9009 (key frames up to 1250 KB
+  in 4K, one of 2785 KB at 233.3 s in 1440p), Elden Ring 1440p60 for 3 minutes 10812 of 10812, the first Norway film for
+  2 minutes 3603 of 3603; memory and VRAM the same after each.
+- 4K24 from the VP9 project's candidates, a minute each with the lower stream: Gemini Man's chase (24 fps version), The
+  Odyssey's IMAX trailer and DREAMER (16 Mbit/s, a 1472 KB key frame in 4K) none late and none not ready in time. The
+  Blackmagic Production Camera's film grain (C3VFHgxrkTU, 3840x1634, 23.976) stopped TEE VP9 in 4K on an inter frame at
+  about 1:54 ("its records do not fit" - the whole pool is for key frames only): about 1 s of still picture with the sound
+  running on, then 1440p, 4K again at 2:06. For the VP9 project.
 
 **V3.1.1 Test 14 VP9** (2026-11-27): TEE VP9 0.4.5, and 1440p key frames up to 2 MB.
 - From TEE's codecs repository (tag vp9-0.4.5), unchanged: a key frame above 699 KB up to 2560 x 1472 gets its entropy
