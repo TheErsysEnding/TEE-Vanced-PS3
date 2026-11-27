@@ -11,6 +11,17 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 17 RSX** (2026-11-27): TEE VP9's RSX part at 4K with 0.4.6, a refused block flushed.
+- The RSX part's 4K setups have 4 MB of input instead of 3 (1 MB more each). TEE VP9 takes a block of at most half its
+  input, and the Blackmagic film's hidden alt-ref comes with the picture after it in a block of 1631207 bytes - 3 MB
+  took 1572864 at most. Its 4K key frames go up to 1536000 bytes, as on the SPEs alone (0.4.6's sums: the RSX part
+  keeps the decoder's own pools of records).
+- A block TEE VP9 refuses anyway (more than half its input) is followed by a flush, as for a seek. TEE VP9 does not
+  notice the gap, and a missing hidden alt-ref would leave the pictures wrong up to the next key frame; now the picture
+  holds until there (the VP9 project's way: after tvp9_flush, tvp9_feed drops everything up to the next key frame).
+  Before, the block was dropped and the decoder fed on.
+- The bench's run option input=N: TEE VP9's input N MB for one run, to provoke such a refusal.
+
 **V3.1.1 Test 16 VP9** (2026-11-27): TEE VP9 0.4.6.
 - 0.4.6 (the VP9 project's tag vp9-0.4.6, a583e40, taken byte for byte, its sha256 list checked) gives every frame above
   776 KB at 4K, 699 KB below - a key frame or not - 6.75 times its size of records on each entropy SPE, at most the

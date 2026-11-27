@@ -175,9 +175,10 @@ typedef struct {
 // need too. With the RSX part the records hold 1536000 bytes as well (its pools are the decoder's own), but its 4K setups
 // have 3 MB of input, and a block may be at most half of that: 1572864 bytes - the Blackmagic alt-ref comes with the
 // picture after it in a block of 1631207, which TEE VP9 would refuse there. 1200 KB stay until the RSX part is measured
-// with TEE (4 MB of input would take blocks up to 2 MB)
+// with TEE (4 MB of input would take blocks up to 2 MB).
+// (V3.1.1 Test 17) The RSX part's 4K setups have 4 MB of input now (VP9_SETUPS_4K_RSX): 1536000 with it too
 #define VP9_KEY_FRAME_BYTES_4K       1536000u
-#define VP9_KEY_FRAME_BYTES_4K_RSX   (1200u << 10)
+#define VP9_KEY_FRAME_BYTES_4K_RSX   1536000u
 #define VP9_KEY_FRAME_BYTES_4K_POOLS (900u << 10)
 // (V3.1.0 Test 5) 4K beside 1440p: the feeder keeps no more than this ahead of the clock once the picture runs. 4K's 10 MB of
 // input held ~6 s of a 17 Mbit/s stream: on TEE's console (2026-11-21) the safety net spoke 2.7 s into a 4K30 video the
@@ -210,13 +211,20 @@ static const Vp9Setup VP9_SETUPS_4K[] = { { 8, 4, 10, 0, 0 }, { 7, 4, 10, 0, 0 }
 // 6 MB 150 - the VP9 project's measured one; the first setup above would need 177. 4K: 7 pictures, 3 tasks, 3 MB of input and
 // pools of 6 / 12 MB 156 MB (not measured), then the VP9 project's recommendation, 6 pictures and 3 tasks (152 MB)
 static const Vp9Setup VP9_SETUPS_RSX[] = { { 11, 0, 8, 0, 0 }, { 10, 0, 8, 0, 0 }, { 10, 0, 6, 0, 0 } };
-static const Vp9Setup VP9_SETUPS_4K_RSX[] = { { 7, 3, 3, 6, 12 }, { 6, 3, 3, 0, 0 } };
+// (V3.1.1 Test 17) 4 MB of input instead of 3 (1 MB more each): a block may be at most half of it, and the Blackmagic
+// film's hidden alt-ref comes with the picture after it in a block of 1631207 bytes - 3 MB took 1572864 at most
+static const Vp9Setup VP9_SETUPS_4K_RSX[] = { { 7, 3, 4, 6, 12 }, { 6, 3, 4, 0, 0 } };
 // (V3.1.1 Test 7) the VP9 project's proposal for 4K on the SPEs alone: a 9th picture buffer in about the same memory -
 // pools of records of 6 MB an entropy SPE and 12 MB for the tasks (the decoder's own: 2 x 10 + 16.5 MB) and 6 MB of input
 // (the 2 s lead beside the lower stream takes about 4.5 MB of it): about 157.5 MB against 160. setVideoVp9Nine(1) tries
 // it before VP9_SETUPS_4K (vp9-4k-buffers=9, the bench's buffers=9)
 static const Vp9Setup VP9_SETUP_4K_NINE = { 9, 4, 6, 6, 12 };
 static int vp9Nine;
+// (V3.1.1 Test 17) the bench's input=: every setup's input this many MB for one run (0: the setup's own) - a block above
+// half of it is refused, so a run shows what the player does then
+static uint32_t vp9InputMb;
+void setVideoVp9InputMb(int mb) { vp9InputMb = mb > 0 && mb <= 32 ? (uint32_t)mb : 0; }
+static uint32_t vp9InputBytes(const Vp9Setup *setup) { return (vp9InputMb ? vp9InputMb : setup->inputMb) << 20; }
 // (V3.1.1 Test 7) VP9's decode thread and feeder at THREAD_PRIORITY_HIGH (1000, TEE VP9's own thread's) instead of 1024,
 // below the UI (1001): lv2 has no priority inheritance, and a lower one preempted while it holds what the decoder's
 // thread waits for holds the SPEs' next jobs back (setVideoVp9HighThreads, vp9-threads=high, the bench's threads=). The
@@ -276,6 +284,7 @@ struct VideoPlayer {
    volatile int     vp9FeedExited;
    volatile int     vp9FeedPause;     // decode thread -> feeder: park (a seek)
    volatile int     vp9FeedParked;    // feeder -> decode thread: parked, the demuxer and the decoder's input are free
+   volatile int     vp9RefusedFlush;  // (V3.1.1 Test 17) feeder -> decode thread: TEE VP9 refused a block, flush it
    volatile int     vp9FeedError;     // the stream could not be read
    volatile uint32_t vp9Fed;          // blocks fed so far (the decode thread's stall check)
    int              vp9StartedAtKeyframe;   // feeder-owned: the first key frame since the open / the last seek
@@ -930,7 +939,16 @@ static int feedVp9(VideoPlayer *player, int *startedAtKeyframe)
             player->vp9FeedError = 1;
             return fed;
          }
-         logWarn("[video-player] the VP9 decoder refused a block of %d bytes\n", player->pendingAu.size);
+         // (V3.1.1 Test 17) larger than half its input: TEE VP9 does not notice the gap - a hidden alt-ref missing, the
+         // pictures up to the next key frame would be wrong. The VP9 project's way: the decode thread flushes it as for a
+         // seek (vp9FlushAfterRefusal), and tvp9_feed drops every block up to the next key frame itself (1): the picture
+         // holds until there. Nothing is fed until the flush
+         logWarn("[video-player] the VP9 decoder refused a block of %d bytes at %d.%03d s (more than half its input): "
+                 "flushed, the picture holds up to the next key frame\n", player->pendingAu.size,
+                 (int)(player->pendingAu.pts / 1000000000ull), (int)(player->pendingAu.pts / 1000000ull % 1000));
+         player->hasPendingAu = 0;
+         player->vp9RefusedFlush = 1;
+         return fed;
       }
       if (result > 0 && player->pendingAu.keyframe && !player->vp9OnLow) {   // (V3.0.4 Test 2) for restartVp9OnLow
          int at = player->vp9KeyCount++ % VP9_KEYS_KEPT;
@@ -956,6 +974,7 @@ static void vp9FeedThread(uint64_t arg)
    while (player->running) {
       if (player->vp9FeedPause) { player->vp9FeedParked = 1; __sync_synchronize(); sleepMs(1); continue; }
       player->vp9FeedParked = 0;
+      if (player->vp9RefusedFlush) { sleepMs(1); continue; }   // (V3.1.1 Test 17) until the decode thread has flushed
       // (V3.0.4 Test 2) no decoder: it did not open again after a stop (restartVp9OnLow) - the app builds the player anew
       if (player->inputEnded || player->vp9FeedError || player->seekRequestNs >= 0 || !player->vp9) { sleepMs(2); continue; }
       int fed = feedVp9(player, &player->vp9StartedAtKeyframe);
@@ -1002,11 +1021,49 @@ static void vp9SkipLate(VideoPlayer *player)
 
 // VP9: the next picture into *pic (decode thread; the feeder fills the decoder meanwhile). 1 with a picture, 0 at the
 // end of the stream, -1 on an error. Waiting on a slow network is no error as long as blocks keep coming in.
+// (V3.1.1 Test 17) the feeder's word that TEE VP9 refused a block (decode thread): as a seek does it, the feeder parks,
+// the pictures not on screen go back (the two on screen stay up) and TEE VP9 flushes - the demuxer stays where it is,
+// and tvp9_feed drops what comes up to the next key frame
+static void vp9FlushAfterRefusal(VideoPlayer *player)
+{
+   player->vp9FeedParked = 0;
+   __sync_synchronize();
+   player->vp9FeedPause = 1;
+   __sync_synchronize();
+   while (player->vp9FeedActive && !player->vp9FeedParked && !player->vp9FeedExited && player->running) sleepMs(1);
+   if (player->running && player->vp9) {
+      int released = 0;
+      lock(&player->lock);
+      for (int i = 0; i < FRAME_SLOTS; i++) {
+         FrameSlot *slot = &player->slots[i];
+         if (slot->state != SLOT_READY && slot->state != SLOT_RELEASE) continue;
+         if (slot->hasVp9) tvp9_release_picture(player->vp9, &slot->vp9);
+         slot->hasVp9 = 0;
+         slot->state = SLOT_EMPTY;
+         released++;
+      }
+      unlock(&player->lock);
+      if (tvp9_flush(player->vp9) != 0) logError("[video-player] TEE VP9 flush failed: %s\n", tvp9_error(player->vp9));
+      player->vp9RatePictures = 0;
+      player->vp9KeyCount = 0;
+      logInfo("[video-player] VP9: flushed after the refused block (%d pictures not on screen given back)\n", released);
+   }
+   player->vp9RefusedFlush = 0;
+   __sync_synchronize();
+   player->vp9FeedPause = 0;
+}
+
 static int decodeNextVp9(VideoPlayer *player, tvp9_picture *pic)
 {
    int stalledMs = 0;
    uint32_t fedSeen = player->vp9Fed;
    while (stalledMs < VP9_STALL_MS && player->running && player->seekRequestNs < 0) {
+      if (player->vp9RefusedFlush) {   // (V3.1.1 Test 17)
+         vp9FlushAfterRefusal(player);
+         fedSeen = player->vp9Fed;
+         stalledMs = 0;
+         continue;
+      }
       vp9SkipLate(player);   // (V3.1.0) the clock as it moves, while it waits too
       int got = tvp9_get_picture(player->vp9, pic);
       if (got == 1) return 1;
@@ -2206,7 +2263,7 @@ static int openVp9Rsx(VideoPlayer *player, tvp9_config *config, char *err, int e
       c.rsx = 1;
       c.pictures = setups[setup].pictures;
       c.tasks = setups[setup].tasks;
-      c.input_bytes = setups[setup].inputMb << 20;
+      c.input_bytes = vp9InputBytes(&setups[setup]);
       c.entropy_pool = setups[setup].entropyPoolMb << 20;
       c.records_pool = setups[setup].recordsPoolMb << 20;
       size_t bytes = tvp9_picture_memory_size(&c);
@@ -2301,7 +2358,7 @@ static int openVp9(VideoPlayer *player, VideoFrameAllocFn allocFrame)
       pictures = setups[setup].pictures;
       config.pictures = pictures;
       config.tasks = setups[setup].tasks;
-      config.input_bytes = setups[setup].inputMb << 20;
+      config.input_bytes = vp9InputBytes(&setups[setup]);
       config.entropy_pool = setups[setup].entropyPoolMb << 20;   // (V3.1.0 Test 4: 0 in these, the decoder's own as before)
       config.records_pool = setups[setup].recordsPoolMb << 20;
       size_t bytes = tvp9_picture_memory_size(&config);
