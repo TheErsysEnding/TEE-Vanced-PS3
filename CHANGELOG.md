@@ -11,6 +11,15 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 8 VP9** (2026-11-27): TEE VP9 0.4.2.
+- From TEE's codecs repository (tag vp9-0.4.2), unchanged: the seam between a frame's halves planned by their work, and
+  faster intra prediction for key frames and alt-refs. In the VP9 project's test app with TEE Vanced's set-ups Elden Ring
+  1440p60 71.9 -> 73.3 and the forest 4K 38.0 -> 40.7 pictures a second, every picture bit-exact.
+- On TEE's console (183-6265a9c, with the copy, without the lower stream, 30 s each): the first Norway film 2 late and
+  16 - 18 not ready in time of 900 (0.4.1: 4 - 5 and 29 - 33), the forest at 1:00 2 and 13 (5 - 6 and 22 - 25), the VP9
+  project's forest at 1:00:00 and London none. The pixel SPEs wait for the other half of a frame 4.4 instead of 8.5 ms a
+  frame at the forest. As users play: the Norway film in 4K 2 / 18, Elden Ring from 17:01 3606 of 3606, London none.
+
 **V3.1.1 Test 7 Copy** (2026-11-27): a 30 fps VP9 picture drawn once into a surface of its own, its decoder buffer back
 a vblank sooner (the VP9 project's M4.2) - and no spinner right after a 4K start.
 - At 4K30 on a 60 Hz screen each picture was drawn from the decoder's buffer at two presents and went back after the
