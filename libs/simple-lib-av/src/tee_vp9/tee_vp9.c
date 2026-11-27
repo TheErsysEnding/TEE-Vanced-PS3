@@ -97,8 +97,6 @@ typedef struct {
 	uint32_t off, size, padded;      /* in the input ring */
 	int64_t pts;
 	int newsize;                     /* a key frame of another size than the frames before it (0.2.2: no flush needed) */
-	int key;                         /* (0.4.4) a key frame (tvp9_probe): a large one gets a whole entropy pool
-	                                    (ent_need) */
 } in_frame;
 
 typedef struct {
@@ -619,7 +617,6 @@ int tvp9_feed(tvp9 *d, const void *block, size_t size, int64_t pts)
 		const uint32_t padded = ((uint32_t)sizes[i] + 127) & ~127u;
 
 		f->newsize = i == 0 && newsize;
-		f->key = tvp9_probe(frames[i], sizes[i], NULL, NULL, NULL) == 1;   /* (0.4.4) */
 		memcpy(d->inbuf + offs[i], frames[i], sizes[i]);
 		memset(d->inbuf + offs[i] + sizes[i], 0, padded - sizes[i]);
 		f->off = offs[i];
@@ -1503,10 +1500,21 @@ static void soft_restart(tvp9 *d)
    to 3/4 of them on one SPE, one above OUT_CAP * 4 / 27 bytes (776 KB); a smaller one gets OUT_CAP as in 0.4.3.
    (0.4.5) The same up to 2560 x 1472: OUT_CAP is 4.5 MB there and the pool 13.5 MB (its slots of OUT_CAP, 0.3.1), so a
    key frame above 699 KB gets the 13.5 MB (1440p key frames: 7.0 - 8.4 bytes of records a byte, 8 tile columns). The
-   slots stay the other frames' first choice; pool_place checks every place against the blocks in use */
+   slots stay the other frames' first choice; pool_place checks every place against the blocks in use.
+   (0.4.6) Every frame above OUT_CAP * 4 / 27 bytes, a key frame or not, gets what it may need: size * 27 / 4 (9 bytes
+   of records a byte, 3/4 of them on one SPE), at most the whole pool. Large inter frames have as many records a byte
+   as key frames (hidden alt-refs with film grain: 7.4 - 8.3): TEE Vanced's Blackmagic 4K stream has one of 1579296
+   bytes with 11630256 bytes of records, and 0.4.5 stopped there (5 MB a SPE). And a large key frame that needs less
+   than the whole pool no longer waits for every frame before it, only until its need is free (1440p: one of 1 MB
+   needs 6.75 of the 13.5 MB). Smaller frames get OUT_CAP as before */
 static uint32_t ent_need(const tvp9 *d, const in_frame *f)
 {
-	return f->key && d->epool > OUT_CAP && (uint64_t)f->size * 27 > (uint64_t)OUT_CAP * 4 ? d->epool : OUT_CAP;
+	uint64_t need;
+
+	if (d->epool <= OUT_CAP || (uint64_t)f->size * 27 <= (uint64_t)OUT_CAP * 4)
+		return OUT_CAP;
+	need = ((uint64_t)f->size * 27 / 4 + 127) & ~(uint64_t)127;
+	return need < d->epool ? (uint32_t)need : d->epool;
 }
 
 /* (0.3.1) room for the next frame (slot) in every entropy SPE's pool: need bytes each (ent_need), beside the frames
@@ -1564,7 +1572,7 @@ static int advance(tvp9 *d)
 			soft_restart(d);
 			f->newsize = 0;
 		}
-		need = ent_need(d, f);              /* (0.4.4: a large key frame the whole pool) */
+		need = ent_need(d, f);              /* (0.4.6: a large frame what it may need, at most the whole pool) */
 		if (!ent_place(d, slot, need, at)) {   /* (0.3.1) room comes with an answer or a frame taken */
 			if (d->ewait_at != (uint32_t)d->e_next + 1) {
 				d->ewait_at = (uint32_t)d->e_next + 1;
