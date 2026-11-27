@@ -97,6 +97,8 @@ typedef struct {
 	uint32_t off, size, padded;      /* in the input ring */
 	int64_t pts;
 	int newsize;                     /* a key frame of another size than the frames before it (0.2.2: no flush needed) */
+	int key;                         /* (0.4.4) a key frame (tvp9_probe): above 2560 x 1472 its records get a whole
+	                                    entropy pool (ent_need) */
 } in_frame;
 
 typedef struct {
@@ -617,6 +619,7 @@ int tvp9_feed(tvp9 *d, const void *block, size_t size, int64_t pts)
 		const uint32_t padded = ((uint32_t)sizes[i] + 127) & ~127u;
 
 		f->newsize = i == 0 && newsize;
+		f->key = tvp9_probe(frames[i], sizes[i], NULL, NULL, NULL) == 1;   /* (0.4.4) */
 		memcpy(d->inbuf + offs[i], frames[i], sizes[i]);
 		memset(d->inbuf + offs[i] + sizes[i], 0, padded - sizes[i]);
 		f->off = offs[i];
@@ -950,7 +953,7 @@ static uint32_t rows_order(tvp9 *d, int s, uint8_t *dst, uint32_t cap, int seam,
 			const uint8_t *mem = d->emem[k] + d->eoff[k][s];
 			const uint32_t *tr = (const uint32_t *)(mem + start);
 
-			if (idx >= VP9_RES_TILES || t[idx].mem || ((start | end) & 15) || end < start + 32 || end > OUT_CAP ||
+			if (idx >= VP9_RES_TILES || t[idx].mem || ((start | end) & 15) || end < start + 32 || end > d->jobs[k][s].out_cap ||
 			    tr[0] != ((uint32_t)REC_TILE_HI << 16 | REC_TILE_LO))
 				return 0;
 			t[idx].mem = mem;
@@ -1490,9 +1493,23 @@ static void soft_restart(tvp9 *d)
 }
 
 /* everything that can go on without an answer; returns 1 when something did */
-/* (0.3.1) room for the next frame (slot) in every entropy SPE's pool: OUT_CAP each, beside the frames sent and not
-   taken yet. 1 found (at[k]) */
-static int ent_place(const tvp9 *d, int slot, uint32_t *at)
+/* (0.4.4) the room a frame's part of the records gets in an entropy SPE's pool: OUT_CAP; a large key frame of a stream
+   above 2560 x 1472 the whole pool (by default 10 MB instead of 5). YouTube's 4K key frames have 7.3 - 9.0 bytes of
+   records per byte of the frame (yt_forest4k 951 KB -> 7.20 MB, yt_fw4k 716 KB -> 6.17 MB, Norway 1 781 KB -> 6.99 MB),
+   and the two SPEs share them by their 8 tile columns as each gets free, not always evenly: with 5 MB a SPE a key
+   frame of about 1.2 MB could stop the decoder (RES_OUT_FULL). Such a frame waits until the frames before it are taken
+   (no more memory), and that wait costs the pipeline a gap (London 4K, key frames of 330 KB: 58.7 -> 58.0 pictures/s).
+   So only a key frame that could need more than OUT_CAP on one SPE takes it - at up to 9 bytes of records a byte and up
+   to 3/4 of them on one SPE, one above OUT_CAP * 4 / 27 bytes (776 KB); a smaller one gets OUT_CAP as in 0.4.3. Up to
+   2560 x 1472 the pool keeps its slots of OUT_CAP (0.3.1), and every frame gets OUT_CAP as before */
+static uint32_t ent_need(const tvp9 *d, const in_frame *f)
+{
+	return f->key && cfg_big(&d->c) && d->epool > OUT_CAP && (uint64_t)f->size * 27 > (uint64_t)OUT_CAP * 4 ? d->epool : OUT_CAP;
+}
+
+/* (0.3.1) room for the next frame (slot) in every entropy SPE's pool: need bytes each (ent_need), beside the frames
+   sent and not taken yet. 1 found (at[k]) */
+static int ent_place(const tvp9 *d, int slot, uint32_t need, uint32_t *at)
 {
 	for (int k = 0; k < d->nent; k++) {
 		uint32_t off[DEPTH], len[DEPTH];
@@ -1502,8 +1519,8 @@ static int ent_place(const tvp9 *d, int slot, uint32_t *at)
 			off[nl] = d->eoff[k][i % DEPTH];
 			len[nl++] = d->elen[k][i % DEPTH];
 		}
-		if (!pool_place(off, len, nl, d->epool, d->epool >= DEPTH * OUT_CAP ? (uint32_t)slot * OUT_CAP : POOL_NO_HOME, OUT_CAP,
-		                &at[k]))
+		if (!pool_place(off, len, nl, d->epool, need == OUT_CAP && d->epool >= DEPTH * OUT_CAP ? (uint32_t)slot * OUT_CAP : POOL_NO_HOME,
+		                need, &at[k]))
 			return 0;
 	}
 	return 1;
@@ -1537,7 +1554,7 @@ static int advance(tvp9 *d)
 		const int slot = d->e_next % DEPTH;
 		in_frame *const f = &d->inq[d->in_sent % INQ];
 
-		uint32_t at[MAX_ENT];
+		uint32_t at[MAX_ENT], need;
 
 		if (f->newsize) {                   /* (0.2.2) the frames before it go through first, then the size changes */
 			if (!pipeline_idle(d))
@@ -1545,7 +1562,8 @@ static int advance(tvp9 *d)
 			soft_restart(d);
 			f->newsize = 0;
 		}
-		if (!ent_place(d, slot, at)) {      /* (0.3.1) room comes with an answer or a frame taken */
+		need = ent_need(d, f);              /* (0.4.4: a 4K key frame the whole pool) */
+		if (!ent_place(d, slot, need, at)) {   /* (0.3.1) room comes with an answer or a frame taken */
 			if (d->ewait_at != (uint32_t)d->e_next + 1) {
 				d->ewait_at = (uint32_t)d->e_next + 1;
 				d->st_ent_waits++;
@@ -1565,9 +1583,9 @@ static int advance(tvp9 *d)
 			j->data_size = f->padded;
 			j->data_ea = (uint64_t)tv9p_ea(d->inbuf + f->off);
 			d->eoff[k][slot] = at[k];
-			d->elen[k][slot] = OUT_CAP;
+			d->elen[k][slot] = need;
 			j->out_ea = (uint64_t)tv9p_ea(d->emem[k] + at[k]);
-			j->out_cap = OUT_CAP;
+			j->out_cap = need;
 			j->part = (uint32_t)k;
 			j->parts = (uint32_t)d->nent;
 			j->fseq = d->fseq;
@@ -1804,9 +1822,10 @@ static void decoder_thread(void *arg)
 					fail(d, "an unexpected answer 0x%x from entropy SPE %d", (unsigned)word, spe);
 					d->hung = 1;
 				} else {
-					const uint32_t ob = d->results[spe][slot].out_bytes;
+					const uint32_t ob = d->results[spe][slot].out_bytes, cap = d->jobs[spe][slot].out_cap;
 
-					d->elen[spe][slot] = ob < OUT_CAP ? (ob + 127) & ~127u : OUT_CAP;   /* (0.3.1) the rest is free */
+					d->elen[spe][slot] = ob < cap ? (ob + 127) & ~127u : cap;   /* (0.3.1) the rest is free (0.4.4: of its
+					                                                               room, ent_need) */
 					d->e_got[slot]++;
 					d->e_ans[spe]++;
 				}
