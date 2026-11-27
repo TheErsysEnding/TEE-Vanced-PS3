@@ -24,7 +24,7 @@
 //
 // Every other line is a run, its words apart by spaces or tabs:
 //   <videoId> <startSec> <seconds> <quality> [nohybrid] [spes=5|6] [sync=flips|wall] [release=early|late]
-//   [display=copy|ahead|direct] [buffers=9|8] [threads=top|high|default] [r3] [repeat=n]
+//   [display=copy|ahead|direct] [buffers=9|8] [threads=top|high|default] [r3] [seek=s] [repeat=n]
 //   videoId    the video's 11-character id
 //   startSec   where it starts, in whole seconds (the player lands on the key frame at or before it)
 //   seconds    how many seconds of the video are counted once the warmup is over
@@ -36,6 +36,8 @@
 //   display=   (V3.1.1 Test 7) a 30 fps VP9 picture copied once and given back (M4.2), or drawn from the decoder's
 //              buffer at every present (vp9-display, setVideoVp9Copy); (V3.1.1 Test 9) ahead: copied at the first present
 //              after it came, before it is due
+//   seek=      (V3.1.1 Test 9) this many seconds into the warmup a step BENCH_SEEK_STEP_S ahead, as the viewer's right
+//              does (the ring's pictures and their copies flushed while it plays) - give it a warmup that holds the seek
 //   buffers=   (V3.1.1 Test 7) 4K opened with 9 picture buffers first, or 8 as before (vp9-4k-buffers, setVideoVp9Nine)
 //   threads=   (V3.1.1 Test 7) VP9's decode thread and feeder at priority 1000 (high), the decode thread at 900 and the
 //              feeder at 1000 (top), or both at 1024 as before (vp9-threads)
@@ -154,7 +156,9 @@ typedef struct {
    int  nine;      // ... 1: 9 buffers at 4K first, 0: 8; -1: the user's (vp9-4k-buffers)
    int  threads;   // ... 2: top, 1: high, 0: default; -1: the user's (vp9-threads)
    int  r3;        // R3's panel on
+   int  seekSec;   // (V3.1.1 Test 9) seek=: seconds into the warmup of a seek ahead, 0 none
 } BenchRun;
+#define BENCH_SEEK_STEP_S 20.0f
 
 typedef enum { BENCH_OFF, BENCH_WAITING, BENCH_OPENING, BENCH_WARMUP, BENCH_COUNTING } BenchStage;
 
@@ -176,6 +180,7 @@ typedef struct {
    uint32_t            sums[C_COUNT];    // what the players gone added in the window
    GfxFlipStats        flips;            // the screen's at the baseline
    uint32_t            missed;           // getGfxVblanksMissed then
+   int                 seeked;           // (V3.1.1 Test 9) seek= has been done
 } BenchRunState;
 
 static struct {
@@ -458,11 +463,15 @@ static void readRun(int number, char *line, int *dropped)
       else if (strcmp(option, "threads=high") == 0)   run.threads = 1;
       else if (strcmp(option, "threads=default") == 0) run.threads = 0;
       else if (strcmp(option, "r3") == 0)            run.r3 = 1;
+      else if (strncmp(option, "seek=", 5) == 0 && readNumber(option + 5, &run.seekSec) && run.seekSec >= 1 &&
+               run.seekSec <= 60) {
+         // (V3.1.1 Test 9) the number is in
+      }
       else if (strncmp(option, "repeat=", 7) == 0 && readNumber(option + 7, &repeat) && repeat >= 1 && repeat <= MAX_RUNS) {
          // the number is in
       } else {
          logWarn("[bench] line %d: \"%.24s\" is no run option (nohybrid, spes=5|6, sync=flips|wall, release=early|late, display=copy|ahead|direct, buffers=9|8, threads=top|high|default, r3, "
-                 "repeat=1..%d) - left out\n", number, option, MAX_RUNS);
+                 "seek=1..60, repeat=1..%d) - left out\n", number, option, MAX_RUNS);
          return;
       }
    }
@@ -514,6 +523,10 @@ static void describeRun(char *out, int cap, int index)
             runDisplay(run) == 2 ? "ahead" : runDisplay(run) ? "copy" : "direct",
             runNine(run) ? 9 : 8, runThreads(run) == 2 ? "top" : runThreads(run) ? "high" : "default", runSpes(run),
             run->r3 ? " r3" : "");
+   if (run->seekSec) {   // (V3.1.1 Test 9)
+      size_t used = strlen(out);
+      if (used < (size_t)cap) snprintf(out + used, (size_t)cap - used, " seek=%d", run->seekSec);
+   }
 }
 
 // the user's switches, as settings.txt has them: after every run, and when a job stops
@@ -933,6 +946,13 @@ static void updateRun(uint64_t now)
    uint64_t lengthUs = (uint64_t)run->seconds * SECOND_US, extraUs = (uint64_t)STUCK_EXTRA_S * SECOND_US;
    if (bench.stage == BENCH_WARMUP) {
       uint64_t warmedUs = now - on->pictureUs;
+      // (V3.1.1 Test 9) seek=: a step ahead in the middle of the warmup, as the viewer's right does
+      if (run->seekSec && !on->seeked && player && warmedUs >= (uint64_t)run->seekSec * SECOND_US) {
+         on->seeked = 1;
+         float at = getVideoPositionSeconds(player) + BENCH_SEEK_STEP_S;
+         logInfo("[bench] run %d/%d: seek to %d s (seek=%d)\n", bench.current + 1, bench.runCount, (int)at, run->seekSec);
+         seekVideoPlayerPast(player, at);
+      }
       if (warmedUs >= (uint64_t)bench.warmup * SECOND_US && player && !on->failedSinceUs) startCounting(now);
       else if (warmedUs >= (uint64_t)bench.warmup * SECOND_US + lengthUs + extraUs) endRun(RESULT_STUCK, now);
       return;
