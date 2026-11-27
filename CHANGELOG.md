@@ -11,6 +11,17 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 19 SPE** (2026-11-27): TEE VP9 on the SPEs alone - its RSX part is out.
+- TEE's word after Tests 16 - 18, and the VP9 project's: nothing to win with the RSX part any more. The SPEs alone are as
+  fast at 1440p (Elden Ring 73.8 pictures a second in the VP9 project's test) and keep copy ahead at 4K; the RSX part has
+  none, takes 17 - 36 MB of surfaces, fits a 3840x2160 film only into a fresh start and was not bit-exact in RPCS3.
+  What the VP9 project does next (M9) works without it.
+- TEE VP9 is built without -DTV9_RSX and without rsx_mc.c, vp9_rsxmc.c, vp9_tables.c and tv9_rsx_programs.c; the
+  vendored block stays byte for byte as it is (its manifest checks every file).
+- The settings gfx-share=, vp9-rsx= and rsx-test= are gone (an old settings.txt keeps them, ignored with one log line),
+  as are a bench job's gfx-share= and vp9-rsx=.
+- Left for a clean-up: the player's and the display's code for the RSX part, which nothing turns on any more.
+
 **V3.1.1 Test 18 RSX** (2026-11-27): after a refused block's flush the feeder runs on to the next key frame.
 - Test 17 on TEE's console (with TEE there, 19:46 - 19:49, gfx-share=on, vp9-rsx=on): the Blackmagic film from 1:40 in
   4K with the RSX part and 4 MB of input took its 1592 KB alt-ref block at 110.2 s, no stop (the RSX predicted 778

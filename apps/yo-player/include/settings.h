@@ -40,12 +40,7 @@ int getVp9Nine(void);
 // (V3.1.1 Test 7) settings.txt vp9-threads=top|high|default (2 / 1 / 0, setVideoVp9HighThreads). Not in the file
 int getVp9HighThreads(void);
 // (V3.1.0 Test 4) experimental - may freeze the console, so not in the file it writes; only with someone at the console:
-// gfx-share=off|on (0 / 1): the RSX's command buffer shared with TEE VP9's RSX part (gfx.h setGfxShareMode - main.c reads it
-// with readEarlySetting before initGfx, a bench job's global gfx-share= winning); vp9-rsx=off|1440|on (0 / 1 / 2): TEE VP9
-// predicts on the RSX, up to 1440p or 4K too (needs gfx-share=on); rsx-test=<word>: a test of its failure paths ("" none)
-int getGfxShare(void);
-int getVp9Rsx(void);
-const char *getRsxTest(void);
+// (V3.1.1 Test 19) gfx-share=, vp9-rsx= and rsx-test= went with TEE VP9's RSX part (loadSettings ignores them)
 // key= from settings.txt before loadSettings has run: 1 with its first word in value (cut to cap - 1 bytes), 0 without it
 int readEarlySetting(const char *key, char *value, int cap);
 // (V3.1.0) settings.txt language=<code>: the menu's language (i18n.h). 1 with the code when one was chosen, 0 at the

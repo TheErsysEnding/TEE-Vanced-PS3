@@ -100,9 +100,6 @@ static int vp9ReleaseEarly = 1;              // ... vp9-release=: early / late (
 static int vp9Copy = 2;
 static int vp9Nine = 0;                      // ... vp9-4k-buffers=: 9 / 8 (not in the file)
 static int vp9HighThreads = 0;               // ... vp9-threads=: top / high / default, 2 / 1 / 0 (not in the file)
-static int gfxShare = 0;                     // (V3.1.0 Test 4) gfx-share=: off / on (not in the file: experimental)
-static int vp9Rsx = 0;                       // ... vp9-rsx=: off / 1440 / on
-static char rsxTest[16];                     // ... rsx-test=: a test's word, "" for none
 static char languageSetting[16];             // (V3.1.0) language=: the menu's language, "" before the first choice
 
 // ---- content region ----
@@ -442,28 +439,15 @@ void loadSettings(void)
       else if (settingValueEquals(display, "direct")) vp9Copy = 0;
       else logWarn("[settings] vp9-display takes ahead, copy or direct, using ahead\n");
    }
-   // (V3.1.0 Test 4) TEE VP9's RSX part: main.c has read gfx-share= already (readEarlySetting) - this is for the line below
-   const char *share = findSettingValue(text, "gfx-share");
-   if (share) {
-      if      (settingValueEquals(share, "off")) gfxShare = 0;
-      else if (settingValueEquals(share, "on"))  gfxShare = 1;
-      else logWarn("[settings] gfx-share takes off or on, using off\n");
-   }
-   const char *rsx = findSettingValue(text, "vp9-rsx");
-   if (rsx) {
-      if      (settingValueEquals(rsx, "off"))  vp9Rsx = 0;
-      else if (settingValueEquals(rsx, "1440")) vp9Rsx = 1;
-      else if (settingValueEquals(rsx, "on"))   vp9Rsx = 2;
-      else logWarn("[settings] vp9-rsx takes off, 1440 or on, using off\n");
-   }
-   const char *test = findSettingValue(text, "rsx-test");
-   if (test) copySettingWord(test, rsxTest, sizeof rsxTest);
+   // (V3.1.1 Test 19) gfx-share=, vp9-rsx= and rsx-test= went with TEE VP9's RSX part: an old settings.txt keeps them, ignored
+   if (findSettingValue(text, "gfx-share") || findSettingValue(text, "vp9-rsx") || findSettingValue(text, "rsx-test"))
+      logInfo("[settings] gfx-share, vp9-rsx and rsx-test are gone with TEE VP9's RSX part - ignored\n");
    const char *language = findSettingValue(text, "language");   // (V3.1.0) the menu's language: i18n.c asks for it
    if (language) copySettingWord(language, languageSetting, sizeof languageSetting);
-   logInfo("[settings] video-decoder %s, tee-decoder-spes %d, vp9-spes %d, display-sync %s, log %s, vp9-release %s, vp9-display %s, "
-           "gfx-share %s, vp9-rsx %s%s%s\n", videoDecoder == VIDEO_DECODER_SONY ? "sony" : "auto", teeDecoderSpes, vp9Spes,
+   logInfo("[settings] video-decoder %s, tee-decoder-spes %d, vp9-spes %d, display-sync %s, log %s, vp9-release %s, "
+           "vp9-display %s\n", videoDecoder == VIDEO_DECODER_SONY ? "sony" : "auto", teeDecoderSpes, vp9Spes,
            displaySyncByFlips ? "flips" : "wall", logAsync ? "async" : "sync", vp9ReleaseEarly ? "early" : "late",
-           vp9Copy == 2 ? "ahead" : vp9Copy ? "copy" : "direct", gfxShare ? "on" : "off", vp9Rsx == 2 ? "on" : vp9Rsx == 1 ? "1440" : "off", rsxTest[0] ? ", rsx-test " : "", rsxTest);
+           vp9Copy == 2 ? "ahead" : vp9Copy ? "copy" : "direct");
    const char *quality = findSettingValue(text, "quality");
    if (quality && !settingValueEquals(quality, "auto")) {
       int height = 0;
@@ -613,9 +597,6 @@ int getVp9ReleaseEarly(void) { return vp9ReleaseEarly; }
 int getVp9Copy(void) { return vp9Copy; }
 int getVp9Nine(void) { return vp9Nine; }
 int getVp9HighThreads(void) { return vp9HighThreads; }
-int getGfxShare(void) { return gfxShare; }   // (V3.1.0 Test 4)
-int getVp9Rsx(void) { return vp9Rsx; }
-const char *getRsxTest(void) { return rsxTest; }
 
 int getDownloadQuality(void) { return downloadQuality; }
 

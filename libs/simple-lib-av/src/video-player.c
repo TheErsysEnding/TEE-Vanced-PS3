@@ -11,7 +11,6 @@
 #include "decode-h264.h"
 #include "decode-aac.h"
 #include "tee_vp9/tee_vp9.h"   // TEE's VP9 decoder on the SPEs (vendored unchanged, see tee_vp9.sha256)
-#include "tee_vp9/rsx_mc.h"    // (V3.1.0 Test 4) its RSX part: rsx_mc_drop_prealloc, rsx_mc_test_inject
 #include "../tee_opus/tee_opus.h"   // TEE's Opus decoder on the PPU: VP9's sound (vendored unchanged)
 #include "audio.h"
 #include "thread.h"
@@ -2161,7 +2160,8 @@ void markVideoFrameCopied(VideoPlayer *player, uint64_t pts, int surface)
    unlock(&player->lock);
 }
 // (V3.1.0 Test 4) see video-player.h
-void setVideoVp9Rsx(int mode) { vp9RsxMode = mode == 1 || mode == 2 ? mode : 0; }
+// (V3.1.1 Test 19) TEE VP9 is built without its RSX part: always off
+void setVideoVp9Rsx(int mode) { (void)mode; vp9RsxMode = 0; }
 void setVideoVp9RsxTest(const char *test) { vp9RsxTest = test ? test : ""; }
 int didVideoPlayerFailOnRsx(const VideoPlayer *player) { return player && player->failedOnRsx; }
 
@@ -2279,7 +2279,6 @@ static int openVp9Rsx(VideoPlayer *player, tvp9_config *config, char *err, int e
       }
       c.picture_memory = memory;
       c.picture_memory_bytes = bytes;
-      if (strcmp(vp9RsxTest, "stall-3000") == 0) rsx_mc_test_inject(0, VP9_RSX_STALL_ROWS, 3000);   // (its next run)
       tvp9 *decoder = tvp9_open(&c, err, errLen);
       if (!decoder) {
          logWarn("[video-player] TEE VP9 with the RSX part did not open with %d pictures, %d tasks and %d MB input: %s\n",
@@ -2309,7 +2308,6 @@ static int openVp9Rsx(VideoPlayer *player, tvp9_config *config, char *err, int e
               (int)(tvp9_memory_size(&c) >> 20), vp9SoundWord(player), freeMb);
       return 1;
    }
-   if (vp9RsxLive == 0) rsx_mc_drop_prealloc();   // (rsx_mc.c does it only while nothing of it is set up)
    logWarn("[video-player] TEE VP9 with the RSX part does not fit (%s) - without it\n", err);
    return 0;
 }
@@ -2356,8 +2354,8 @@ static int openVp9(VideoPlayer *player, VideoFrameAllocFn allocFrame)
    // (V3.1.0 Test 4) with the RSX part first, when it may run - its own setups and memory; without it the tables above, and
    // the prediction surfaces an earlier stream with it left in the heap (17 - 24 MB: rsx_mc keeps them) go back first - the
    // rebuild after a fail-over needs them most
+   // (V3.1.1 Test 19) never: the RSX part is out of the build, vp9RsxMode stays 0 (setVideoVp9Rsx)
    if (vp9RsxWanted(player)) openVp9Rsx(player, &config, err, (int)sizeof err);
-   else if (vp9RsxLive == 0) rsx_mc_drop_prealloc();   // (nothing to do when there are none; rsx_mc.c refuses while in use)
    int pictures = 0;
    for (unsigned setup = 0; setup < setupCount && !player->vp9; setup++) {
       pictures = setups[setup].pictures;
