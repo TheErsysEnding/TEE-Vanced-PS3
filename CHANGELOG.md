@@ -21,6 +21,11 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
 - The settings gfx-share=, vp9-rsx= and rsx-test= are gone (an old settings.txt keeps them, ignored with one log line),
   as are a bench job's gfx-share= and vp9-rsx=.
 - Left for a clean-up: the player's and the display's code for the RSX part, which nothing turns on any more.
+- On TEE's console (212-a214fa7, 20:36 - 20:39, the SPEs alone, as Test 16): the Blackmagic film from 1:40 in 4K
+  719 of 719, the forest at 1:00 in 4K 900 of 900 (the decoder 34.9 frames a second while busy, as in Test 16), the
+  first Norway film in 4K 900 of 900, Elden Ring 1440p60 at 17:01 1800 of 1800, nNBsYTzPxbc at 92 s 1200 of 1200 - none
+  late and none not ready in time. Free memory after the first run 32 MB (Test 16: 16 MB), after the forest in 4K 4 MB
+  (Test 16: 5 MB).
 
 **V3.1.1 Test 18 RSX** (2026-11-27): after a refused block's flush the feeder runs on to the next key frame.
 - Test 17 on TEE's console (with TEE there, 19:46 - 19:49, gfx-share=on, vp9-rsx=on): the Blackmagic film from 1:40 in
