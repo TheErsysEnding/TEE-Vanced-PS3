@@ -24,7 +24,7 @@
 //
 // Every other line is a run, its words apart by spaces or tabs:
 //   <videoId> <startSec> <seconds> <quality> [nohybrid] [spes=5|6] [sync=flips|wall] [release=early|late]
-//   [display=copy|direct] [buffers=9|8] [r3] [repeat=n]
+//   [display=copy|direct] [buffers=9|8] [threads=high|default] [r3] [repeat=n]
 //   videoId    the video's 11-character id
 //   startSec   where it starts, in whole seconds (the player lands on the key frame at or before it)
 //   seconds    how many seconds of the video are counted once the warmup is over
@@ -36,6 +36,7 @@
 //   display=   (V3.1.1 Test 7) a 30 fps VP9 picture copied once and given back (M4.2), or drawn from the decoder's
 //              buffer at every present (vp9-display, setVideoVp9Copy)
 //   buffers=   (V3.1.1 Test 7) 4K opened with 9 picture buffers first, or 8 as before (vp9-4k-buffers, setVideoVp9Nine)
+//   threads=   (V3.1.1 Test 7) VP9's decode thread and feeder at priority 1000, or 1024 as before (vp9-threads)
 //   r3         R3's panel on, as TEE watches while he tests: its numbers are rendered anew every second, on the UI thread
 //   repeat=n   the line n times in a row
 // spes=, sync= and release= left out are the user's settings, and those are back after every run. At most 32 runs in
@@ -149,6 +150,7 @@ typedef struct {
    int  release;   // 1 early, 0 late; -1: the user's (vp9-release)
    int  display;   // (V3.1.1 Test 7) 1 copy, 0 direct; -1: the user's (vp9-display)
    int  nine;      // ... 1: 9 buffers at 4K first, 0: 8; -1: the user's (vp9-4k-buffers)
+   int  threads;   // ... 1: VP9's threads at 1000, 0: 1024; -1: the user's (vp9-threads)
    int  r3;        // R3's panel on
 } BenchRun;
 
@@ -415,7 +417,7 @@ static void readRun(int number, char *line, int *dropped)
    BenchRun run;
    memset(&run, 0, sizeof run);
    run.hybrid = 1;
-   run.sync = run.release = run.display = run.nine = -1;
+   run.sync = run.release = run.display = run.nine = run.threads = -1;
    int repeat = 1;
    if (!isVideoId(words[0])) {
       logWarn("[bench] line %d: \"%.24s\" is no video id (11 letters, digits, - or _) - left out\n", number, words[0]);
@@ -449,11 +451,13 @@ static void readRun(int number, char *line, int *dropped)
       else if (strcmp(option, "display=direct") == 0) run.display = 0;
       else if (strcmp(option, "buffers=9") == 0)      run.nine = 1;
       else if (strcmp(option, "buffers=8") == 0)      run.nine = 0;
+      else if (strcmp(option, "threads=high") == 0)   run.threads = 1;
+      else if (strcmp(option, "threads=default") == 0) run.threads = 0;
       else if (strcmp(option, "r3") == 0)            run.r3 = 1;
       else if (strncmp(option, "repeat=", 7) == 0 && readNumber(option + 7, &repeat) && repeat >= 1 && repeat <= MAX_RUNS) {
          // the number is in
       } else {
-         logWarn("[bench] line %d: \"%.24s\" is no run option (nohybrid, spes=5|6, sync=flips|wall, release=early|late, display=copy|direct, buffers=9|8, r3, "
+         logWarn("[bench] line %d: \"%.24s\" is no run option (nohybrid, spes=5|6, sync=flips|wall, release=early|late, display=copy|direct, buffers=9|8, threads=high|default, r3, "
                  "repeat=1..%d) - left out\n", number, option, MAX_RUNS);
          return;
       }
@@ -490,6 +494,7 @@ static int runSync(const BenchRun *run)    { return run->sync >= 0 ? run->sync :
 static int runRelease(const BenchRun *run) { return run->release >= 0 ? run->release : getVp9ReleaseEarly(); }
 static int runDisplay(const BenchRun *run) { return run->display >= 0 ? run->display : getVp9Copy(); }
 static int runNine(const BenchRun *run)    { return run->nine >= 0 ? run->nine : getVp9Nine(); }
+static int runThreads(const BenchRun *run) { return run->threads >= 0 ? run->threads : getVp9HighThreads(); }
 static int runSpes(const BenchRun *run)    { return run->spes ? run->spes : getVp9Spes(); }
 
 // "run 3/8 tqE50cUXGCs 1021+60 q1440 hybrid sync=flips release=early spes=6": how every line about a run begins
@@ -499,10 +504,10 @@ static void describeRun(char *out, int cap, int index)
    char quality[8];
    if (run->quality) snprintf(quality, sizeof quality, "%d", run->quality);
    else              strcpy(quality, "auto");
-   snprintf(out, (size_t)cap, "run %d/%d %s %d+%d q%s %s sync=%s release=%s display=%s buffers=%d spes=%d%s", index + 1,
-            bench.runCount, run->id, run->startSec, run->seconds, quality, run->hybrid ? "hybrid" : "nohybrid",
+   snprintf(out, (size_t)cap, "run %d/%d %s %d+%d q%s %s sync=%s release=%s display=%s buffers=%d threads=%s spes=%d%s",
+            index + 1, bench.runCount, run->id, run->startSec, run->seconds, quality, run->hybrid ? "hybrid" : "nohybrid",
             runSync(run) ? "flips" : "wall", runRelease(run) ? "early" : "late", runDisplay(run) ? "copy" : "direct",
-            runNine(run) ? 9 : 8, runSpes(run), run->r3 ? " r3" : "");
+            runNine(run) ? 9 : 8, runThreads(run) ? "high" : "default", runSpes(run), run->r3 ? " r3" : "");
 }
 
 // the user's switches, as settings.txt has them: after every run, and when a job stops
@@ -512,6 +517,7 @@ static void restoreSwitches(void)
    setVideoVp9ReleaseEarly(getVp9ReleaseEarly());
    setVideoVp9Copy(getVp9Copy());
    setVideoVp9Nine(getVp9Nine());
+   setVideoVp9HighThreads(getVp9HighThreads());
    setVideoVp9Spes(getVp9Spes());
 }
 
@@ -694,6 +700,7 @@ static void startRun(uint64_t now)
    setVideoVp9ReleaseEarly(runRelease(run));
    setVideoVp9Copy(runDisplay(run));
    setVideoVp9Nine(runNine(run));
+   setVideoVp9HighThreads(runThreads(run));
    setVideoVp9Spes(bench.play.vp9Spes);
 
    char what[160], note[200];

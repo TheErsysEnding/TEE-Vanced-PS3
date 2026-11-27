@@ -177,6 +177,10 @@ static const Vp9Setup VP9_SETUPS_4K_RSX[] = { { 7, 3, 3, 6, 12 }, { 6, 3, 3, 0, 
 // it before VP9_SETUPS_4K (vp9-4k-buffers=9, the bench's buffers=9)
 static const Vp9Setup VP9_SETUP_4K_NINE = { 9, 4, 6, 6, 12 };
 static int vp9Nine;
+// (V3.1.1 Test 7) VP9's decode thread and feeder at THREAD_PRIORITY_HIGH (1000, TEE VP9's own thread's) instead of 1024,
+// below the UI (1001): lv2 has no priority inheritance, and a lower one preempted while it holds what the decoder's
+// thread waits for holds the SPEs' next jobs back (setVideoVp9HighThreads, vp9-threads=high, the bench's threads=)
+static int vp9HighThreads;
 
 static int vp9Spes = 6;           // see setVideoVp9Spes
 // (V3.1.0 Test 3) the display's counters (setVideoDisplayHooks) and the switches of display-sync= and vp9-release=
@@ -1952,6 +1956,7 @@ void setVideoVp9ReleaseEarly(int early) { releaseEarly = early ? 1 : 0; }
 // after that frame's flip: a vblank sooner, and the slot it leaves holds no buffer for the rest of its time on screen
 void setVideoVp9Copy(int on) { vp9CopyMode = on ? 1 : 0; }
 void setVideoVp9Nine(int on) { vp9Nine = on ? 1 : 0; }   // (V3.1.1 Test 7) see VP9_SETUP_4K_NINE
+void setVideoVp9HighThreads(int on) { vp9HighThreads = on ? 1 : 0; }   // ... and vp9HighThreads
 
 int isVideoFrameCopyWanted(VideoPlayer *player)
 {
@@ -2342,13 +2347,15 @@ decoderReady:
    setUpDisplaySync(player);
 
    player->running = 1;
+   int threadPriority = player->vp9 && vp9HighThreads ? THREAD_PRIORITY_HIGH : THREAD_PRIORITY_DEFAULT;   // (Test 7)
    player->threadActive = (spawnJoinableThread(&player->thread, decodeThread, (uint64_t)(uintptr_t)player,
-                           THREAD_PRIORITY_DEFAULT, THREAD_STACK_SIZE_64KB, "video-player") == 0);
+                           threadPriority, THREAD_STACK_SIZE_64KB, "video-player") == 0);
    if (!player->threadActive) goto fail;
    if (player->vp9) {
       player->vp9FeedActive = (spawnJoinableThread(&player->vp9FeedTid, vp9FeedThread, (uint64_t)(uintptr_t)player,
-                               THREAD_PRIORITY_DEFAULT, THREAD_STACK_SIZE_64KB, "vp9-feed") == 0);
+                               threadPriority, THREAD_STACK_SIZE_64KB, "vp9-feed") == 0);
       if (!player->vp9FeedActive) goto fail;
+      if (vp9HighThreads) logInfo("[video-player] VP9 decode thread and feeder at priority %d\n", threadPriority);
    }
 
    startAudioPipeline(player);

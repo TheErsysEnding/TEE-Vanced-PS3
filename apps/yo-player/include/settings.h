@@ -36,6 +36,8 @@ int getVp9Copy(void);
 // (V3.1.1 Test 7) settings.txt vp9-4k-buffers=9|8 (1 / 0, setVideoVp9Nine): 4K opened with 9 picture buffers first. Not
 // in the file
 int getVp9Nine(void);
+// (V3.1.1 Test 7) settings.txt vp9-threads=high|default (1 / 0, setVideoVp9HighThreads). Not in the file
+int getVp9HighThreads(void);
 // (V3.1.0 Test 4) experimental - may freeze the console, so not in the file it writes; only with someone at the console:
 // gfx-share=off|on (0 / 1): the RSX's command buffer shared with TEE VP9's RSX part (gfx.h setGfxShareMode - main.c reads it
 // with readEarlySetting before initGfx, a bench job's global gfx-share= winning); vp9-rsx=off|1440|on (0 / 1 / 2): TEE VP9

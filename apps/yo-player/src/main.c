@@ -93,6 +93,7 @@ int main(int argc, char **argv)
    setVideoVp9ReleaseEarly(getVp9ReleaseEarly());
    setVideoVp9Copy(getVp9Copy());          // (V3.1.1 Test 7) M4.2
    setVideoVp9Nine(getVp9Nine());          // ... and 9 buffers at 4K first
+   setVideoVp9HighThreads(getVp9HighThreads());   // ... and the priority of VP9's threads
    setVideoVp9Rsx(getVp9Rsx());            // (V3.1.0 Test 4) TEE VP9's RSX part - with gfx-share=on only
    char benchRsx[8];                       // ... a bench job's global vp9-rsx= for this launch, as its gfx-share=
    if (peekBenchGlobal("vp9-rsx", benchRsx, sizeof benchRsx)) {
