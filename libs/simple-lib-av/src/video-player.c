@@ -122,9 +122,13 @@ typedef struct {
 // one SPE - 2097152 bytes of key frame -, the tasks' pool 2912711, a block at most half the input (20 MB): 2 MB is safe
 // (0.4.4: about 680 KB, the 600 KB before) - with the RSX part too: at 1440p it changes neither pool (the VP9 project's
 // test stream with a 2.13 MB key frame bit-exact with and without it). Pools the app sets itself hold min(E / 6.75,
-// R / 9) (6 / 12 MB: about 0.9 MB); 1440p's setups set none, and such a setup would keep 600 KB
+// R / 9) (6 / 12 MB: about 0.9 MB); 1440p's setups set none, and such a setup would keep 600 KB.
+// (V3.1.1 Test 15) Such a key frame waits for the frames before it: on TEE's console at 1440p60 (no copy ahead, about 30
+// ms of lead) nNBsYTzPxbc's 998 KB key frame at 100.3 s left the picture 53 ms behind - 4 of 1200 late and not ready in
+// time (Test 14; Test 13 played it in 1080p from 94.3 to 106.3 s with none). So 2 MB only with copy ahead (up to 40
+// frames a second: about 220 ms of lead, as at 4K); without it 600 KB as before - below 0.4.5's 699 KB, no wait
 #define VP9_KEY_FRAME_BYTES       2048000u
-#define VP9_KEY_FRAME_BYTES_POOLS (600u << 10)
+#define VP9_KEY_FRAME_BYTES_SHORT (600u << 10)
 #define VP9_KEY_FRAME_MIN   (256u << 10)    // ... a stop on a smaller one lowers the limit, to no less than this
 #define VP9_KEYS_KEPT       8               // ... the last 1440p key frames fed: the one a stop came on
 #define VP9_RESTARTS        3               // ... a player opens TEE VP9 anew after a stop at most this often
@@ -645,6 +649,13 @@ static uint32_t *vp9KeyLimit(const VideoPlayer *player)
    return player->vp9Is4k ? &vp9KeyFrameLimit4k : &vp9KeyFrameLimit;
 }
 
+// (V3.1.1 Test 15) the pictures go to the screen by copy ahead (isVideoFrameCopyWanted's rule: up to 40 frames a second)
+static int vp9CopiesAhead(const VideoPlayer *player)
+{
+   return player->vp9Copy == 2 && player->vp9 && !player->vp9Rsx && haveDisplayHooks &&
+          player->demuxer.frameDurationNs >= VP9_COPY_MIN_FRAME_NS;
+}
+
 // (V3.1.1 Test 13) ... and what holds for the setup TEE VP9 was opened with: 4K's 1.5 MB only with the decoder's own pools
 // on the SPEs alone (vp9Config is set by openVp9 before the first frame is fed)
 static uint32_t vp9KeyLimitNow(const VideoPlayer *player)
@@ -655,8 +666,8 @@ static uint32_t vp9KeyLimitNow(const VideoPlayer *player)
       uint32_t cap = c->entropy_pool || c->records_pool ? VP9_KEY_FRAME_BYTES_4K_POOLS
                    : c->rsx ? VP9_KEY_FRAME_BYTES_4K_RSX : VP9_KEY_FRAME_BYTES_4K;
       if (limit > cap) limit = cap;
-   } else if ((c->entropy_pool || c->records_pool) && limit > VP9_KEY_FRAME_BYTES_POOLS) {
-      limit = VP9_KEY_FRAME_BYTES_POOLS;   // (V3.1.1 Test 14) 1440p's 2 MB only with the decoder's own pools
+   } else if ((c->entropy_pool || c->records_pool || !vp9CopiesAhead(player)) && limit > VP9_KEY_FRAME_BYTES_SHORT) {
+      limit = VP9_KEY_FRAME_BYTES_SHORT;   // (V3.1.1 Test 14 / 15) 1440p's 2 MB only with the decoder's pools and copy ahead
    }
    return limit;
 }
@@ -739,6 +750,11 @@ static int vp9ConsiderChange(VideoPlayer *player, const VideoAu *au)
       }
       // no 1080p cluster header could be read: 1440p goes on - should TEE VP9 stop on it, restartVp9OnLow takes over
    }
+   // (V3.1.1 Test 15) the key frames above 600 KB TEE VP9 gets (0.4.4 / 0.4.5: above 776 KB at 4K, 699 KB below, the whole
+   // pool - and they wait for the frames before them)
+   if (!player->vp9OnLow && au->keyframe && (uint32_t)au->size > (600u << 10))
+      logInfo("[video-player] VP9: a key frame of %d KB at %d.%03d s to TEE VP9 in %s (the limit %d KB)\n", au->size >> 10,
+              (int)(pts / 1000000000ull), (int)(pts / 1000000ull % 1000), player->vp9HighName, (int)(keyLimit >> 10));
    // (V3.1.0 Test 5) the safety net's word at once: down at the lower stream's first key frame (a cluster) at or after this
    // block. Until Test 4 it waited for the upper stream's next cue (every ~5.5 s) and went from the lower stream's cue at or
    // after it - up to 11 s more of the picture behind, on top of the pictures already fed. No cluster header read: the cue
