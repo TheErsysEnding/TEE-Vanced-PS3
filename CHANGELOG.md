@@ -11,6 +11,27 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 9 Ahead** (2026-11-27): a 30 fps VP9 picture copied ahead - at the first present after it came, not
+when it is due -, so its decoder buffer goes back before it is shown. 4K30 on TEE's console without a missing picture.
+- With the copy (Test 7) the player still held 2.9 of 4K's 8 picture buffers on average: the ring's ready pictures
+  waited in theirs until they were due. TEE VP9 waited for a free buffer 83 % of the time and its newest picture stood
+  55 ms ahead of the clock, too little for the expensive frames of a group of pictures (key frames, alt-refs): at the
+  first Norway film and the forest at 1:00 2 pictures came late and 13 - 18 were not ready in time of 900 (Test 8), in
+  bursts every 5 - 10 s.
+- Now every 30 fps picture is copied at the first present after it came into one of six surfaces (8 MB of VRAM each,
+  47 MB of the 220 MB free while a 4K video plays) and its buffer goes back after that frame's flip, about 25 ms after
+  it came; when the picture is due, its surface is drawn. The ring counts only the slots that still hold a buffer
+  against its limit (3 at 4K) and holds up to 8 pictures: the newest one stands 220 - 224 ms ahead of the clock now.
+- `vp9-display=ahead|copy|direct` in settings.txt (not in the file; ahead by default now), `display=` in the bench.
+  The bench's new `seek=N` steps 20 s ahead N seconds into the warmup, as the viewer's right does.
+- Every present that draws a copy checks that its surface holds the picture the player shows: none held another one
+  (2100 presents a run). The copy check of Test 7 on TEE's console: 30 of 30, the largest difference 1 of 255.
+- On TEE's console (186-f27679a, without the lower stream, 30 s each, ahead and copy in turn): the first Norway film
+  0 late and 0 not ready in time of 900 twice ahead, 2 and 17 - 18 with the copy; the forest at 1:00 0 and 0 twice,
+  against 1 - 2 and 13; the forest at 1:00:00 and London with a seek in the warmup none. As users play: the Norway
+  film in 4K none, Elden Ring 1440p60 from 17:01 3606 of 3606 (60 fps: not copied). The decoder is not faster
+  (34.3 - 34.5 frames a second while busy either way) - it has the lead for the bursts now.
+
 **V3.1.1 Test 8 VP9** (2026-11-27): TEE VP9 0.4.2.
 - From TEE's codecs repository (tag vp9-0.4.2), unchanged: the seam between a frame's halves planned by their work, and
   faster intra prediction for key frames and alt-refs. In the VP9 project's test app with TEE Vanced's set-ups Elden Ring
