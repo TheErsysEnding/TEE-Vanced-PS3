@@ -29,9 +29,9 @@ int getVp9Spes(void);
 int getDisplaySyncByFlips(void);
 int getLogAsync(void);
 int getVp9ReleaseEarly(void);
-// (V3.1.1 Test 7) settings.txt vp9-display=copy|direct (1 / 0, setVideoVp9Copy): a 30 fps VP9 picture drawn once into a
-// surface of the UI's own and its decoder buffer back after that frame (the VP9 project's M4.2), or drawn from the
-// decoder's buffer at every present. Not in the file
+// (V3.1.1 Test 7) settings.txt vp9-display=copy|ahead|direct (1 / 2 / 0, setVideoVp9Copy): a 30 fps VP9 picture drawn
+// once into a surface of the UI's own and its decoder buffer back after that frame (the VP9 project's M4.2), (Test 9)
+// copied ahead, at the first present after it came, or drawn from the decoder's buffer at every present. Not in the file
 int getVp9Copy(void);
 // (V3.1.1 Test 7) settings.txt vp9-4k-buffers=9|8 (1 / 0, setVideoVp9Nine): 4K opened with 9 picture buffers first. Not
 // in the file

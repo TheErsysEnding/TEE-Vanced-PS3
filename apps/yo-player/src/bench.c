@@ -24,7 +24,7 @@
 //
 // Every other line is a run, its words apart by spaces or tabs:
 //   <videoId> <startSec> <seconds> <quality> [nohybrid] [spes=5|6] [sync=flips|wall] [release=early|late]
-//   [display=copy|direct] [buffers=9|8] [threads=top|high|default] [r3] [repeat=n]
+//   [display=copy|ahead|direct] [buffers=9|8] [threads=top|high|default] [r3] [repeat=n]
 //   videoId    the video's 11-character id
 //   startSec   where it starts, in whole seconds (the player lands on the key frame at or before it)
 //   seconds    how many seconds of the video are counted once the warmup is over
@@ -34,7 +34,8 @@
 //   sync=      display sync by the vblanks missed or by the wall clock (display-sync, setVideoDisplaySync)
 //   release=   a VP9 picture goes back at its flip or at the next present (vp9-release, setVideoVp9ReleaseEarly)
 //   display=   (V3.1.1 Test 7) a 30 fps VP9 picture copied once and given back (M4.2), or drawn from the decoder's
-//              buffer at every present (vp9-display, setVideoVp9Copy)
+//              buffer at every present (vp9-display, setVideoVp9Copy); (V3.1.1 Test 9) ahead: copied at the first present
+//              after it came, before it is due
 //   buffers=   (V3.1.1 Test 7) 4K opened with 9 picture buffers first, or 8 as before (vp9-4k-buffers, setVideoVp9Nine)
 //   threads=   (V3.1.1 Test 7) VP9's decode thread and feeder at priority 1000 (high), the decode thread at 900 and the
 //              feeder at 1000 (top), or both at 1024 as before (vp9-threads)
@@ -139,7 +140,7 @@ enum { C_PRESENTS, C_SHOWN, C_LATE, C_REPEATS, C_STARVED, C_HOLDS, C_HOLD_MS, C_
        // (V3.1.1 Test 5) TEE VP9 0.4's wait reasons (ms), the pictures the player held, the feeder's time (ms)
        C_WAIT_BUFFERS, C_WAIT_INPUT, C_IDLE, C_BUSY, C_PPU, C_WAIT_TASKS, C_WAIT_POOLS, C_WAIT_REFS, C_BUFFER_WAITS,
        C_REFS_FREED, C_REFS_LOST, C_HELD_SUM, C_HELD_SAMPLES, C_FEED_READ, C_FEED_LEAD, C_FEED_FULL, C_FEED_KB, C_FEED_PTS,
-       C_COPIES, C_COPY_RELEASES, C_COUNT };   // (V3.1.1 Test 7) copy mode's
+       C_COPIES, C_COPY_RELEASES, C_COPIES_AHEAD, C_COUNT };   // (V3.1.1 Test 7) copy mode's, (Test 9) ahead
 
 typedef struct {
    char id[12];
@@ -149,7 +150,7 @@ typedef struct {
    int  spes;      // 5 or 6; 0: the user's (vp9-spes)
    int  sync;      // 1 flips, 0 wall; -1: the user's (display-sync)
    int  release;   // 1 early, 0 late; -1: the user's (vp9-release)
-   int  display;   // (V3.1.1 Test 7) 1 copy, 0 direct; -1: the user's (vp9-display)
+   int  display;   // (V3.1.1 Test 7) 1 copy, 0 direct, (Test 9) 2 ahead; -1: the user's (vp9-display)
    int  nine;      // ... 1: 9 buffers at 4K first, 0: 8; -1: the user's (vp9-4k-buffers)
    int  threads;   // ... 2: top, 1: high, 0: default; -1: the user's (vp9-threads)
    int  r3;        // R3's panel on
@@ -450,6 +451,7 @@ static void readRun(int number, char *line, int *dropped)
       else if (strcmp(option, "release=late") == 0)  run.release = 0;
       else if (strcmp(option, "display=copy") == 0)   run.display = 1;
       else if (strcmp(option, "display=direct") == 0) run.display = 0;
+      else if (strcmp(option, "display=ahead") == 0)  run.display = 2;
       else if (strcmp(option, "buffers=9") == 0)      run.nine = 1;
       else if (strcmp(option, "buffers=8") == 0)      run.nine = 0;
       else if (strcmp(option, "threads=top") == 0)    run.threads = 2;
@@ -459,7 +461,7 @@ static void readRun(int number, char *line, int *dropped)
       else if (strncmp(option, "repeat=", 7) == 0 && readNumber(option + 7, &repeat) && repeat >= 1 && repeat <= MAX_RUNS) {
          // the number is in
       } else {
-         logWarn("[bench] line %d: \"%.24s\" is no run option (nohybrid, spes=5|6, sync=flips|wall, release=early|late, display=copy|direct, buffers=9|8, threads=top|high|default, r3, "
+         logWarn("[bench] line %d: \"%.24s\" is no run option (nohybrid, spes=5|6, sync=flips|wall, release=early|late, display=copy|ahead|direct, buffers=9|8, threads=top|high|default, r3, "
                  "repeat=1..%d) - left out\n", number, option, MAX_RUNS);
          return;
       }
@@ -508,7 +510,8 @@ static void describeRun(char *out, int cap, int index)
    else              strcpy(quality, "auto");
    snprintf(out, (size_t)cap, "run %d/%d %s %d+%d q%s %s sync=%s release=%s display=%s buffers=%d threads=%s spes=%d%s",
             index + 1, bench.runCount, run->id, run->startSec, run->seconds, quality, run->hybrid ? "hybrid" : "nohybrid",
-            runSync(run) ? "flips" : "wall", runRelease(run) ? "early" : "late", runDisplay(run) ? "copy" : "direct",
+            runSync(run) ? "flips" : "wall", runRelease(run) ? "early" : "late",
+            runDisplay(run) == 2 ? "ahead" : runDisplay(run) ? "copy" : "direct",
             runNine(run) ? 9 : 8, runThreads(run) == 2 ? "top" : runThreads(run) ? "high" : "default", runSpes(run),
             run->r3 ? " r3" : "");
 }
@@ -778,6 +781,7 @@ static void sampleRun(void)
    now[C_FEED_PTS] = counters.feedPtsMs;
    now[C_COPIES] = counters.copies;
    now[C_COPY_RELEASES] = counters.copyReleases;
+   now[C_COPIES_AHEAD] = counters.copiesAhead;
    for (int i = 0; i < C_COUNT; i++) {
       // a number that went back has started again (TEE VP9 opened anew, a new player where the old one was): the same
       if (now[i] < on->seen[i]) {
@@ -851,14 +855,15 @@ static void endRun(int result, uint64_t now)
          unsigned heldX10 = total[C_HELD_SAMPLES] ? (unsigned)(total[C_HELD_SUM] * 10u / total[C_HELD_SAMPLES]) : 0;
          used = addText(line, sizeof line, used, " | vp9 waits buf %u in %u idle %u busy %u ppu %u tasks %u pools %u refs %u"
                         " bufwaits %u freed %u lost %u | entropy %d pixel %d us | held %u.%u | feed read %u lead %u full %u, %u kbit/s"
-                        " | copied %u early %u",
+                        " | copied %u early %u ahead %u",
                         (unsigned)total[C_WAIT_BUFFERS], (unsigned)total[C_WAIT_INPUT], (unsigned)total[C_IDLE],
                         (unsigned)total[C_BUSY], (unsigned)total[C_PPU], (unsigned)total[C_WAIT_TASKS],
                         (unsigned)total[C_WAIT_POOLS], (unsigned)total[C_WAIT_REFS], (unsigned)total[C_BUFFER_WAITS],
                         (unsigned)total[C_REFS_FREED], (unsigned)total[C_REFS_LOST], c->vp9EntropyUs, c->vp9PixelUs,
                         heldX10 / 10, heldX10 % 10, (unsigned)total[C_FEED_READ], (unsigned)total[C_FEED_LEAD],
                         (unsigned)total[C_FEED_FULL], total[C_FEED_PTS] ? (unsigned)((uint64_t)total[C_FEED_KB] * 8192u /
-                        total[C_FEED_PTS]) : 0u, (unsigned)total[C_COPIES], (unsigned)total[C_COPY_RELEASES]);
+                        total[C_FEED_PTS]) : 0u, (unsigned)total[C_COPIES], (unsigned)total[C_COPY_RELEASES],
+                        (unsigned)total[C_COPIES_AHEAD]);
       }
    }
    logInfo("%s\n", line);

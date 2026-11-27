@@ -95,7 +95,7 @@ static int netThrottleKbps, netThrottleSeconds, netThrottleAfter;   // (V3.1.1 T
 static int displaySyncByFlips = 1;           // (V3.1.0 Test 3) display-sync=: flips / wall
 static int logAsync = 1;                     // ... log=: async / sync
 static int vp9ReleaseEarly = 1;              // ... vp9-release=: early / late (not in the file: the bench's A/B)
-static int vp9Copy = 1;                      // (V3.1.1 Test 7) vp9-display=: copy / direct (not in the file either)
+static int vp9Copy = 1;                      // (V3.1.1 Test 7) vp9-display=: copy / direct, (Test 9) 2 ahead (not in the file)
 static int vp9Nine = 0;                      // ... vp9-4k-buffers=: 9 / 8 (not in the file)
 static int vp9HighThreads = 0;               // ... vp9-threads=: top / high / default, 2 / 1 / 0 (not in the file)
 static int gfxShare = 0;                     // (V3.1.0 Test 4) gfx-share=: off / on (not in the file: experimental)
@@ -436,8 +436,9 @@ void loadSettings(void)
    const char *display = findSettingValue(text, "vp9-display");   // (V3.1.1 Test 7)
    if (display) {
       if      (settingValueEquals(display, "copy"))   vp9Copy = 1;
+      else if (settingValueEquals(display, "ahead"))  vp9Copy = 2;   // (V3.1.1 Test 9)
       else if (settingValueEquals(display, "direct")) vp9Copy = 0;
-      else logWarn("[settings] vp9-display takes copy or direct, using copy\n");
+      else logWarn("[settings] vp9-display takes copy, ahead or direct, using copy\n");
    }
    // (V3.1.0 Test 4) TEE VP9's RSX part: main.c has read gfx-share= already (readEarlySetting) - this is for the line below
    const char *share = findSettingValue(text, "gfx-share");
@@ -460,7 +461,7 @@ void loadSettings(void)
    logInfo("[settings] video-decoder %s, tee-decoder-spes %d, vp9-spes %d, display-sync %s, log %s, vp9-release %s, vp9-display %s, "
            "gfx-share %s, vp9-rsx %s%s%s\n", videoDecoder == VIDEO_DECODER_SONY ? "sony" : "auto", teeDecoderSpes, vp9Spes,
            displaySyncByFlips ? "flips" : "wall", logAsync ? "async" : "sync", vp9ReleaseEarly ? "early" : "late",
-           vp9Copy ? "copy" : "direct", gfxShare ? "on" : "off", vp9Rsx == 2 ? "on" : vp9Rsx == 1 ? "1440" : "off", rsxTest[0] ? ", rsx-test " : "", rsxTest);
+           vp9Copy == 2 ? "ahead" : vp9Copy ? "copy" : "direct", gfxShare ? "on" : "off", vp9Rsx == 2 ? "on" : vp9Rsx == 1 ? "1440" : "off", rsxTest[0] ? ", rsx-test " : "", rsxTest);
    const char *quality = findSettingValue(text, "quality");
    if (quality && !settingValueEquals(quality, "auto")) {
       int height = 0;

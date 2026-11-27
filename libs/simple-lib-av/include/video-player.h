@@ -91,9 +91,10 @@ typedef struct {
    int left, top, width, height;     // the picture inside the luma plane
    int leftC, topC;                  // its top left inside the chroma planes
    uint64_t pts;                     // (V3.1.1 Test 7) its time stamp: which picture, for markVideoFrameCopied
+   int surface;                      // (V3.1.1 Test 9) 2: the UI's surface the copy is in (markVideoFrameCopied's), else -1
 } VideoFrameLayout;
 // 1 with the planes in *layout. (V3.1.1 Test 7) 2: the picture on screen is in the UI's own copy (markVideoFrameCopied) -
-// its planes may be back with the decoder, so draw the copy. 0: nothing to draw
+// its planes may be back with the decoder, so draw the copy, layout->surface. 0: nothing to draw
 int getVideoFrameLayout(VideoPlayer *player, VideoFrameLayout *layout);
 // (V3.1.1 Test 7) the VP9 project's M4.2 - the picture drawn once into a surface of the UI's own, its decoder buffer back
 // before the picture leaves the screen. vp9-display=copy|direct (1 / 0): process-wide, read when a player is built.
@@ -101,15 +102,24 @@ int getVideoFrameLayout(VideoPlayer *player, VideoFrameLayout *layout);
 // picture that stays for more than one vblank (up to 40 fps: at 60 a picture is on screen for one frame, as long as its
 // copy would take, and goes back after that frame's flip anyway). markVideoFrameCopied: it is in the copy now, drawn in the
 // frame being built - the decode thread gives its buffer back once that frame's flip has happened, while the copy shows it
-void setVideoVp9Copy(int on);
+// (V3.1.1 Test 9) 2: copy ahead (vp9-display=ahead) - each picture copied at the first present after it came, while it is
+// still to come (getVideoFrameToCopy), so its buffer goes back before it is due; the ring then holds up to 8 pictures,
+// those in a copy beside the decoder's buffers
+void setVideoVp9Copy(int mode);
 // (V3.1.1 Test 7) 4K on the SPEs alone opened with 9 picture buffers first - smaller pools of records and 6 MB of input in
 // about the same memory (the VP9 project's proposal); 0: 8 buffers first, as before. Process-wide, read at the open
 void setVideoVp9Nine(int on);
 // (V3.1.1 Test 7) VP9's decode thread and feeder at priority 1000 (TEE VP9's own thread's) instead of 1024 (1), or the
 // decode thread at 900 and the feeder at 1000 (2); 0 both at 1024. Read when a player is built
 void setVideoVp9HighThreads(int level);
-int  isVideoFrameCopyWanted(VideoPlayer *player);
-void markVideoFrameCopied(VideoPlayer *player, uint64_t pts);   // pts: the layout's, so only that picture is marked
+int  isVideoFrameCopyWanted(VideoPlayer *player);   // 0 no, 1 copy, (V3.1.1 Test 9) 2 copy ahead
+// pts: the layout's, so only that picture is marked; surface: the UI's surface it is in now (getVideoFrameLayout gives it)
+void markVideoFrameCopied(VideoPlayer *player, uint64_t pts, int surface);
+// (V3.1.1 Test 9) copy ahead: the planes of the earliest ready picture not in a copy yet - 1 when there is one: copy it and
+// mark it. getVideoCopySurfacesHeld: the UI's surfaces (bits) the player's pictures are in, ready, on screen or leaving
+// it - a copy goes into another one. UI thread
+int      getVideoFrameToCopy(VideoPlayer *player, VideoFrameLayout *layout);
+uint32_t getVideoCopySurfacesHeld(VideoPlayer *player);
 
 // ---- (V3.1.0 Test 3) the display's counters, and the switches the bench (apps/yo-player bench.c) turns ----
 // The app's gfx layer counts flips and vertical blanks; main.c hands them over after initGfx. Without them the player
@@ -176,6 +186,7 @@ typedef struct {
    uint32_t feedReadMs, feedLeadMs, feedFullMs;
    uint32_t feedKB, feedPtsMs;   // ... the media fed: its KB, and the last block's time stamp in ms (kbit/s between counts)
    // (V3.1.1 Test 7) copy mode (M4.2): pictures the UI copied, and those of them whose buffer went back while on screen
-   uint32_t copies, copyReleases;
+   // (Test 9: or before it), and (Test 9) those copied ahead, before they were due
+   uint32_t copies, copyReleases, copiesAhead;
 } VideoPlayerCounters;
 void getVideoPlayerCounters(VideoPlayer *player, VideoPlayerCounters *counters);
