@@ -116,7 +116,15 @@ typedef struct {
 // outgrow its 5 MB buffer: LHGughAkidk's at 5.5 s (933 KB, records 6.8 MB) and 55 s (748 KB, 5.3 MB) in 2560x1350.
 // A 1440p key frame larger than this goes in 1080p (vp9ConsiderChange), from the 1080p key frame at the same time.
 // For scale: the largest of LXb3EKWsInQ's are 499 KB, of the Elden Ring DLC's (tqE50cUXGCs) 748, 662 and 640 KB.
-#define VP9_KEY_FRAME_BYTES (600u << 10)
+// (V3.1.1 Test 14) TEE VP9 0.4.5 gives a key frame above 699 KB up to 2560 x 1472 its entropy SPE's whole pool (13.5 MB
+// instead of 4.5) and the tasks' whole pool (25 MB); smaller ones and inter frames run as before. The VP9 project's sum
+// for the decoder's own pools (12 / 5 / 20, and the setups after it): at most 9 bytes of records a byte, at most 3/4 on
+// one SPE - 2097152 bytes of key frame -, the tasks' pool 2912711, a block at most half the input (20 MB): 2 MB is safe
+// (0.4.4: about 680 KB, the 600 KB before) - with the RSX part too: at 1440p it changes neither pool (the VP9 project's
+// test stream with a 2.13 MB key frame bit-exact with and without it). Pools the app sets itself hold min(E / 6.75,
+// R / 9) (6 / 12 MB: about 0.9 MB); 1440p's setups set none, and such a setup would keep 600 KB
+#define VP9_KEY_FRAME_BYTES       2048000u
+#define VP9_KEY_FRAME_BYTES_POOLS (600u << 10)
 #define VP9_KEY_FRAME_MIN   (256u << 10)    // ... a stop on a smaller one lowers the limit, to no less than this
 #define VP9_KEYS_KEPT       8               // ... the last 1440p key frames fed: the one a stop came on
 #define VP9_RESTARTS        3               // ... a player opens TEE VP9 anew after a stop at most this often
@@ -647,6 +655,8 @@ static uint32_t vp9KeyLimitNow(const VideoPlayer *player)
       uint32_t cap = c->entropy_pool || c->records_pool ? VP9_KEY_FRAME_BYTES_4K_POOLS
                    : c->rsx ? VP9_KEY_FRAME_BYTES_4K_RSX : VP9_KEY_FRAME_BYTES_4K;
       if (limit > cap) limit = cap;
+   } else if ((c->entropy_pool || c->records_pool) && limit > VP9_KEY_FRAME_BYTES_POOLS) {
+      limit = VP9_KEY_FRAME_BYTES_POOLS;   // (V3.1.1 Test 14) 1440p's 2 MB only with the decoder's own pools
    }
    return limit;
 }
