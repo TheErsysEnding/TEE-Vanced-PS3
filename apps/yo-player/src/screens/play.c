@@ -316,6 +316,7 @@ static struct {
    VideoPlayer     *player;
    int              screenW, screenH;
    int              firstFrameSeen;   // a real frame has been presented (loading status ends, save is safe)
+   uint64_t         firstFrameUs;     // (V3.1.1 Test 7) ... when (the network check's grace after it)
    // (V3.1.1 Test 4) the network (updateNetwork): paused while a stream catches up - since when, and whether the
    // viewer had paused (X while it waits changes that) - the last two stalls, Auto's last step, and since when the
    // download has been too slow for the quality playing / fast enough for the next one up (0: it is not)
@@ -2260,6 +2261,9 @@ static void updateHud(void)
                                   // frame - ahead of the sound, so the player waits, takes none of its pictures, and it
                                   // stops again: RPCS3 stood on one picture for good, and TEE's console did on WLAN
 #define NET_STEP_STALL_MS   1500
+// (V3.1.1 Test 7) ... and no pause for a dry stream this soon after the first picture, as long as no reader waits: an
+// H.264 start on TEE's console paused for 50 - 400 ms right after its first picture (0 ms in, the ring just begun)
+#define NET_START_GRACE_US  (1000ull * 1000ull)
 #define NET_STALL_WINDOW_US (60ull * 1000000ull)
 #define NET_SLOW_PERCENT    95
 #define NET_SLOW_US         (8ull * 1000000ull)
@@ -2388,6 +2392,7 @@ static void updateNetwork(void)
    // the pause while the network catches up
    if (!state.netBuffering) {
       int dry = inMs >= 0 && inMs < NET_DRY_MS;
+      if (dry && !vp9 && health.waitingMs < NET_STALL_MS && nowUs - state.firstFrameUs < NET_START_GRACE_US) dry = 0;
       if ((dry || (!vp9 && health.waitingMs >= NET_STALL_MS)) && !health.complete) {
          state.netBuffering = 1;
          state.netUserPaused = isVideoPaused(state.player);
@@ -2750,11 +2755,15 @@ static void updateStatLabels(void)
    // tenths by hand: the app's printf has no floating point
    HttpStreamHealth health;
    getHttpStreamHealth(&health);
+   // (V3.1.1 Test 7) VP9: what the decoder has in hand ahead of the clock - its input is VP9's cushion, the http ring beside
+   // it the feeder empties as the bytes come (getVideoInputAheadMs)
+   int vp9Full = 0, vp9InMs = state.player ? getVideoInputAheadMs(state.player, &vp9Full) : -1;
    if (health.streams == 0) strCopy(line, sizeof line, "Net  -");
    else {
-      int ahead = health.aheadMs < 0 ? 0 : health.aheadMs / 100;
-      if (health.aheadMs < 0) strCopy(line, sizeof line, "Net  all in");
-      else snprintf(line, sizeof line, "Net  %d.%d s in", ahead / 10, ahead % 10);
+      int inMs = vp9InMs >= 0 ? vp9InMs : health.aheadMs;
+      int ahead = inMs < 0 ? 0 : inMs / 100;
+      if (inMs < 0 || health.complete) strCopy(line, sizeof line, "Net  all in");
+      else snprintf(line, sizeof line, "Net  %d.%d s in%s", ahead / 10, ahead % 10, vp9InMs >= 0 && vp9Full ? " (full)" : "");
       size_t n = strlen(line);
       snprintf(line + n, sizeof line - n, "   %d.%d / %d.%d Mbit/s%s", health.linkKbps / 1000, health.linkKbps % 1000 / 100,
                health.mediaKbps / 1000, health.mediaKbps % 1000 / 100, state.netBuffering ? "   waits" : "");
@@ -3545,6 +3554,7 @@ static void drawPlay(void)
       frame = getVideoFrame(state.player, &w, &h);
       if (frame) {
          if (!state.firstFrameSeen) showControls();   // bring up the HUD as playback starts; it auto-hides as usual
+         if (!state.firstFrameSeen) state.firstFrameUs = sys_time_get_system_time();   // (V3.1.1 Test 7)
          state.firstFrameSeen = 1;
          // a live player's first picture: its pts is where the segment it began with starts (livePositionSq);
          // opened at the edge, how far behind the newest moment it plays is what counts as live from now on
