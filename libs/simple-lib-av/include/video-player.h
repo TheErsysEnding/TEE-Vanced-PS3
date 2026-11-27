@@ -105,9 +105,9 @@ void setVideoVp9Copy(int on);
 // (V3.1.1 Test 7) 4K on the SPEs alone opened with 9 picture buffers first - smaller pools of records and 6 MB of input in
 // about the same memory (the VP9 project's proposal); 0: 8 buffers first, as before. Process-wide, read at the open
 void setVideoVp9Nine(int on);
-// (V3.1.1 Test 7) VP9's decode thread and feeder at priority 1000 (TEE VP9's own thread's) instead of 1024. Read when a
-// player is built
-void setVideoVp9HighThreads(int on);
+// (V3.1.1 Test 7) VP9's decode thread and feeder at priority 1000 (TEE VP9's own thread's) instead of 1024 (1), or the
+// decode thread at 900 and the feeder at 1000 (2); 0 both at 1024. Read when a player is built
+void setVideoVp9HighThreads(int level);
 int  isVideoFrameCopyWanted(VideoPlayer *player);
 void markVideoFrameCopied(VideoPlayer *player, uint64_t pts);   // pts: the layout's, so only that picture is marked
 

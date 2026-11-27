@@ -97,7 +97,7 @@ static int logAsync = 1;                     // ... log=: async / sync
 static int vp9ReleaseEarly = 1;              // ... vp9-release=: early / late (not in the file: the bench's A/B)
 static int vp9Copy = 1;                      // (V3.1.1 Test 7) vp9-display=: copy / direct (not in the file either)
 static int vp9Nine = 0;                      // ... vp9-4k-buffers=: 9 / 8 (not in the file)
-static int vp9HighThreads = 0;               // ... vp9-threads=: high / default (not in the file)
+static int vp9HighThreads = 0;               // ... vp9-threads=: top / high / default, 2 / 1 / 0 (not in the file)
 static int gfxShare = 0;                     // (V3.1.0 Test 4) gfx-share=: off / on (not in the file: experimental)
 static int vp9Rsx = 0;                       // ... vp9-rsx=: off / 1440 / on
 static char rsxTest[16];                     // ... rsx-test=: a test's word, "" for none
@@ -422,9 +422,10 @@ void loadSettings(void)
    }
    const char *threads = findSettingValue(text, "vp9-threads");   // (V3.1.1 Test 7)
    if (threads) {
-      if      (settingValueEquals(threads, "high"))    vp9HighThreads = 1;
+      if      (settingValueEquals(threads, "top"))     vp9HighThreads = 2;
+      else if (settingValueEquals(threads, "high"))    vp9HighThreads = 1;
       else if (settingValueEquals(threads, "default")) vp9HighThreads = 0;
-      else logWarn("[settings] vp9-threads takes high or default, using default\n");
+      else logWarn("[settings] vp9-threads takes top, high or default, using default\n");
    }
    const char *nine = findSettingValue(text, "vp9-4k-buffers");   // (V3.1.1 Test 7)
    if (nine) {
