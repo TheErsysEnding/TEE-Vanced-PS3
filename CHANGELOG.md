@@ -18,6 +18,12 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   are as in 0.4.6. The VP9 project's module test on TEE's console: the forest in 4K 44.3 -> 46.2 pictures a second,
   Costa Rica 4K + 3.0 %, London 4K + 1.2 %, Elden Ring the same (its pixel SPEs wait for each other), every picture
   bit-exact.
+- On TEE's console (215-38b9522, 22:20 - 22:24, the SPEs alone, Test 19's list and London): the Blackmagic film from
+  1:40 719 of 719, the forest at 1:00 900 of 900, the first Norway film 900 of 900, London at 2:00 899 of 899 (all in
+  4K), Elden Ring 1440p60 at 17:01 1800 of 1800, nNBsYTzPxbc at 92 s 1200 of 1200 - none late and none not ready in
+  time. The pixel stage's time a frame against Test 19: the forest 70.6 -> 68.9 ms (- 2.4 %), Norway 76.9 -> 75.5 ms
+  (- 1.7 %), the Blackmagic film, Elden Ring and nNBsYTzPxbc the same. Free memory 32 MB after the first run, 4 MB
+  after the films in 3840x2160, as in Test 19.
 
 **V3.1.1 Test 19 SPE** (2026-11-27): TEE VP9 on the SPEs alone - its RSX part is out.
 - TEE's word after Tests 16 - 18, and the VP9 project's: nothing to win with the RSX part any more. The SPEs alone are as
