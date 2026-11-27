@@ -38,6 +38,10 @@ a vblank sooner (the VP9 project's M4.2) - and no spinner right after a 4K start
   900 (`threads=high|top`) changed nothing either. H.264 checked beside it: 1080p60 and 720p60 on the TEE Decoder 1200 of
   1200 shown. When the console's download fell to 3 - 12 Mbit/s for three minutes (01:00, nobody's doing) VP9 paused for
   2 - 10 s and played on without a seek.
+- The VP9 project's own 4K test passages in the player, with the copy: the forest from 1:00:00 (24 Mbit/s) 0 late and 1
+  not ready in time (6 without the copy), London from 20:00 none - as in its test app. The pictures the first Norway film
+  and the forest at 1:00 still miss are their content's: motion that reads rows still being decoded (4 - 7 ms a frame of
+  waiting for references against 2), which only more speed in the decoder helps.
 
 **V3.1.1 Test 6 VP9** (2026-11-26): the VP9 thresholds raised for TEE VP9 0.4.1 (TEE: "Schwellen anheben").
 - 1440p goes down to 1080p above 36 Mbit/s in the next 10 s and back up below 30 (was 15 / 12); with the RSX part the
