@@ -11,6 +11,30 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 15 VP9** (2026-11-27): 1440p's 2 MB key frames only with copy ahead.
+- Test 14 played nNBsYTzPxbc (1440p60) through its 998 KB key frame at 100.3 s in 1440p, but 0.4.5's wait for the empty
+  pool left the picture 53 ms behind the clock: 4 of 1200 late and not ready in time. At 60 frames a second there is no
+  copy ahead and about 30 ms of lead. 1440p's 2 MB now only with copy ahead (up to 40 frames a second, about 220 ms of
+  lead); without it 600 KB as before - below 0.4.5's 699 KB, where nothing waits.
+- Every key frame above 600 KB that goes to TEE VP9 gets a log line with its size, its time and the limit.
+- The packaging stops on an empty .pkg: pkg_custom crashed (exit 139) on an EBOOT.BIN of exactly 1466304 bytes and left
+  a 0-byte package the script took for one (Test 14's content padded to that size crashed it too). A longer log line gave
+  Test 15 another size.
+- On TEE's console (202-c97f2ba, 20 - 30 s each): DJbxiP6hDMs, nNBsYTzPxbc and LHGughAkidk in 1440p60 go 1080p at their
+  key frames above 600 KB again (644, 1563, 911 and 664 KB), none late and none not ready in time, as in Test 13; the
+  forest at 1:00 in 1440p30 keeps its 710 KB key frame at 66.7 s in 1440p (it waits for the empty pool): 900 of 900, the
+  least lead in its 5 s window 213 ms; Elden Ring 1440p60 at 17:01 and the first Norway film in 4K as before.
+
+**V3.1.1 Test 14 VP9** (2026-11-27): TEE VP9 0.4.5, and 1440p key frames up to 2 MB.
+- From TEE's codecs repository (tag vp9-0.4.5), unchanged: a key frame above 699 KB up to 2560 x 1472 gets its entropy
+  SPE's whole pool (13.5 MB instead of 4.5) and waits for the frames before it. 4K and the pixel SPU as 0.4.4.
+- 1440p's key-frame limit 2048000 bytes (was 600 KB) with the decoder's own pools, with and without the RSX part (the VP9
+  project's sum: at most 9 bytes of records a byte, at most 3/4 on one SPE, a block at most half the input).
+- On TEE's console (199-5c8b6b6, against Test 13 on the same list at the same hour): DJbxiP6hDMs (644 KB at 60.0 s) and
+  LHGughAkidk (911 and 664 KB) stay 1440p60 with none late; nNBsYTzPxbc stays 1440p60 through 1563 KB at 94.3 s and 998 KB
+  at 100.3 s, but 4 of 1200 late and not ready in time at the second (Test 15 takes it back). Test 13 went 1080p at each,
+  12 - 21 s, with none late.
+
 **V3.1.1 Test 13 VP9** (2026-11-27): TEE VP9 0.4.4, and 4K key frames up to 1.5 MB.
 - From TEE's codecs repository (tag vp9-0.4.4), unchanged: a 4K key frame above 776 KB gets its entropy SPE's whole
   pool of records (10 MB instead of 5) and waits for the frames before it; smaller ones run as in 0.4.3. The pixel SPU
