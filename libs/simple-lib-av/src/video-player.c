@@ -753,7 +753,7 @@ static int vp9ConsiderChange(VideoPlayer *player, const VideoAu *au)
    // (V3.1.1 Test 15) the key frames above 600 KB TEE VP9 gets (0.4.4 / 0.4.5: above 776 KB at 4K, 699 KB below, the whole
    // pool - and they wait for the frames before them)
    if (!player->vp9OnLow && au->keyframe && (uint32_t)au->size > (600u << 10))
-      logInfo("[video-player] VP9: a key frame of %d KB at %d.%03d s to TEE VP9 in %s (the limit %d KB)\n", au->size >> 10,
+      logInfo("[video-player] VP9: a key frame of %d KB at %d.%03d s goes to TEE VP9 in %s (the limit %d KB)\n", au->size >> 10,
               (int)(pts / 1000000000ull), (int)(pts / 1000000ull % 1000), player->vp9HighName, (int)(keyLimit >> 10));
    // (V3.1.0 Test 5) the safety net's word at once: down at the lower stream's first key frame (a cluster) at or after this
    // block. Until Test 4 it waited for the upper stream's next cue (every ~5.5 s) and went from the lower stream's cue at or
