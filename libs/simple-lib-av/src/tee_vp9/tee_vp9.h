@@ -69,7 +69,7 @@
 extern "C" {
 #endif
 
-#define TEE_VP9_VERSION "0.4.6"
+#define TEE_VP9_VERSION "0.4.7"
 
 typedef struct tvp9 tvp9;
 
