@@ -97,8 +97,8 @@ typedef struct {
 	uint32_t off, size, padded;      /* in the input ring */
 	int64_t pts;
 	int newsize;                     /* a key frame of another size than the frames before it (0.2.2: no flush needed) */
-	int key;                         /* (0.4.4) a key frame (tvp9_probe): above 2560 x 1472 its records get a whole
-	                                    entropy pool (ent_need) */
+	int key;                         /* (0.4.4) a key frame (tvp9_probe): a large one gets a whole entropy pool
+	                                    (ent_need) */
 } in_frame;
 
 typedef struct {
@@ -1500,11 +1500,13 @@ static void soft_restart(tvp9 *d)
    frame of about 1.2 MB could stop the decoder (RES_OUT_FULL). Such a frame waits until the frames before it are taken
    (no more memory), and that wait costs the pipeline a gap (London 4K, key frames of 330 KB: 58.7 -> 58.0 pictures/s).
    So only a key frame that could need more than OUT_CAP on one SPE takes it - at up to 9 bytes of records a byte and up
-   to 3/4 of them on one SPE, one above OUT_CAP * 4 / 27 bytes (776 KB); a smaller one gets OUT_CAP as in 0.4.3. Up to
-   2560 x 1472 the pool keeps its slots of OUT_CAP (0.3.1), and every frame gets OUT_CAP as before */
+   to 3/4 of them on one SPE, one above OUT_CAP * 4 / 27 bytes (776 KB); a smaller one gets OUT_CAP as in 0.4.3.
+   (0.4.5) The same up to 2560 x 1472: OUT_CAP is 4.5 MB there and the pool 13.5 MB (its slots of OUT_CAP, 0.3.1), so a
+   key frame above 699 KB gets the 13.5 MB (1440p key frames: 7.0 - 8.4 bytes of records a byte, 8 tile columns). The
+   slots stay the other frames' first choice; pool_place checks every place against the blocks in use */
 static uint32_t ent_need(const tvp9 *d, const in_frame *f)
 {
-	return f->key && cfg_big(&d->c) && d->epool > OUT_CAP && (uint64_t)f->size * 27 > (uint64_t)OUT_CAP * 4 ? d->epool : OUT_CAP;
+	return f->key && d->epool > OUT_CAP && (uint64_t)f->size * 27 > (uint64_t)OUT_CAP * 4 ? d->epool : OUT_CAP;
 }
 
 /* (0.3.1) room for the next frame (slot) in every entropy SPE's pool: need bytes each (ent_need), beside the frames
@@ -1562,7 +1564,7 @@ static int advance(tvp9 *d)
 			soft_restart(d);
 			f->newsize = 0;
 		}
-		need = ent_need(d, f);              /* (0.4.4: a 4K key frame the whole pool) */
+		need = ent_need(d, f);              /* (0.4.4: a large key frame the whole pool) */
 		if (!ent_place(d, slot, need, at)) {   /* (0.3.1) room comes with an answer or a frame taken */
 			if (d->ewait_at != (uint32_t)d->e_next + 1) {
 				d->ewait_at = (uint32_t)d->e_next + 1;
