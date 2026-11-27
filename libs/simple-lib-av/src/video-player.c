@@ -140,6 +140,14 @@ typedef struct {
 // 20 - 30 Mbit/s, more would wait for the network
 #define VP9_DOWN_BPS_4K     18000000.0
 #define VP9_UP_BPS_4K       15000000.0
+// (V3.1.1 Test 12) ... and with copy ahead on the SPEs alone (TEE: raise it, build it in). On TEE's console with TEE VP9
+// 0.4.3 the forest at 1:00 (23.9 Mbit/s ahead) and at 1:00:00 (24.4) played 4K30 without a late or missing picture
+// (Test 10), the decoder 34.7 - 35.0 frames a second while busy; the VP9 project's fireworks (52 Mbit/s) do 18.9, and
+// nothing between 24 and 52 Mbit/s is measured: 28 keeps 15 % beside the forest. The console fed 20 - 32 Mbit/s in 5 s
+// windows with the decoder's input full 99 % of the time. With the RSX part (no copy there) or without copy ahead 4K keeps
+// 18 / 15
+#define VP9_DOWN_BPS_4K_AHEAD 28000000.0
+#define VP9_UP_BPS_4K_AHEAD   23000000.0
 #define VP9_KEY_FRAME_BYTES_4K (1200u << 10)   // a 4K key frame above this goes in 1440p: 0.3.x gives each of the two
                                             //   entropy SPEs 5 MB of a 4K frame's records (about 7 times the block)
 // (V3.1.0 Test 5) 4K beside 1440p: the feeder keeps no more than this ahead of the clock once the picture runs. 4K's 10 MB of
@@ -1908,8 +1916,11 @@ static void checkVp9LowTrack(VideoPlayer *player)
       int k = vp9CueAtOrBefore(h, l->cues[i].timeNs);
       if (k >= 0 && h->cues[k].timeNs == l->cues[i].timeNs) same++;
    }
-   player->vp9DownBps = player->vp9Is4k ? VP9_DOWN_BPS_4K : VP9_DOWN_BPS_SPE;   // (V3.1.0) 4K's own
-   player->vp9UpBps = player->vp9Is4k ? VP9_UP_BPS_4K : VP9_UP_BPS_SPE;
+   // (V3.1.0) 4K's own - (V3.1.1 Test 12) higher with copy ahead and the SPEs alone (at 4K the RSX part predicts only
+   // with vp9-rsx=on; TEE VP9 is opened after this, so the switch says it)
+   int fourKAhead = player->vp9Is4k && player->vp9Copy == 2 && vp9RsxMode != 2;
+   player->vp9DownBps = !player->vp9Is4k ? VP9_DOWN_BPS_SPE : fourKAhead ? VP9_DOWN_BPS_4K_AHEAD : VP9_DOWN_BPS_4K;
+   player->vp9UpBps = !player->vp9Is4k ? VP9_UP_BPS_SPE : fourKAhead ? VP9_UP_BPS_4K_AHEAD : VP9_UP_BPS_4K;
    logInfo("[video-player] VP9 %dx%d beside %dx%d: %d and %d cues, %d of the first %d key frames at the same times\n",
            low->width, low->height, high->width, high->height, l->cueCount, h->cueCount, same, n);
 }
