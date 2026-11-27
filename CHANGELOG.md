@@ -11,6 +11,20 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 16 VP9** (2026-11-27): TEE VP9 0.4.6.
+- 0.4.6 (the VP9 project's tag vp9-0.4.6, a583e40, taken byte for byte, its sha256 list checked) gives every frame above
+  776 KB at 4K, 699 KB below - a key frame or not - 6.75 times its size of records on each entropy SPE, at most the
+  whole pool. 0.4.5 did so for key frames only: the Blackmagic film's hidden alt-ref of 1579296 bytes (11.6 MB of
+  records) stopped it at about 1:56 (Test 15). And a large frame no longer waits for every frame before it, only until
+  its need is free; one that needs the whole pool (4K from 1553428 bytes, 1440p from 2097134) waits as before. The
+  interface and the memory are the same.
+- The log line for frames above 600 KB covers inter frames too and says 0.4.6's rule.
+- The bench's run option keys=all: 1440p's 2 MB key frames without copy ahead too (60 frames a second), to measure
+  whether 0.4.6's shorter wait keeps 1440p60 in time. Without it the Test 15 rule stays: 600 KB without copy ahead.
+- With the RSX part (off by default) 4K keeps 1200 KB: its setups have 3 MB of input, and a block may be at most half
+  of it (1572864 bytes). Not measured on the console - the RSX part only with TEE.
+- Built and packaged; not on the console yet.
+
 **V3.1.1 Test 15 VP9** (2026-11-27): 1440p's 2 MB key frames only with copy ahead.
 - Test 14 played nNBsYTzPxbc (1440p60) through its 998 KB key frame at 100.3 s in 1440p, but 0.4.5's wait for the empty
   pool left the picture 53 ms behind the clock: 4 of 1200 late and not ready in time. At 60 frames a second there is no

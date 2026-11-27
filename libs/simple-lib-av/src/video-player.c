@@ -126,7 +126,9 @@ typedef struct {
 // (V3.1.1 Test 15) Such a key frame waits for the frames before it: on TEE's console at 1440p60 (no copy ahead, about 30
 // ms of lead) nNBsYTzPxbc's 998 KB key frame at 100.3 s left the picture 53 ms behind - 4 of 1200 late and not ready in
 // time (Test 14; Test 13 played it in 1080p from 94.3 to 106.3 s with none). So 2 MB only with copy ahead (up to 40
-// frames a second: about 220 ms of lead, as at 4K); without it 600 KB as before - below 0.4.5's 699 KB, no wait
+// frames a second: about 220 ms of lead, as at 4K); without it 600 KB as before - below 0.4.5's 699 KB, no wait.
+// (V3.1.1 Test 16) TEE VP9 0.4.6 lets such a frame wait only until its need is free (size * 27 / 4: 6.75 of the 13.5 MB
+// for one of 1 MB), not for every frame before it; the bench's keys=all measures whether 1440p60 keeps 2 MB so
 #define VP9_KEY_FRAME_BYTES       2048000u
 #define VP9_KEY_FRAME_BYTES_SHORT (600u << 10)
 #define VP9_KEY_FRAME_MIN   (256u << 10)    // ... a stop on a smaller one lowers the limit, to no less than this
@@ -167,7 +169,13 @@ typedef struct {
 // 1.55 MB of key frame, the tasks' 16.5 MB 1.92 MB -, and a block at most half the input (10 MB): 1.5 MB is safe. With
 // the RSX part and the decoder's own pools (6 / 3) about 1.45 MB are: it keeps 1200 KB, not measured yet. Pools the app
 // sets itself (6 MB a SPE, 12 MB for the tasks: the RSX part's first setup, vp9-4k-buffers=9) hold about 0.9 MB - the
-// 1200 KB before were not safe there
+// 1200 KB before were not safe there.
+// (V3.1.1 Test 16) TEE VP9 0.4.6: the same sums hold for every frame, a key frame or not - a large inter frame (a hidden
+// alt-ref with film grain: the Blackmagic film's 1579296 bytes with 11.6 MB of records stopped 0.4.5) gets what it may
+// need too. With the RSX part the records hold 1536000 bytes as well (its pools are the decoder's own), but its 4K setups
+// have 3 MB of input, and a block may be at most half of that: 1572864 bytes - the Blackmagic alt-ref comes with the
+// picture after it in a block of 1631207, which TEE VP9 would refuse there. 1200 KB stay until the RSX part is measured
+// with TEE (4 MB of input would take blocks up to 2 MB)
 #define VP9_KEY_FRAME_BYTES_4K       1536000u
 #define VP9_KEY_FRAME_BYTES_4K_RSX   (1200u << 10)
 #define VP9_KEY_FRAME_BYTES_4K_POOLS (900u << 10)
@@ -757,9 +765,12 @@ static int vp9ConsiderChange(VideoPlayer *player, const VideoAu *au)
       // no 1080p cluster header could be read: 1440p goes on - should TEE VP9 stop on it, restartVp9OnLow takes over
    }
    // (V3.1.1 Test 15) the key frames above 600 KB TEE VP9 gets (0.4.4 / 0.4.5: above 776 KB at 4K, 699 KB below, the whole
-   // pool - and they wait for the frames before them)
-   if (!player->vp9OnLow && au->keyframe && (uint32_t)au->size > (600u << 10))
-      logInfo("[video-player] VP9: a key frame of %d KB at %d.%03d s goes to TEE VP9 in %s (the limit %d KB; above 699 KB, 776 at 4K, it waits for the empty pool)\n", au->size >> 10,
+   // pool - and they wait for the frames before them). (Test 16) The inter frames too: 0.4.6 gives every frame above that
+   // size * 27 / 4 of records on each entropy SPE, at most the whole pool (4K from 1553428 bytes, 1440p from 2097134), and
+   // the frame waits until that much is free
+   if (!player->vp9OnLow && (uint32_t)au->size > (600u << 10))
+      logInfo("[video-player] VP9: a%s frame of %d KB at %d.%03d s goes to TEE VP9 in %s (the key frame limit %d KB; above 699 KB, 776 at 4K, it waits until 6.75 times its size is free, at most the whole pool)\n",
+              au->keyframe ? " key" : "n inter", au->size >> 10,
               (int)(pts / 1000000000ull), (int)(pts / 1000000ull % 1000), player->vp9HighName, (int)(keyLimit >> 10));
    // (V3.1.0 Test 5) the safety net's word at once: down at the lower stream's first key frame (a cluster) at or after this
    // block. Until Test 4 it waited for the upper stream's next cue (every ~5.5 s) and went from the lower stream's cue at or
