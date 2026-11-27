@@ -11,6 +11,20 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 10 VP9** (2026-11-27): TEE VP9 0.4.3, with copy ahead.
+- From TEE's codecs repository (tag vp9-0.4.3), unchanged: the pixel SPU predicts per case, ends its rows without
+  loops, transposes only the filter blocks it reads and does DC blocks without branches - 4 - 5 % less pixel time a
+  frame in the VP9 project's test app, every picture bit-exact with and without the RSX part. Interface, numbers, log
+  lines and memory as 0.4.2.
+- On TEE's console (189-5c41ddb, 30 s each): the first Norway film and the forest at 1:00 in 4K without the lower
+  stream none late and none not ready in time, 35.2 and 34.7 frames a second while busy (0.4.2: 34.4 and 34.3 - 34.4),
+  the pixel SPEs 79.1 and 73.7 ms a frame (84.4 and 79.0); the Norway film with the lower stream in 4K none; the forest
+  with it goes 1440p at once (23.9 Mbit/s ahead, 4K's T_down 18) and plays none there; the forest at 1:00:00 none;
+  Elden Ring 1440p60 from 17:01 3606 of 3606, 97.1 frames a second while busy (92.5). The newest picture 210 - 224 ms
+  ahead of the clock at 4K30.
+- 24 fps with copy ahead: Blender's CHARGE in 4K (3840x1608) 720 of 720 with and without the lower stream, the copies
+  as the picture.
+
 **V3.1.1 Test 9 Ahead** (2026-11-27): a 30 fps VP9 picture copied ahead - at the first present after it came, not
 when it is due -, so its decoder buffer goes back before it is shown. 4K30 on TEE's console without a missing picture.
 - With the copy (Test 7) the player still held 2.9 of 4K's 8 picture buffers on average: the ring's ready pictures
