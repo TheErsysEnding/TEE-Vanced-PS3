@@ -148,8 +148,17 @@ typedef struct {
 // 18 / 15
 #define VP9_DOWN_BPS_4K_AHEAD 28000000.0
 #define VP9_UP_BPS_4K_AHEAD   23000000.0
-#define VP9_KEY_FRAME_BYTES_4K (1200u << 10)   // a 4K key frame above this goes in 1440p: 0.3.x gives each of the two
-                                            //   entropy SPEs 5 MB of a 4K frame's records (about 7 times the block)
+// A 4K key frame above this goes in 1440p. 0.3.x - 0.4.3 gave each of the two entropy SPEs 5 MB of a 4K frame's records
+// (about 7 times the block): 1200 KB. (V3.1.1 Test 13) TEE VP9 0.4.4 gives a key frame above 776 KB its SPE's whole pool
+// of records and the tasks' whole pool. The VP9 project's sum for the decoder's own pools at 4K (8 / 4 / 10, 7 / 4 / 10):
+// at most 9 bytes of records a byte (the first Norway film: 9.0), at most 3/4 of them on one SPE - a SPE's 10 MB are
+// 1.55 MB of key frame, the tasks' 16.5 MB 1.92 MB -, and a block at most half the input (10 MB): 1.5 MB is safe. With
+// the RSX part and the decoder's own pools (6 / 3) about 1.45 MB are: it keeps 1200 KB, not measured yet. Pools the app
+// sets itself (6 MB a SPE, 12 MB for the tasks: the RSX part's first setup, vp9-4k-buffers=9) hold about 0.9 MB - the
+// 1200 KB before were not safe there
+#define VP9_KEY_FRAME_BYTES_4K       1536000u
+#define VP9_KEY_FRAME_BYTES_4K_RSX   (1200u << 10)
+#define VP9_KEY_FRAME_BYTES_4K_POOLS (900u << 10)
 // (V3.1.0 Test 5) 4K beside 1440p: the feeder keeps no more than this ahead of the clock once the picture runs. 4K's 10 MB of
 // input held ~6 s of a 17 Mbit/s stream: on TEE's console (2026-11-21) the safety net spoke 2.7 s into a 4K30 video the
 // decoder kept at 25 fps, and 1440p reached the screen 7.4 s after that - every 4K picture already fed came first.
@@ -305,6 +314,7 @@ struct VideoPlayer {
    uint64_t     vp9WindowUs;
    VideoPlayerCounters vp9WindowBase;
    int          vp9WindowHeldMax; // ... the most pictures the player held in the window
+   int64_t      vp9WindowAheadMinNs;   // (V3.1.1 Test 13) ... the least a picture stood ahead of the clock as it came
    volatile uint64_t vp9FeedReadUs, vp9FeedLeadUs, vp9FeedFullUs;   // ... feeder: its time, in us
    volatile uint64_t vp9FedBytes;    // ... feeder: the blocks' bytes fed, and the last one's time stamp (ns): the media's rate
    volatile int64_t  vp9FedPtsNs;
@@ -627,6 +637,20 @@ static uint32_t *vp9KeyLimit(const VideoPlayer *player)
    return player->vp9Is4k ? &vp9KeyFrameLimit4k : &vp9KeyFrameLimit;
 }
 
+// (V3.1.1 Test 13) ... and what holds for the setup TEE VP9 was opened with: 4K's 1.5 MB only with the decoder's own pools
+// on the SPEs alone (vp9Config is set by openVp9 before the first frame is fed)
+static uint32_t vp9KeyLimitNow(const VideoPlayer *player)
+{
+   uint32_t limit = *vp9KeyLimit(player);
+   const tvp9_config *c = &player->vp9Config;
+   if (player->vp9Is4k) {
+      uint32_t cap = c->entropy_pool || c->records_pool ? VP9_KEY_FRAME_BYTES_4K_POOLS
+                   : c->rsx ? VP9_KEY_FRAME_BYTES_4K_RSX : VP9_KEY_FRAME_BYTES_4K;
+      if (limit > cap) limit = cap;
+   }
+   return limit;
+}
+
 // (V3.1.0 Test 4) the RSX's thresholds are 1440p's: 4K keeps those of the SPEs alone until it is measured with the RSX
 static int vp9RsxThresholds(const VideoPlayer *player)
 {
@@ -679,7 +703,7 @@ static int vp9ConsiderChange(VideoPlayer *player, const VideoAu *au)
    // cluster at that time, cued or not, and at once: each of the 1440p key frames above 500 KB of LHGughAkidk (9),
    // LXb3EKWsInQ (0) and the Elden Ring DLC (9 in its first 25 minutes) has a 1080p key frame at the same time.
    // (V3.1.0) 4K's key frames by 4K's limit, 1440p from its key frame at the same time
-   uint32_t keyLimit = *vp9KeyLimit(player);
+   uint32_t keyLimit = vp9KeyLimitNow(player);
    if (!player->vp9OnLow && au->keyframe && (uint32_t)au->size > keyLimit) {
       uint64_t from = pts > VP9_SAME_TIME_NS ? pts - VP9_SAME_TIME_NS : 0;
       uint64_t lowAt = seekMkvDemuxerToCluster(&player->lowDemuxer.container.mkv, from);
@@ -1078,8 +1102,13 @@ static void vp9WindowLine(VideoPlayer *player, const tvp9_picture *pic, uint64_t
       player->vp9WindowUs = nowUs;
       player->vp9WindowBase = player->totals;
       player->vp9WindowHeldMax = 0;
+      player->vp9WindowAheadMinNs = INT64_MAX;
       return;
    }
+   // (V3.1.1 Test 13) each picture against the clock as it comes: TEE VP9 0.4.4's key frames above 776 KB wait for the
+   // empty pool (the VP9 project's test app, in time with the picture: the latest forest picture 33 - 38 ms late, 26 before)
+   int64_t aheadNs = pic->pts - (int64_t)presentationClockNs(player, nowUs);
+   if (aheadNs < player->vp9WindowAheadMinNs) player->vp9WindowAheadMinNs = aheadNs;
    if (nowUs - player->vp9WindowUs < 5000000ull) return;
    tvp9_stats stats;
    tvp9_get_stats(player->vp9, &stats);
@@ -1088,13 +1117,12 @@ static void vp9WindowLine(VideoPlayer *player, const tvp9_picture *pic, uint64_t
    // a number that went back started again (TEE VP9 opened anew): the window has its new count
 #define VP9_WINDOW(field) ((n->field) >= (b->field) ? (unsigned)((n->field) - (b->field)) : (unsigned)(n->field))
    unsigned samples = VP9_WINDOW(heldSamples), heldX10 = samples ? VP9_WINDOW(heldSum) * 10u / samples : 0;
-   int64_t aheadNs = pic->pts - (int64_t)presentationClockNs(player, nowUs);
    logInfo("[video-player] TEE VP9 window of %u ms in %s: %u frames, %u pictures, %u left out | waits: buffers %u, input %u, "
            "idle %u ms (busy %u, ppu %u, tasks %u, pools %u, refs %u); %u frames waited for a buffer | held %u.%u on average, "
            "%d at most, %d slots, %u copied (%u ahead, %u back early) | feeder: reading %u, lead %u, decoder full %u ms, "
            "the media fed "
            "%u kbit/s | the newest "
-           "picture %d ms %s the clock | shown %u, late %u, repeats %u, starved %u\n",
+           "picture %d ms %s the clock (the least %d ms) | shown %u, late %u, repeats %u, starved %u\n",
            (unsigned)((nowUs - player->vp9WindowUs) / 1000), !player->hasLowDemuxer || !player->vp9OnLow ? player->vp9HighName :
            player->vp9LowName, VP9_WINDOW(vp9Frames), VP9_WINDOW(vp9Pictures), VP9_WINDOW(vp9Skipped),
            VP9_WINDOW(vp9WaitBuffersMs), VP9_WINDOW(vp9WaitInputMs), VP9_WINDOW(vp9IdleMs), VP9_WINDOW(vp9BusyMs),
@@ -1102,12 +1130,14 @@ static void vp9WindowLine(VideoPlayer *player, const tvp9_picture *pic, uint64_t
            VP9_WINDOW(vp9BufferWaits), heldX10 / 10, heldX10 % 10, player->vp9WindowHeldMax, player->vp9Slots,
            VP9_WINDOW(copies), VP9_WINDOW(copiesAhead), VP9_WINDOW(copyReleases),
            VP9_WINDOW(feedReadMs), VP9_WINDOW(feedLeadMs), VP9_WINDOW(feedFullMs),
-           vp9MediaKbps(VP9_WINDOW(feedKB), VP9_WINDOW(feedPtsMs)), (int)((aheadNs < 0 ? -aheadNs : aheadNs) / 1000000), aheadNs < 0 ? "behind" : "ahead of", VP9_WINDOW(shown),
+           vp9MediaKbps(VP9_WINDOW(feedKB), VP9_WINDOW(feedPtsMs)), (int)((aheadNs < 0 ? -aheadNs : aheadNs) / 1000000), aheadNs < 0 ? "behind" : "ahead of",
+           (int)(player->vp9WindowAheadMinNs / 1000000), VP9_WINDOW(shown),
            VP9_WINDOW(late), VP9_WINDOW(repeats), VP9_WINDOW(starved));
 #undef VP9_WINDOW
    player->vp9WindowBase = player->totals;
    player->vp9WindowUs = nowUs;
    player->vp9WindowHeldMax = 0;
+   player->vp9WindowAheadMinNs = INT64_MAX;
 }
 
 // VP9, after each picture (decode thread): the decoder's numbers to the log every 10 s, and - for a WebM whose
@@ -1350,7 +1380,7 @@ static int restartVp9OnLow(VideoPlayer *player)
    logWarn("[video-player] TEE VP9 stopped in %s (%s), on %s: opened anew, on in %s from %d.%03d s, the sound "
            "running on%s (key frames above %d KB go in %s)\n", player->vp9HighName, why,
            keyBytes ? "a key frame" : "a frame", player->vp9LowName, (int)(at / 1000000000ull),
-           (int)(at / 1000000ull % 1000), player->vp9Restarts > 1 ? " - again" : "", (int)(*keyLimit >> 10),
+           (int)(at / 1000000ull % 1000), player->vp9Restarts > 1 ? " - again" : "", (int)(vp9KeyLimitNow(player) >> 10),
            player->vp9LowName);
    if (keyBytes)
       logInfo("[video-player] the key frame at %d.%03d s: %d KB\n", (int)(keyPts / 1000000000ull),
