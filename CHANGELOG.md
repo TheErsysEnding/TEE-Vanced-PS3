@@ -11,6 +11,18 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 18 RSX** (2026-11-27): after a refused block's flush the feeder runs on to the next key frame.
+- Test 17 on TEE's console (with TEE there, 19:46 - 19:49, gfx-share=on, vp9-rsx=on): the Blackmagic film from 1:40 in
+  4K with the RSX part and 4 MB of input took its 1592 KB alt-ref block at 110.2 s, no stop (the RSX predicted 778
+  frames; its key frames of 1472 and 1460 KB went to 1440p, above the 900 KB of the RSX part's pools of 6 / 12 MB): none
+  late, 13 not ready in time at the changes - the RSX part has no copy ahead. With input=3 the block was refused and
+  flushed, but the sound waited for the picture, so the clock stood, and the feeder held the blocks after the refused
+  one back (more than 2 s ahead of the clock): "no picture and no input for 5000 ms", and the app went on in H.264
+  1080p. After that the RSX part no longer fitted (4 MB free): the forest, the first Norway film and Elden Ring ran on
+  the SPEs alone, without copy ahead (gfx-share=on) - Norway 3 late and 22 not ready in time, the others none.
+- Now the feeder skips its 2 s rule from the refused block to the next key frame (either stream's): TEE VP9 drops those
+  blocks, the key frame comes at once, and the picture holds only until its time.
+
 **V3.1.1 Test 17 RSX** (2026-11-27): TEE VP9's RSX part at 4K with 0.4.6, a refused block flushed.
 - The RSX part's 4K setups have 4 MB of input instead of 3 (1 MB more each). TEE VP9 takes a block of at most half its
   input, and the Blackmagic film's hidden alt-ref comes with the picture after it in a block of 1631207 bytes - 3 MB

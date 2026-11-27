@@ -285,6 +285,7 @@ struct VideoPlayer {
    volatile int     vp9FeedPause;     // decode thread -> feeder: park (a seek)
    volatile int     vp9FeedParked;    // feeder -> decode thread: parked, the demuxer and the decoder's input are free
    volatile int     vp9RefusedFlush;  // (V3.1.1 Test 17) feeder -> decode thread: TEE VP9 refused a block, flush it
+   int              vp9AwaitKey;      // (V3.1.1 Test 18, feeder) since the refusal: on to the next key frame, no 2 s rule
    volatile int     vp9FeedError;     // the stream could not be read
    volatile uint32_t vp9Fed;          // blocks fed so far (the decode thread's stall check)
    int              vp9StartedAtKeyframe;   // feeder-owned: the first key frame since the open / the last seek
@@ -917,7 +918,9 @@ static int feedVp9(VideoPlayer *player, int *startedAtKeyframe)
       // (V3.1.0 Test 5) 4K beside 1440p, the picture running: the block waits while it lies more than VP9_AHEAD_NS ahead
       // of the clock - so a change down reaches the screen within that and the lower stream's next key frame. (Test 7) 1440p
       // beside 1080p too
-      if (player->hasLowDemuxer && !player->vp9OnLow && player->started && !player->paused) {
+      // (V3.1.1 Test 18) not after a refused block up to the next key frame: TEE VP9 drops those blocks, no picture
+      // comes, the sound waits for one and the clock stands - Test 17 waited so until the stall (5 s) took it for a stop
+      if (player->hasLowDemuxer && !player->vp9OnLow && player->started && !player->paused && !player->vp9AwaitKey) {
          uint64_t clock = presentationClockNs(player, sys_time_get_system_time());
          if ((int64_t)player->pendingAu.pts > (int64_t)clock + VP9_AHEAD_NS) {   // (fed later: hasPendingAu stays)
             player->vp9FeedStop = 1;
@@ -948,8 +951,10 @@ static int feedVp9(VideoPlayer *player, int *startedAtKeyframe)
                  (int)(player->pendingAu.pts / 1000000000ull), (int)(player->pendingAu.pts / 1000000ull % 1000));
          player->hasPendingAu = 0;
          player->vp9RefusedFlush = 1;
+         player->vp9AwaitKey = 1;   // (V3.1.1 Test 18)
          return fed;
       }
+      if (result > 0 && player->pendingAu.keyframe) player->vp9AwaitKey = 0;   // (V3.1.1 Test 18) either stream's
       if (result > 0 && player->pendingAu.keyframe && !player->vp9OnLow) {   // (V3.0.4 Test 2) for restartVp9OnLow
          int at = player->vp9KeyCount++ % VP9_KEYS_KEPT;
          player->vp9Keys[at].pts = player->pendingAu.pts;
