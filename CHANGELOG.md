@@ -11,6 +11,14 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 11 VP9** (2026-11-27): the options menu's hint row freed when the player closes; otherwise Test 10.
+- Since V1.1 every video left the captions of the options menu's hint row ("Select", "Back", "Move") in VRAM:
+  initPlay makes them anew for each one, and termPlay never freed them - about 34 KB a video on TEE's console, in every
+  bench since Test 5. On TEE's console (191-081554f) VRAM in use stays at 34798 KB after each of five videos in a row.
+- Copy ahead over a longer time (Test 10, 189-5c41ddb, as users play): London in 4K for 10 minutes 17982 of 17982
+  pictures, the second Norway film for 5 minutes 8991 of 8991, no flip missed, 47 copy checks as the picture, the
+  picture 5 - 9 ms ahead of the sound throughout. A 4K60 video asked for 2160p plays its 1440p60 (1800 of 1800).
+
 **V3.1.1 Test 10 VP9** (2026-11-27): TEE VP9 0.4.3, with copy ahead.
 - From TEE's codecs repository (tag vp9-0.4.3), unchanged: the pixel SPU predicts per case, ends its rows without
   loops, transposes only the filter blocks it reads and does DC blocks without branches - 4 - 5 % less pixel time a
