@@ -11,11 +11,21 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 32 Gold** (2026-11-28): the XMB pictures in gold and black.
+- ICON0 and PIC1 in gold and black instead of blue and black (TEE's word), the layout as before: the icon with less on
+  it - "4K60 BETA" above "TEE VANCED" -, every word gold with a black outline; PIC1's feature pill says 4K60 BETA.
+  Manrope (OFL), as in the app. The app itself is Test 31's.
+
 **V3.1.1 Test 31 Keys** (2026-11-28): the 1.9 MB only with 4 or 5 tasks.
 - The VP9 project on TEE's console with 0.4.11 (Test 30 was not installed): the Blackmagic stream's 2019064 B key frame,
   15658608 bytes of records, stops TEE VP9 with 3 tasks (the last 4K setup, 6 / 3 / 6: a task pool of 14 MiB); with 4
   tasks (16.5 MiB) it is bit-exact, at most 138 ms late. So 1945600 bytes with 4 or 5 tasks (every 4K setup but the
   last), 1536000 with 3, 900 KB with the app's pools.
+- On TEE's console (240-4b714c9, 23:08 - 23:21, with the lower stream): Gemini Man's chase 150 s in 4K, The Odyssey's
+  IMAX trailer and DREAMER to their ends (111 and 80 s - the bench calls a run whose video ends "stuck") none late and
+  none not ready in time, none of their key frames above 1 MB; the Blackmagic film from 1:40 to 2:50 none late, its
+  1472, 1460 and 1322 KB key frames in 4K, its 2079 KB one at 156.2 s above the 1.9 MB and in 1440p, 4K again at 168.2 s.
+  No key frame of a real YouTube video between 1.5 and 1.9 MB has turned up yet (the VP9 project's streams neither).
 
 **V3.1.1 Test 30 Keys** (2026-11-28): 4K key frames up to 1.9 MB.
 - TEE (to the VP9 project): "Grenze auf 1,9 MB". 4K's key frames go to TEE VP9 up to 1945600 bytes now (1536000
