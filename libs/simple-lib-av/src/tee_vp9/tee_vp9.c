@@ -1242,8 +1242,14 @@ static int take_frame(tvp9 *d, int i)
 		     (unsigned)d->results[0][s].out_bytes, d->nent > 1 ? (unsigned)d->results[1][s].out_bytes : 0);
 		return -1;
 	}
-	/* split by tile columns: the left half's records first, the right half's after them (the same bytes in all) */
-	tiles = d->npix >= 2 && seam > 0;
+	/* split by tile columns: the left half's records first, the right half's after them (the same bytes in all).
+	   (0.4.8) Only a key frame, an intra-only frame or a hidden one (an alt-ref: about twice an inter frame's work,
+	   the frame after it reads it in every row) is split; a shown inter frame goes to one pixel SPE whole, so that
+	   the frames run side by side instead of each pair of halves waiting for the other's rows (the pipeline model of
+	   2026-11-28: +4 to +10 % on the pixel-bound clips). Only with at least as many tasks as pixel SPEs, though:
+	   fewer tasks hold fewer whole frames than there are SPEs, and every frame is split as before (measured on the
+	   console with 3 tasks and 4 pixel SPEs, 4K: whole frames 5 - 16 % slower than halves) */
+	tiles = d->npix >= 2 && seam > 0 && (intra || !er->show_frame || d->ntask < d->npix);
 	if (tiles) {
 		na = rows_order(d, s, NULL, 0xFFFFFFFFu, seam, 0, NULL);
 		oa = (na + 127) & ~127u;
@@ -1536,6 +1542,37 @@ static int ent_place(const tvp9 *d, int slot, uint32_t need, uint32_t *at)
 	return 1;
 }
 
+/* (0.4.8) the queued pixel jobs to the free pixel SPEs, in decode order: from advance before take_frame copies the next
+   frame's records (an SPE that came free waited through that copy: 1.5 ms a 4K frame, 9 - 12 ms a 4K alt-ref or key
+   frame) and again after it. -1: a mailbox refused a job (the decoder is hung) */
+static int pix_dispatch(tvp9 *d, int *moved)
+{
+	for (int p = 0; p < d->npix && d->qn > 0 && !d->hung; p++)
+		if (d->run[p] < 0) {
+			const int e = d->q[0];
+			ptask *tk = &d->tasks[e >> 1];
+			pix_job *j = (e & 1) ? &tk->job2 : &tk->job;
+
+			if (tk->rsx_want && !tk->rsx_slot1) {
+				d->held |= 1u << T_SLOTS;   /* (0.4.0) */
+				break;                      /* its slot at the RSX comes with another frame's end */
+			}
+
+			memmove(d->q, d->q + 1, sizeof(int) * (size_t)(--d->qn));
+			j->seq = ++d->seq;
+			j->result_ea = (uint64_t)tv9p_ea(&d->mres[p]);
+			tv9p_sync();
+			if (tv9p_spe_send(d->nent + p, tv9p_ea(j)) != 0) {
+				fail(d, "pixel SPE %d's mailbox refused a job", p);
+				d->hung = 1;
+				return -1;
+			}
+			d->run[p] = e;
+			*moved = 1;
+		}
+	return 0;
+}
+
 static int advance(tvp9 *d)
 {
 	const int stopping = d->failed || d->cmd_flush || d->cmd_close;
@@ -1619,6 +1656,9 @@ static int advance(tvp9 *d)
 		d->in_sent++;
 		moved = 1;
 	}
+	/* (0.4.8) the jobs already queued first: a free pixel SPE does not wait for the next frame's record copy */
+	if (!d->rsx_started && pix_dispatch(d, &moved) < 0)
+		return 1;
 	/* the frames all entropy SPEs have answered, in order */
 	while (!stopping && !d->failed && d->e_done < d->e_next && d->e_got[d->e_done % DEPTH] == d->nent) {
 		const int rc = take_frame(d, d->e_done);
@@ -1643,29 +1683,8 @@ static int advance(tvp9 *d)
 	if (!stopping && d->rsx_started)
 		moved |= rsx_assign(d);
 	/* pixel jobs to the free pixel SPEs, in decode order */
-	for (int p = 0; p < d->npix && d->qn > 0 && !d->hung; p++)
-		if (d->run[p] < 0) {
-			const int e = d->q[0];
-			ptask *tk = &d->tasks[e >> 1];
-			pix_job *j = (e & 1) ? &tk->job2 : &tk->job;
-
-			if (tk->rsx_want && !tk->rsx_slot1) {
-				d->held |= 1u << T_SLOTS;   /* (0.4.0) */
-				break;                      /* its slot at the RSX comes with another frame's end */
-			}
-
-			memmove(d->q, d->q + 1, sizeof(int) * (size_t)(--d->qn));
-			j->seq = ++d->seq;
-			j->result_ea = (uint64_t)tv9p_ea(&d->mres[p]);
-			tv9p_sync();
-			if (tv9p_spe_send(d->nent + p, tv9p_ea(j)) != 0) {
-				fail(d, "pixel SPE %d's mailbox refused a job", p);
-				d->hung = 1;
-				return 1;
-			}
-			d->run[p] = e;
-			moved = 1;
-		}
+	if (pix_dispatch(d, &moved) < 0)
+		return 1;
 	/* the shown frames whose pixels are done, in order, to the app */
 	while (!stopping && d->dq_r != d->dq_w && (d->dq[d->dq_r % DQ].fb < 0 || !d->fb[d->dq[d->dq_r % DQ].fb].writing)) {
 		out_pic *o = &d->outq[d->out_w % OUTQ];
