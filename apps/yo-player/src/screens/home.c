@@ -40,6 +40,7 @@
 #include "osk-input.h"
 #include "string-utilities.h"   // strCopy
 #include "dbg.h"                // logWarn
+#include "thread.h"             // (V3.1.1 Test 29) the subscriptions' fetchers
 #include <sys/sys_time.h>       // sys_time_get_system_time: how old a Live page is
 #include <sys/memory.h>         // (Test 15) sys_memory_get_user_memory_size: the list view's log lines
 #include <string.h>
@@ -205,6 +206,110 @@ static UiHints  interruptedHints;               // (V3.0.0) X Restart, Triangle 
 static UiHints  hintsTop, hintsBottom;
 static int      pageMaxW;   // the widest the page counter can get; the top hint row keeps clear of it
 
+// (V3.1.1 Test 29) GitHub issue #9 (signed out, 25 channels): Subscriptions took 20 - 30 s - every channel's page (a
+// reply of up to 700 KB) after the other on the grid's worker, and a subscribe threw the whole list away, so all of it
+// came again. Now SUBS_FETCHERS threads ask for the pages at the same time (each with a page of its own and, in the
+// request, its 2 MB reply buffer: about 9 MB while they run), and a channel's tile is kept SUBS_TILE_TTL_US - a subscribe
+// or an unsubscribe asks for the channel that changed alone. Signed in, the account's one list is asked for, as before
+#define SUBS_FETCHERS    4
+#define SUBS_TILE_TTL_US (15ull * 60ull * 1000000ull)
+
+typedef struct {
+   char     id[CHANNEL_ID_LEN];
+   char     title[sizeof ((SearchResult *)0)->title];
+   char     latest[sizeof ((SearchResult *)0)->author];
+   uint64_t fetchedUs;
+} SubsTile;
+static SubsTile subsTiles[MAX_SUBSCRIPTIONS];   // the grid worker's, and its fetchers' under their run's lock
+static int subsTileCount;
+static volatile int subsTilesStale;             // UI thread -> worker: a new language - the tiles' words go
+
+static SubsTile *findSubsTile(const char *id)
+{
+   for (int i = 0; i < subsTileCount; i++) if (strcmp(subsTiles[i].id, id) == 0) return &subsTiles[i];
+   return NULL;
+}
+
+static void storeSubsTile(const char *id, const char *title, const char *latest, uint64_t nowUs)
+{
+   SubsTile *tile = findSubsTile(id);
+   if (!tile && subsTileCount < MAX_SUBSCRIPTIONS) tile = &subsTiles[subsTileCount++];
+   if (!tile) {   // full: the oldest one goes
+      tile = &subsTiles[0];
+      for (int i = 1; i < subsTileCount; i++) if (subsTiles[i].fetchedUs < tile->fetchedUs) tile = &subsTiles[i];
+   }
+   strCopy(tile->id, sizeof tile->id, id);
+   strCopy(tile->title, sizeof tile->title, title);
+   strCopy(tile->latest, sizeof tile->latest, latest);
+   tile->fetchedUs = nowUs;
+}
+
+// the channel pages of a subscription list, SUBS_FETCHERS at a time: done(c, page, ok, user) for each channel c whose
+// want[c] is set, as its page comes, under the run's lock
+typedef void (*SubsPageDone)(int c, const SearchResults *page, int ok, void *user);
+typedef struct {
+   const Subscription  *channels;
+   int                  count;
+   const unsigned char *want;
+   SubsPageDone         done;
+   void                *user;
+   volatile int         next;      // the next channel to ask for (__sync_fetch_and_add)
+   volatile int         aborted;   // a source swap stopped the run with channels left
+   int                  locked;    // the lock is there (one fetcher on the worker itself needs none)
+   sys_lwmutex_t        lock;
+} SubsFetch;
+
+static void subsFetchLoop(SubsFetch *f)
+{
+   SearchResults *page = (SearchResults *)malloc(sizeof *page);
+   while (page) {
+      if (gridStopRequested(&home.grid)) {
+         if (f->next < f->count) f->aborted = 1;
+         break;
+      }
+      int c = __sync_fetch_and_add(&f->next, 1);
+      if (c >= f->count) break;
+      if (!f->want[c]) continue;
+      int ok = getChannelVideos(f->channels[c].id, NULL, page) == 0;
+      if (f->locked) lock(&f->lock);
+      f->done(c, page, ok, f->user);
+      if (f->locked) unlock(&f->lock);
+   }
+   free(page);
+}
+
+static void subsFetchThread(uint64_t arg)
+{
+   subsFetchLoop((SubsFetch *)(uintptr_t)arg);
+   exitThread();
+}
+
+// 1: cut short by a source swap. Without a thread (or a lock) the grid's worker asks for the pages itself, as before
+static int fetchSubsPages(const Subscription *channels, int count, const unsigned char *want, SubsPageDone done,
+                          void *user)
+{
+   SubsFetch f;
+   memset(&f, 0, sizeof f);
+   f.channels = channels;
+   f.count = count;
+   f.want = want;
+   f.done = done;
+   f.user = user;
+   f.locked = createLock(&f.lock) == 0;
+   sys_ppu_thread_t tids[SUBS_FETCHERS];
+   int started = 0;
+   for (int i = 0; f.locked && i < SUBS_FETCHERS; i++)
+      if (spawnJoinableThread(&tids[started], subsFetchThread, (uint64_t)(uintptr_t)&f, THREAD_PRIORITY_DEFAULT,
+                              THREAD_STACK_SIZE_64KB, "yt-subs") == 0) started++;
+   if (!started) {
+      if (f.locked) { destroyLock(&f.lock); f.locked = 0; }
+      subsFetchLoop(&f);
+   }
+   for (int i = 0; i < started; i++) joinThread(tids[i]);
+   if (f.locked) destroyLock(&f.lock);
+   return f.aborted;
+}
+
 // The Subscriptions tab lists the CHANNELS you follow, one tile each, rather than merging their videos into
 // a single feed - a feed like that buries a channel you just subscribed to among everything else, which is
 // exactly how a new subscription looks like it did not register. X opens a tile's channel.
@@ -213,6 +318,17 @@ static int      pageMaxW;   // the widest the page counter can get; the top hint
 // channel whose fetch fails still gets a tile, built from the name stored when it was subscribed, so a
 // subscription is never invisible. Bails if the source was swapped away mid-fetch (one request per channel),
 // so switching category stays snappy.
+// (V3.1.1 Test 29) a channel's page, the fetchers': its tile's title and latest upload, kept for the next run
+static void subsTileDone(int c, const SearchResults *page, int ok, void *user)
+{
+   SearchResult *item = &((SearchResults *)user)->items[c];
+   if (!ok) return;   // keep the stored name - and ask again next time
+   if (page->channelName[0]) strCopy(item->title, sizeof item->title, page->channelName);
+   if (page->count > 0)   // (V3.0.0) the tile is the channel's picture (its page gave it); the latest upload in words
+      snprintf(item->author, sizeof item->author, tr("Latest: %s"), page->items[0].title);
+   storeSubsTile(item->channelId, item->title, item->author, sys_time_get_system_time());
+}
+
 static int fetchSubscriptionChannels(SearchResults *out)
 {
    memset(out, 0, sizeof *out);
@@ -221,25 +337,32 @@ static int fetchSubscriptionChannels(SearchResults *out)
    if (!channels) return -1;
    int channelCount = getSubscriptionList(channels, MAX_SUBSCRIPTIONS);
    if (channelCount <= 0) { free(channels); return -1; }   // 0 = none, -1 = unreadable; neither is a feed
+   if (channelCount > MAX_SEARCH_RESULTS) channelCount = MAX_SEARCH_RESULTS;
+   if (subsTilesStale) { subsTilesStale = 0; subsTileCount = 0; }   // (Test 29) the words of another language
 
-   SearchResults *page = (SearchResults *)malloc(sizeof *page);
-   int aborted = 0;
-   for (int c = 0; c < channelCount && out->count < MAX_SEARCH_RESULTS; c++) {
-      if (gridStopRequested(&home.grid)) { aborted = 1; break; }
-
-      SearchResult *item = &out->items[out->count++];
+   // (Test 29) every tile from its stored name, or from the last run's page if that is younger than SUBS_TILE_TTL_US;
+   // the rest are asked for, SUBS_FETCHERS at a time
+   unsigned char want[MAX_SUBSCRIPTIONS];
+   uint64_t startUs = sys_time_get_system_time();
+   int asked = 0;
+   for (int c = 0; c < channelCount; c++) {
+      SearchResult *item = &out->items[c];
       memset(item, 0, sizeof *item);
       strCopy(item->channelId, sizeof item->channelId, channels[c].id);
       strCopy(item->title, sizeof item->title, channels[c].name[0] ? channels[c].name : channels[c].id);
-
-      if (!page || getChannelVideos(channels[c].id, NULL, page) != 0) continue;   // keep the stored name
-      if (page->channelName[0]) strCopy(item->title, sizeof item->title, page->channelName);
-      if (page->count > 0)   // (V3.0.0) the tile is the channel's picture (its page gave it); the latest upload in words
-         snprintf(item->author, sizeof item->author, tr("Latest: %s"), page->items[0].title);
+      const SubsTile *tile = findSubsTile(channels[c].id);
+      want[c] = !tile || startUs - tile->fetchedUs > SUBS_TILE_TTL_US;
+      if (want[c]) { asked++; continue; }
+      strCopy(item->title, sizeof item->title, tile->title);
+      strCopy(item->author, sizeof item->author, tile->latest);
    }
-   free(page);
+   out->count = channelCount;
+   int aborted = asked ? fetchSubsPages(channels, channelCount, want, subsTileDone, out) : 0;
    free(channels);
    out->continuation[0] = 0;   // the list is however many channels you follow - there is no next page
+   logInfo("[home] subscriptions: %d channels in %d ms - %d asked for, %d from the last 15 minutes%s\n", channelCount,
+           (int)((sys_time_get_system_time() - startUs) / 1000ull), asked, channelCount - asked,
+           aborted ? ", cut short" : "");
    // a run that was cut short is reported as a failure, not as a short list: a partial list would be shown
    // and then cached as authoritative, permanently missing whichever channels never got their turn.
    if (aborted) return -1;
@@ -355,6 +478,39 @@ static int uploadAgeSeconds(const SearchResult *video)
 // Signed in, it is the account's subscription feed instead (homeFetch), which YouTube orders itself.
 static int uploadAges[MAX_SEARCH_RESULTS];   // the grid worker's, beside the items it fills: one fetch runs at a time
 
+// (V3.1.1 Test 29) a channel's page, the fetchers': its videos into the newest MAX_SEARCH_RESULTS
+typedef struct {
+   SearchResults      *out;
+   const Subscription *channels;
+   int                 read, found;
+} SubsUploads;
+
+static void subsUploadsDone(int c, const SearchResults *page, int ok, void *user)
+{
+   SubsUploads *u = (SubsUploads *)user;
+   SearchResults *out = u->out;
+   if (!ok) return;
+   u->read++;
+   const char *name = page->channelName[0] ? page->channelName : u->channels[c].name;
+   for (int i = 0; i < page->count; i++) {
+      SearchResult video = page->items[i];
+      if (!video.videoId[0]) continue;
+      u->found++;
+      if (!video.channelId[0]) strCopy(video.channelId, sizeof video.channelId, u->channels[c].id);
+      if (!video.author[0] && name[0]) strCopy(video.author, sizeof video.author, name);
+      int age = uploadAgeSeconds(&video), slot = out->count;
+      if (slot == MAX_SEARCH_RESULTS) {   // full: it takes the oldest one's place, if it is newer
+         slot = 0;
+         for (int k = 1; k < out->count; k++) if (uploadAges[k] > uploadAges[slot]) slot = k;
+         if (age >= uploadAges[slot]) continue;
+      } else {
+         out->count++;
+      }
+      out->items[slot] = video;
+      uploadAges[slot] = age;
+   }
+}
+
 static int fetchSubscriptionUploads(SearchResults *out)
 {
    memset(out, 0, sizeof *out);
@@ -362,34 +518,14 @@ static int fetchSubscriptionUploads(SearchResults *out)
    if (!channels) return -1;
    int channelCount = getSubscriptionList(channels, MAX_SUBSCRIPTIONS);
    if (channelCount <= 0) { free(channels); return -1; }   // 0 = none, -1 = unreadable; neither is a feed
-   SearchResults *page = (SearchResults *)malloc(sizeof *page);
-   if (!page) { free(channels); return -1; }
 
-   int aborted = 0, read = 0, found = 0;
-   for (int c = 0; c < channelCount; c++) {
-      if (gridStopRequested(&home.grid)) { aborted = 1; break; }
-      if (getChannelVideos(channels[c].id, NULL, page) != 0) continue;
-      read++;
-      const char *name = page->channelName[0] ? page->channelName : channels[c].name;
-      for (int i = 0; i < page->count; i++) {
-         SearchResult video = page->items[i];
-         if (!video.videoId[0]) continue;
-         found++;
-         if (!video.channelId[0]) strCopy(video.channelId, sizeof video.channelId, channels[c].id);
-         if (!video.author[0] && name[0]) strCopy(video.author, sizeof video.author, name);
-         int age = uploadAgeSeconds(&video), slot = out->count;
-         if (slot == MAX_SEARCH_RESULTS) {   // full: it takes the oldest one's place, if it is newer
-            slot = 0;
-            for (int k = 1; k < out->count; k++) if (uploadAges[k] > uploadAges[slot]) slot = k;
-            if (age >= uploadAges[slot]) continue;
-         } else {
-            out->count++;
-         }
-         out->items[slot] = video;
-         uploadAges[slot] = age;
-      }
-   }
-   free(page);
+   // (Test 29) every channel's page, SUBS_FETCHERS at a time; videos of the same age now keep the order their pages came
+   unsigned char want[MAX_SUBSCRIPTIONS];
+   memset(want, 1, sizeof want);
+   SubsUploads u = { out, channels, 0, 0 };
+   uint64_t startUs = sys_time_get_system_time();
+   int aborted = fetchSubsPages(channels, channelCount, want, subsUploadsDone, &u);
+   int read = u.read, found = u.found, ms = (int)((sys_time_get_system_time() - startUs) / 1000ull);
    free(channels);
    if (aborted) return -1;
 
@@ -406,8 +542,8 @@ static int fetchSubscriptionUploads(SearchResults *out)
       uploadAges[j + 1] = age;
    }
    out->continuation[0] = 0;   // every channel's page is in: there is no next page
-   logInfo("[home] new videos: %d of %d channels read, %d videos, the newest %d of them shown\n", read, channelCount,
-           found, out->count);
+   logInfo("[home] new videos: %d of %d channels read in %d ms, %d videos, the newest %d of them shown\n", read,
+           channelCount, ms, found, out->count);
    return out->count > 0 ? 0 : -1;
 }
 
@@ -1022,6 +1158,7 @@ static void relabelHome(void)
    // the Subscriptions tiles carry the old language's "Latest: ..." in their own text: that page is fetched anew
    if (home.category != HOME_SUBS) cacheCurrent();
    categoryCached[HOME_SUBS] = 0;
+   subsTilesStale = 1;   // (V3.1.1 Test 29) the kept tiles too
    homeStartCategory = home.category;
    termHome();
    initHome();

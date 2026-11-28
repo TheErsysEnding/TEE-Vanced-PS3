@@ -11,6 +11,14 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 29 Subs** (2026-11-28): Subscriptions without an account load faster (GitHub issue #9).
+- Signed out, with 25 channels Subscriptions took 20 - 30 s to open: each channel's page (a reply of up to 700 KB) was
+  asked for after the other, and a subscribe threw the whole list away, so all of them came again. Signed in it is
+  one request for the account's list, which is why TEE's 25+ channels came at once.
+- Now four threads ask for the channel pages at the same time, and a channel's tile is kept for 15 minutes: a subscribe
+  or an unsubscribe asks for the channel that changed alone. New videos (every channel's uploads) asks four at a time
+  too. A new language drops the kept tiles, as their "Latest: ..." is in its words.
+
 **V3.1.1 Test 28 4K60** (2026-11-28): 4K60 in the app, higher thresholds for 1440p and 4K30.
 - TEE (to the VP9 project): "baut erstmal die tee vanced app mit 4k60fps und hebt ggf für 1440p60 fps und 4k30 fps die
   hemschwelle an bezüglich dem fallback".
