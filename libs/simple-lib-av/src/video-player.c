@@ -177,7 +177,11 @@ typedef struct {
 // (V3.1.1 Test 16) TEE VP9 0.4.6: the same sums hold for every frame, a key frame or not - a large inter frame (a hidden
 // alt-ref with film grain: the Blackmagic film's 1579296 bytes with 11.6 MB of records stopped 0.4.5) gets what it may
 // need too. (V3.1.1 Test 19 / 21) The RSX part is out of the build
-#define VP9_KEY_FRAME_BYTES_4K       1536000u
+// (V3.1.1 Test 30) TEE: "Grenze auf 1,9 MB". The VP9 project, from its reference streams: large 4K key frames have
+// 7.2 - 7.75 bytes of records a byte - 1.9 MB x 8.3 are 16.15 MB, within the tasks' 16.5 MB; the Blackmagic stream's
+// 2.02 MB key frame (14.9 MB of records) is bit-exact with the decoder's own pools. A block may be half the input
+// (10 MB at 4K30, 6 MB at 4K60): 3 MB and more. The forest's 2785 KB stays above it and goes to 1440p
+#define VP9_KEY_FRAME_BYTES_4K       1945600u
 #define VP9_KEY_FRAME_BYTES_4K_POOLS (900u << 10)
 // (V3.1.0 Test 5) 4K beside 1440p: the feeder keeps no more than this ahead of the clock once the picture runs. 4K's 10 MB of
 // input held ~6 s of a 17 Mbit/s stream: on TEE's console (2026-11-21) the safety net spoke 2.7 s into a 4K30 video the
