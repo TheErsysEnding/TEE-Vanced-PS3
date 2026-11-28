@@ -195,6 +195,11 @@ static const Vp9Setup VP9_SETUPS[] = { { 12, 0, 20, 0, 0 }, { 10, 0, 20, 0, 0 },
 // and 10 MB of input are 159 MB - about what 1440p's first setup takes (154 MB; 18 MB stayed free beside it on TEE's
 // console, Test 3) -, then the VP9 project's measured ones (7 pictures and 4 tasks 142 MB, 6 and 3 126 MB with 6 MB)
 static const Vp9Setup VP9_SETUPS_4K[] = { { 8, 4, 10, 0, 0 }, { 7, 4, 10, 0, 0 }, { 7, 4, 6, 0, 0 }, { 6, 3, 6, 0, 0 } };
+// (V3.1.1 Test 25) 4K at more than 40 frames a second (2160p60, the bench's 4k60): the VP9 project's measurement of
+// Costa Rica 4K60 with TEE VP9 0.4.10 on the SPEs alone in the video's own time - 8 pictures and 5 tasks 59.8 shown a
+// second of 59.94, at most 135 ms late (8 / 4: 59.4 and 249 ms, 7 / 4: 59.2 and 284 ms); 6 MB of input (blocks up to
+// 3 MB), 158.8 MB - less than 8 / 4 / 10
+static const Vp9Setup VP9_SETUPS_4K60[] = { { 8, 5, 6, 0, 0 }, { 8, 4, 6, 0, 0 }, { 7, 4, 6, 0, 0 } };
 // (V3.1.1 Test 7) the VP9 project's proposal for 4K on the SPEs alone: a 9th picture buffer in about the same memory -
 // pools of records of 6 MB an entropy SPE and 12 MB for the tasks (the decoder's own: 2 x 10 + 16.5 MB) and 6 MB of input
 // (the 2 s lead beside the lower stream takes about 4.5 MB of it): about 157.5 MB against 160. setVideoVp9Nine(1) tries
@@ -2094,6 +2099,10 @@ static int openVp9(VideoPlayer *player, VideoFrameAllocFn allocFrame)
       config.max_height = player->demuxer.height;
       setups = VP9_SETUPS_4K;
       setupCount = sizeof VP9_SETUPS_4K / sizeof VP9_SETUPS_4K[0];
+      if (player->demuxer.frameDurationNs && player->demuxer.frameDurationNs < VP9_COPY_MIN_FRAME_NS) {   // (Test 25)
+         setups = VP9_SETUPS_4K60;
+         setupCount = sizeof VP9_SETUPS_4K60 / sizeof VP9_SETUPS_4K60[0];
+      }
    } else if (player->demuxer.width > 0 && player->demuxer.height > 0 &&
               player->demuxer.width <= config.max_width && player->demuxer.height <= config.max_height) {
       config.max_width  = player->demuxer.width;

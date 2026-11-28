@@ -11,6 +11,15 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 25 4K60** (2026-11-28): a first try of 4K at 60 frames a second, in the bench only.
+- TEE: "können wir nicht sogar mittlerweile TEE Vanced auf 4k 60 fps mal ausprobieren?" The VP9 project measured Costa
+  Rica 4K60 (LXb3EKWsInQ from 2:30, 59.94 fps, 24.9 Mbit/s) with TEE VP9 0.4.10 on the SPEs alone in the video's own
+  time: 8 pictures and 5 tasks 59.8 shown a second, at most 135 ms late; 8 / 4 59.4 and 249 ms, 7 / 4 59.2 and 284 ms.
+- The bench's run option 4k60 keeps YouTube's 2160p60 (itag 315, VP9 profile 0 - not the HDR one) and plays it for that
+  run, with 1440p60 (308) beside it; TEE VP9 is opened for 4K above 40 frames a second with 8 / 5 / 6 first, then 8 / 4 /
+  6 and 7 / 4 / 6. Without the option 4K stays at up to 30 frames a second, as before.
+- No copy ahead at 60 frames a second (it copies up to 40).
+
 **V3.1.1 Test 24 VP9** (2026-11-28): TEE VP9 0.4.10.
 - 0.4.10 (the VP9 project's tag vp9-0.4.10, 40305cf, taken byte for byte, its sha256 list checked) has the third round of
   the entropy program (find_mv_refs without reloading, the inter context without jumps, the partition table a tile);
