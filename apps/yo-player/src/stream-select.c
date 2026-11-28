@@ -25,7 +25,7 @@ static int teeDecodableVideo(const StreamFormat *format)
 // DASH segments as mp4). It is played only when asked for - picked in the quality list, or a quality cap of 1440
 // saved by such a pick - never by Auto or for a download: with all 6 SPEs on the picture it has no sound.
 // (V3.1.0) 4K too: 2160p at 24 / 25 / 30 fps (itag 313) on TEE VP9 0.3.2, picked the same way
-static int allow4k60;   // (V3.1.1 Test 25) setStream4k60: the bench's 4k60
+static int allow4k60 = 1;   // (V3.1.1 Test 25) setStream4k60: the bench's 4k60; (Test 28) on - the app's 4K60
 void setStream4k60(int on) { allow4k60 = on != 0; }
 int isStream4k60Allowed(void) { return allow4k60; }
 

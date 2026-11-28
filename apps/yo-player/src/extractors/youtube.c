@@ -411,7 +411,8 @@ static void parseFormatArray(const char *arrayStart, const char *regionEnd, int 
       // ones (vp09.02, 10 bit) it refuses. Lower VP9 stays out: H.264 covers it, and every format kept takes an
       // array slot the AAC audio (listed after all the video) needs.
       // (V3.1.0) and 4K at 24 / 25 / 30 fps (itag 313) on TEE VP9 0.3.2 - not 4K60 (315): too heavy for the SPEs.
-      // (V3.1.1 Test 25) 4K60 too while the bench's 4k60 asks for it (TEE VP9 0.4.10: Costa Rica 4K60 59.8 a second)
+      // (V3.1.1 Test 25) 4K60 too while the bench's 4k60 asks for it (TEE VP9 0.4.10: Costa Rica 4K60 59.8 a second);
+      // (Test 28) always: TEE, "baut erstmal die tee vanced app mit 4k60fps"
       int isVp9 = strstr(mimeType, "webm") && (strstr(mimeType, "\"vp9\"") || strstr(mimeType, "vp09.00.")) &&
                   format->height > 1080 && ((format->height <= 1440 && format->width <= 2560) ||
                                             (format->height <= 2160 && format->width <= 3840 &&

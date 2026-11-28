@@ -11,6 +11,16 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 28 4K60** (2026-11-28): 4K60 in the app, higher thresholds for 1440p and 4K30.
+- TEE (to the VP9 project): "baut erstmal die tee vanced app mit 4k60fps und hebt ggf für 1440p60 fps und 4k30 fps die
+  hemschwelle an bezüglich dem fallback".
+- 2160p60 (itag 315, VP9 profile 0 - not HDR) is picked like every VP9 stream now: from the quality list or a saved cap,
+  never by Auto. TEE VP9 opens it with 8 pictures, 5 tasks and 6 MB of input; 1440p60 goes beside it, and the safety net
+  changes to it when the picture falls behind (Tests 25 - 27: on its own Costa Rica's 2160p60 stays about 100 ms behind).
+  The bench's 4k60 changes nothing any more.
+- The changes to the lower stream go by higher thresholds (the VP9 project's projection with 15 % headroom): 1440p
+  T_down / T_up 36 / 30 -> 45 / 38 Mbit/s, 4K with copy ahead (and 4K60) 28 / 23 -> 32 / 26.
+
 **V3.1.1 Test 27 4K60** (2026-11-28): copy ahead at 4K60, in the bench only.
 - Test 26: with TEE VP9 0.4.11 Costa Rica's 2160p60 is decoded at 59.4 pictures a second of the 59.94 - on average less
   than 1 % short, but without a cushion every slow frame is a picture again (194 not ready in time in 18 s).

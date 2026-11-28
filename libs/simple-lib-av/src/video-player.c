@@ -73,8 +73,12 @@ typedef struct {
 // 60.0 pictures a second, none late, its busiest 5 s at 36 Mbit/s - and LXb3EKWsInQ's busy scene, where 15 sent both to
 // 1080p (Test 5). 36 / 30, the VP9 project's M4.8: the start of that passage ("40.2 Mbit/s ahead") still goes 1080p for a
 // while; the safety net stays behind it
-#define VP9_DOWN_BPS_SPE   36000000.0
-#define VP9_UP_BPS_SPE     30000000.0
+// (V3.1.1 Test 28) TEE: "hebt ggf für 1440p60 fps und 4k30 fps die hemschwelle an bezüglich dem fallback". The VP9
+// project's projection from the console runs with TEE VP9 0.4.10 / 0.4.11 and 15 % headroom for the player: Elden Ring
+// (38 Mbit/s) 81 pictures a second, its entropy stage 10.95 ms a frame, which grows with the bytes - 60 a second with
+// headroom up to about 49 Mbit/s, the pixel stage 120 there. 45 / 38
+#define VP9_DOWN_BPS_SPE   45000000.0
+#define VP9_UP_BPS_SPE     38000000.0
 #define VP9_BEHIND_NS      150000000ll      // the safety net: the picture this far behind its sound ...
 #define VP9_BEHIND_US      1000000ull       // ... for this long - or two holds of the sound within VP9_HOLDS_US
 #define VP9_HOLDS_US       6000000ull
@@ -136,6 +140,7 @@ typedef struct {
 // (0.3.1, SPEs alone, 7 pictures, 4 tasks): a London rain walk at 18 Mbit/s 33.8 pictures a second, Costa Rica at 25
 // Mbit/s 31.3, a forest in wind at 22 Mbit/s 25.5, fireworks at 44 Mbit/s 14.6 - an ordinary 4K30 video holds, a
 // heavy one does not. A 60 fps video has no 4K30 stream (its 4K is 60 fps: 315), so it never comes here.
+// (V3.1.1 Test 28) It does now (TEE: "baut erstmal die tee vanced app mit 4k60fps"): VP9_SETUPS_4K60, 1440p60 beside it
 #define VP9_4K_ROWS         1472            // a stream taller (or wider than 2560) is 4K: the decoder is opened for its size
 // (V3.1.0 Test 6) T_down / T_up for 4K on the SPEs alone, from TEE's console: at ~17.5 Mbit/s 4K30 does not hold - a
 // Norway film (KLuTLF3x9sA / sTsjt8J4OmA, 17.6 Mbit/s) 23 of 30 pictures a second (the decoder 29.5 a second while busy, its
@@ -155,8 +160,12 @@ typedef struct {
 // nothing between 24 and 52 Mbit/s is measured: 28 keeps 15 % beside the forest. The console fed 20 - 32 Mbit/s in 5 s
 // windows with the decoder's input full 99 % of the time. With the RSX part (no copy there) or without copy ahead 4K keeps
 // 18 / 15
-#define VP9_DOWN_BPS_4K_AHEAD 28000000.0
-#define VP9_UP_BPS_4K_AHEAD   23000000.0
+// (V3.1.1 Test 28) ... TEE's word as above: the VP9 project's projection - ordinary 4K30 (the forest 22, London 18
+// Mbit/s) holds up to about 39 - 40 Mbit/s, the densest measured (the fireworks, 0.215 ms of entropy a KB instead of
+// 0.175) up to about 32. 32 / 26 - safe for all of it. 4K60 (Test 28) goes by these too: its limit is the pixel stage,
+// not the bitrate (Costa Rica, 25 Mbit/s, right at it, Tests 25 - 27) - the safety net takes it to 1440p60
+#define VP9_DOWN_BPS_4K_AHEAD 32000000.0
+#define VP9_UP_BPS_4K_AHEAD   26000000.0
 // A 4K key frame above this goes in 1440p. 0.3.x - 0.4.3 gave each of the two entropy SPEs 5 MB of a 4K frame's records
 // (about 7 times the block): 1200 KB. (V3.1.1 Test 13) TEE VP9 0.4.4 gives a key frame above 776 KB its SPE's whole pool
 // of records and the tasks' whole pool. The VP9 project's sum for the decoder's own pools at 4K (8 / 4 / 10, 7 / 4 / 10):

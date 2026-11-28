@@ -568,7 +568,7 @@ static void restoreSwitches(void)
    setVideoVp9Spes(getVp9Spes());
    setVideoVp9KeyAllRates(0);   // (V3.1.1 Test 16) no user setting: the bench's alone
    setVideoVp9InputMb(0);       // (V3.1.1 Test 17) the same
-   setStream4k60(0);            // (V3.1.1 Test 25) the same
+   setStream4k60(1);            // (V3.1.1 Test 25) the same - (Test 28) on, the app's 4K60
    setVideoVp9Copy60(0);        // (V3.1.1 Test 27) the same
 }
 
@@ -754,7 +754,7 @@ static void startRun(uint64_t now)
    setVideoVp9HighThreads(runThreads(run));
    setVideoVp9KeyAllRates(run->keysAll);
    setVideoVp9InputMb(run->inputMb);
-   setStream4k60(run->fourK60);
+   setStream4k60(1);            // (V3.1.1 Test 28) 4K60 is the app's: a job's 4k60 changes nothing any more
    setVideoVp9Copy60(run->copy60);
    setVideoVp9Spes(bench.play.vp9Spes);
 

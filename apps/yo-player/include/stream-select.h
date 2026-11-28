@@ -33,6 +33,7 @@ const StreamFormat *pickBestAudio(const StreamInfo *info);
 const StreamFormat *pickOpusAudio(const StreamInfo *info);
 
 // (V3.1.1 Test 25) the bench's 4k60 (TEE: "können wir nicht sogar mittlerweile TEE Vanced auf 4k 60 fps mal
-// ausprobieren?"): 2160p60 (itag 315, VP9 profile 0) kept and played for one run - otherwise 4K stays at up to 30 fps
+// ausprobieren?"): 2160p60 (itag 315, VP9 profile 0) kept and played for one run - otherwise 4K stays at up to 30 fps.
+// (Test 28) On from the start: TEE, "baut erstmal die tee vanced app mit 4k60fps" - 4K60 is the app's
 void setStream4k60(int on);
 int  isStream4k60Allowed(void);
