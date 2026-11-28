@@ -19,6 +19,14 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   run, with 1440p60 (308) beside it; TEE VP9 is opened for 4K above 40 frames a second with 8 / 5 / 6 first, then 8 / 4 /
   6 and 7 / 4 / 6. Without the option 4K stays at up to 30 frames a second, as before.
 - No copy ahead at 60 frames a second (it copies up to 40).
+- On TEE's console (228-40b00bb, 17:00 - 17:03, Costa Rica from 2:30 for 18 s, TEE VP9 0.4.10 with 8 / 5 / 6): 2160p60
+  alone does not hold. The decoder was busy all the time and made 58.5 pictures a second of the 59.94 (pixel stage
+  61.0 ms a frame, entropy 11.3 ms): the picture stayed about 100 ms behind, the sound waited 14 times (2.4 s in all),
+  and of each 5 s window's 300 pictures 220 - 260 reached the screen (71 late, 205 not ready in time) - twice the same.
+  With 1440p60 beside it the safety net went to 1440p60 at once (150.8 s) and back to 4K at 167.4 s: 1079 shown, none
+  late, 9 not ready in time. 1440p60 there alone: 1079 of 1079. The network kept up (24 - 25 Mbit/s fed).
+- So 4K60 stays off: on average the decoder is a few per cent short in the player, and copy ahead (a cushion of a few
+  pictures) cannot make up an average deficit. The bench's 4k60 stays for measuring it again with a faster TEE VP9.
 
 **V3.1.1 Test 24 VP9** (2026-11-28): TEE VP9 0.4.10.
 - 0.4.10 (the VP9 project's tag vp9-0.4.10, 40305cf, taken byte for byte, its sha256 list checked) has the third round of
