@@ -110,6 +110,7 @@ void setVideoVp9Copy(int mode);
 // about the same memory (the VP9 project's proposal); 0: 8 buffers first, as before. Process-wide, read at the open
 void setVideoVp9Nine(int on);
 void setVideoVp9InputMb(int mb);       // (V3.1.1 Test 17) the bench's input=: TEE VP9's input in MB, 0 the setup's
+void setVideoVp9Copy60(int on);        // (V3.1.1 Test 27) the bench's ahead60: copy ahead at 4K60 too
 void setVideoVp9KeyAllRates(int on);   // (V3.1.1 Test 16) 1440p's 2 MB key frames without copy ahead too (keys=all)
 // (V3.1.1 Test 7) VP9's decode thread and feeder at priority 1000 (TEE VP9's own thread's) instead of 1024 (1), or the
 // decode thread at 900 and the feeder at 1000 (2); 0 both at 1024. Read when a player is built

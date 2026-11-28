@@ -25,6 +25,7 @@
 // Every other line is a run, its words apart by spaces or tabs:
 //   <videoId> <startSec> <seconds> <quality> [nohybrid] [spes=5|6] [sync=flips|wall] [release=early|late]
 //   [display=copy|ahead|direct] [buffers=9|8] [threads=top|high|default] [r3] [seek=s] [keys=all] [input=mb] [4k60]
+//   [ahead60]
 //   [repeat=n]
 //   videoId    the video's 11-character id
 //   startSec   where it starts, in whole seconds (the player lands on the key frame at or before it)
@@ -162,6 +163,7 @@ typedef struct {
    int  keysAll;   // (V3.1.1 Test 16) keys=all: 1440p's 2 MB key frames without copy ahead too (setVideoVp9KeyAllRates)
    int  inputMb;   // (V3.1.1 Test 17) input=: TEE VP9's input in MB for the run (setVideoVp9InputMb), 0 the setup's
    int  fourK60;   // (V3.1.1 Test 25) 4k60: 2160p60 (itag 315) kept and played for the run (setStream4k60)
+   int  copy60;    // (V3.1.1 Test 27) ahead60: copy ahead at 4K above 40 frames a second too (setVideoVp9Copy60)
 } BenchRun;
 #define BENCH_SEEK_STEP_S 20.0f
 
@@ -468,6 +470,7 @@ static void readRun(int number, char *line, int *dropped)
       else if (strcmp(option, "r3") == 0)            run.r3 = 1;
       else if (strcmp(option, "keys=all") == 0)      run.keysAll = 1;   // (V3.1.1 Test 16)
       else if (strcmp(option, "4k60") == 0)          run.fourK60 = 1;   // (V3.1.1 Test 25)
+      else if (strcmp(option, "ahead60") == 0)       run.copy60 = 1;    // (V3.1.1 Test 27)
       else if (strncmp(option, "input=", 6) == 0 && readNumber(option + 6, &run.inputMb) && run.inputMb >= 1 &&
                run.inputMb <= 32) {
          // (V3.1.1 Test 17) the number is in
@@ -480,7 +483,7 @@ static void readRun(int number, char *line, int *dropped)
          // the number is in
       } else {
          logWarn("[bench] line %d: \"%.24s\" is no run option (nohybrid, spes=5|6, sync=flips|wall, release=early|late, display=copy|ahead|direct, buffers=9|8, threads=top|high|default, r3, "
-                 "seek=1..60, keys=all, input=1..32, 4k60, repeat=1..%d) - left out\n", number, option, MAX_RUNS);
+                 "seek=1..60, keys=all, input=1..32, 4k60, ahead60, repeat=1..%d) - left out\n", number, option, MAX_RUNS);
          return;
       }
    }
@@ -544,6 +547,10 @@ static void describeRun(char *out, int cap, int index)
       size_t used = strlen(out);
       if (used < (size_t)cap) snprintf(out + used, (size_t)cap - used, " 4k60");
    }
+   if (run->copy60) {   // (V3.1.1 Test 27)
+      size_t used = strlen(out);
+      if (used < (size_t)cap) snprintf(out + used, (size_t)cap - used, " ahead60");
+   }
    if (run->inputMb) {   // (V3.1.1 Test 17)
       size_t used = strlen(out);
       if (used < (size_t)cap) snprintf(out + used, (size_t)cap - used, " input=%d", run->inputMb);
@@ -562,6 +569,7 @@ static void restoreSwitches(void)
    setVideoVp9KeyAllRates(0);   // (V3.1.1 Test 16) no user setting: the bench's alone
    setVideoVp9InputMb(0);       // (V3.1.1 Test 17) the same
    setStream4k60(0);            // (V3.1.1 Test 25) the same
+   setVideoVp9Copy60(0);        // (V3.1.1 Test 27) the same
 }
 
 // ---- the job's start and end ----
@@ -747,6 +755,7 @@ static void startRun(uint64_t now)
    setVideoVp9KeyAllRates(run->keysAll);
    setVideoVp9InputMb(run->inputMb);
    setStream4k60(run->fourK60);
+   setVideoVp9Copy60(run->copy60);
    setVideoVp9Spes(bench.play.vp9Spes);
 
    char what[160], note[200];

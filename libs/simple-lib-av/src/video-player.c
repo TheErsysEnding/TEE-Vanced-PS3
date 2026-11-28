@@ -634,11 +634,19 @@ static uint32_t *vp9KeyLimit(const VideoPlayer *player)
 static int vp9KeyAllRates;
 void setVideoVp9KeyAllRates(int on) { vp9KeyAllRates = on != 0; }
 
+// (V3.1.1 Test 27) the bench's ahead60: copy ahead at 4K above 40 frames a second too (2160p60 with the bench's 4k60) -
+// its 6 surfaces and FRAME_SLOTS slots hold about 100 ms there. Otherwise copies go up to 40 frames a second
+static int vp9Copy60;
+void setVideoVp9Copy60(int on) { vp9Copy60 = on != 0; }
+static int vp9CopyRateOk(const VideoPlayer *player)
+{
+   return player->demuxer.frameDurationNs >= VP9_COPY_MIN_FRAME_NS || (vp9Copy60 && player->vp9Is4k);
+}
+
 // (V3.1.1 Test 15) the pictures go to the screen by copy ahead (isVideoFrameCopyWanted's rule: up to 40 frames a second)
 static int vp9CopiesAhead(const VideoPlayer *player)
 {
-   return player->vp9Copy == 2 && player->vp9 && haveDisplayHooks &&
-          player->demuxer.frameDurationNs >= VP9_COPY_MIN_FRAME_NS;
+   return player->vp9Copy == 2 && player->vp9 && haveDisplayHooks && vp9CopyRateOk(player);
 }
 
 // (V3.1.1 Test 13) ... and what holds for the setup TEE VP9 was opened with: 4K's 1.5 MB only with the decoder's own pools
@@ -1989,8 +1997,7 @@ void setVideoVp9HighThreads(int level) { vp9HighThreads = level == 2 ? 2 : level
 // of the decoder's memory
 int isVideoFrameCopyWanted(VideoPlayer *player)
 {
-   if (!player || !player->vp9Copy || !player->vp9 || !haveDisplayHooks ||
-       player->demuxer.frameDurationNs < VP9_COPY_MIN_FRAME_NS) return 0;
+   if (!player || !player->vp9Copy || !player->vp9 || !haveDisplayHooks || !vp9CopyRateOk(player)) return 0;
    return player->vp9Copy;
 }
 

@@ -11,6 +11,12 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 27 4K60** (2026-11-28): copy ahead at 4K60, in the bench only.
+- Test 26: with TEE VP9 0.4.11 Costa Rica's 2160p60 is decoded at 59.4 pictures a second of the 59.94 - on average less
+  than 1 % short, but without a cushion every slow frame is a picture again (194 not ready in time in 18 s).
+- The bench's run option ahead60 lets copy ahead work at 4K above 40 frames a second as well: its 6 surfaces and the
+  player's 8 slots hold about 100 ms at 60. Without the option copies go up to 40 frames a second, as before.
+
 **V3.1.1 Test 26 VP9** (2026-11-28): TEE VP9 0.4.11.
 - 0.4.11 (the VP9 project's tag vp9-0.4.11, 7282321, taken byte for byte, its sha256 list checked) is the pixel round for
   4K60: about 3 % fewer pixel cycles a 4K frame in the SPU emulator, half of it on the console; the entropy program,
