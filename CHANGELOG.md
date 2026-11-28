@@ -17,6 +17,10 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   the pixel program and tee_vp9.c are as in 0.4.9, the interface and the memory too. The VP9 project's module test on
   TEE's console against 0.4.9: Elden Ring + 3.7 % (its entropy stage - 3.9 %), the forest in 4K + 2.6 %, the fireworks
   + 2.0 %, London + 1.4 %, every picture bit-exact. (As text "0.4.10" sorts before "0.4.9"; the app only logs it.)
+- On TEE's console (226-8e524ef, 13:23 - 13:28, the SPEs alone, Test 23's list): the Blackmagic film from 1:40, the
+  forest at 1:00, the first Norway film and London in 4K, Elden Ring 1440p60 at 17:01 and nNBsYTzPxbc at 92 s none late
+  and none not ready in time. The entropy stage's time a frame against Test 23 4.4 - 5.8 % less (Norway 15.1 -> 14.2 ms,
+  Elden Ring 3.23 -> 3.07 ms); the pixel stage and the free memory as in Test 23.
 
 **V3.1.1 Test 23 VP9** (2026-11-28): TEE VP9 0.4.9.
 - 0.4.9 (the VP9 project's tag vp9-0.4.9, 1a4405c, taken byte for byte, its sha256 list checked) has a new entropy program
