@@ -18,6 +18,10 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
 - Now four threads ask for the channel pages at the same time, and a channel's tile is kept for 15 minutes: a subscribe
   or an unsubscribe asks for the channel that changed alone. New videos (every channel's uploads) asks four at a time
   too. A new language drops the kept tiles, as their "Latest: ..." is in its words.
+- In RPCS3, signed out with 9 channels (237-69b31e5): Subscriptions 1989 ms instead of 4.4 s (Test 21, one after the
+  other); after an unsubscribe and a subscribe on a channel's page and back, 0 ms - none asked for, all 9 from the last
+  15 minutes; New videos 9 of 9 channels in 1795 ms, 262 videos, newest first. 25 channels on the console, at about a
+  second a page, should take about 7 s instead of 25 the first time.
 
 **V3.1.1 Test 28 4K60** (2026-11-28): 4K60 in the app, higher thresholds for 1440p and 4K30.
 - TEE (to the VP9 project): "baut erstmal die tee vanced app mit 4k60fps und hebt ggf für 1440p60 fps und 4k30 fps die
