@@ -11,6 +11,13 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 26 VP9** (2026-11-28): TEE VP9 0.4.11.
+- 0.4.11 (the VP9 project's tag vp9-0.4.11, 7282321, taken byte for byte, its sha256 list checked) is the pixel round for
+  4K60: about 3 % fewer pixel cycles a 4K frame in the SPU emulator, half of it on the console; the entropy program,
+  tee_vp9.c, the interface and the memory are as in 0.4.10. The VP9 project's module test on TEE's console against
+  0.4.10: Costa Rica 4K + 1.5 %, London + 1.1 %, the forest + 0.6 %, 1440p + 0.9 to + 1.3 %; Costa Rica 4K60 in the
+  video's own time with 8 / 5 59.9 shown a second, at most 109 ms late (0.4.10: 59.8, 135 ms); every picture bit-exact.
+
 **V3.1.1 Test 25 4K60** (2026-11-28): a first try of 4K at 60 frames a second, in the bench only.
 - TEE: "können wir nicht sogar mittlerweile TEE Vanced auf 4k 60 fps mal ausprobieren?" The VP9 project measured Costa
   Rica 4K60 (LXb3EKWsInQ from 2:30, 59.94 fps, 24.9 Mbit/s) with TEE VP9 0.4.10 on the SPEs alone in the video's own
