@@ -323,3 +323,16 @@
 317	Kanalen
 318	Nieuwe video's
 319	Trage verbinding: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Alles
+321	Thema
+322	Klaar
+323	Algemeen
+324	Goud
+325	Bezig
+326	Bibliotheek
+327	VAN MIJ
+328	Afsluiten
+329	TEE Vanced afsluiten?
+330	Tabbladen
+331	De app sluit en je gaat terug naar de XMB.

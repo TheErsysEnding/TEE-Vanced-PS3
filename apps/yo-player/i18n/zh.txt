@@ -324,3 +324,16 @@
 317	频道
 318	新视频
 319	网络较慢：%dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	全部
+321	外观
+322	已完成
+323	常规
+324	金色
+325	进行中
+326	媒体库
+327	我的
+328	退出
+329	退出 TEE Vanced？
+330	标签页
+331	应用将关闭并返回 XMB。

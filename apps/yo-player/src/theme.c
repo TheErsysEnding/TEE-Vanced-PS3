@@ -10,6 +10,7 @@
 #include "dbg.h"                // logInfo / logError
 #include <string.h>             // strstr: spotting a themes.txt from an older version
 #include <stdio.h>              // snprintf: the runtime paths
+#include "settings.h"           // (Test 33) saveThemeSetting: Settings > Design
 
 // Paths are built at runtime from the directory migrateAppData settled on (see app-paths.h). Compiling
 // them from YO_DATA_DIR looked identical and was wrong: on this console that folder cannot be created, so
@@ -18,12 +19,50 @@ static char themesPath[96], themesBackup[96], settingsPath[96];
 
 #define SETTINGS_BUFFER 4096
 
-// TEE: the app's own palette. Since V3.0.0 it is ice blue on a deep blue-black (Variant B of TEE's three mockups,
-// 2026-11-11): the warm near-black with TEE orange of v1.0 - v2.0 ("Ember") went, because people took the app for,
-// or joked about it as, an adult site's look; it was meant as Black Ops 2's. The tokens are Ember's (UEBERGABE
-// 3.1/3.2) with the same jobs and the same lightness steps, only the hue changed: the accent is #38BDF8, the grounds
-// lean blue, the text is a cool off-white. The LIVE badge stays red and the letterbox black.
+// TEE: the app's own palette. Since V3.1.1 Test 33 it is gold on a warm black (TEE, 2026-11-29, after the mockups and
+// RPCS3 pictures of the night before: "füg das ein aber als standard design blau soll optional auswählbar sein"). The
+// gold leans yellow - hue about 43 degrees, never towards orange: the warm near-black with TEE orange of v1.0 - v2.0
+// ("Ember") went in V3.0.0 because people took the app for, or joked about it as, an adult site's look. The tokens are
+// Ember's (UEBERGABE 3.1/3.2) with the same jobs and the same lightness steps as the blue below: the accent is #E8C060,
+// the grounds lean warm, the text is an ivory white, the hairlines are gold. The LIVE badge stays red and the
+// letterbox black.
 static const Theme themeTee = {
+   .appBg            = 0xFF0B0A08,
+   .surface          = 0xFF231F17,
+   .accent           = 0xFFE8C060,
+   .focusBorder      = 0xFFE8C060,
+   .focusGlow        = 0x73E8C060,
+   .textPrimary      = 0xFFF7F1E3,
+   .textSecondary    = 0xFFCBBDA2,   // as close to primary as the blue's, for the TV (see the blue's note below)
+   .badgeFill        = 0xD60B0906,
+   .scrim            = 0xD90A0806,
+   .rowHighlight     = 0x33E8C060,
+   .seekTrack        = 0x4DF7F1E3,
+   .seekNotch        = 0xFF0B0A08,
+   .watchedThumbTint = 0xFF8C8C8C,
+   .surface1         = 0xFF15130F,
+   .surface3         = 0xFF2F291E,
+   .textTertiary     = 0xFFA39780,
+   .accentSoft       = 0x33E8C060,
+   .accentText       = 0xFFF5D88A,
+   .onAccent         = 0xFF1A1407,
+   .live             = 0xFFE5484D,
+   .knobGlow         = 0x80E8C060,
+   .hintFill         = 0x1FF7F1E3,
+   .hintFillOnVideo  = 0x24F7F1E3,
+   .chipOnVideo      = 0xB80D0B08,
+   .panelOnVideo     = 0xDB0D0B08,
+   .progressTrack    = 0x47F7F1E3,
+   .hairline         = 0x24E8C060,
+   .gradientBase     = 0xFF060504,
+   .letterbox        = 0xFF000000,
+   .focusThickness   = 4,
+};
+
+// TEE's blue of V3.0.0 - V3.1.1 Test 32 (Variant B of TEE's three mockups, 2026-11-11), now Settings > Design's other
+// choice ("tee-blue"): themes.txt carries it as a block of its own, and this copy stands in should that block be
+// missing. The accent is #38BDF8, the grounds lean blue, the text is a cool off-white.
+static const Theme themeTeeBlue = {
    .appBg            = 0xFF091117,
    .surface          = 0xFF162A35,
    .accent           = 0xFF38BDF8,
@@ -101,7 +140,7 @@ static const ThemeColorField COLOR_FIELDS[] = {
 // launch - the new look would simply never appear. initTheme treats such a file the way it treats one from before
 // the rebrand: copied to themes.txt.bak, then replaced. The marker is on the header's second line because the
 // check only reads the first 4 KB of the file. (V3.0.0: "ember-1" became "ice-1" with the blue palette.)
-#define THEMES_FILE_MARKER "palette: ice-1"
+#define THEMES_FILE_MARKER "palette: gold-1"   // (Test 33) "ice-1" became "gold-1": the [TEE] block is gold now
 
 static const char *THEMES_FILE_HEADER =
    "# TEE Vanced themes - edit over FTP; changes apply on the next launch.\n"
@@ -113,6 +152,37 @@ static const char *THEMES_FILE_HEADER =
    "# when you want transparency (AA comes last: 00 = clear, FF = solid). Every block inherits\n"
    "# TEE below, so a new one only has to list the colours it changes.\n"
    "\n"
+   "# TEE's blue (V3.0.0 - V3.1.1). Settings > Design picks it, or theme=tee-blue.\n"
+   "[TEE Blue]\n"
+   "appBg=#091117\n"
+   "surface=#162A35\n"
+   "accent=#38BDF8\n"
+   "focusBorder=#38BDF8\n"
+   "focusGlow=#38BDF873\n"
+   "textPrimary=#F0F7FB\n"
+   "textSecondary=#B0C2CF\n"
+   "badgeFill=#060B0FD6\n"
+   "scrim=#06090DD9\n"
+   "rowHighlight=#38BDF833\n"
+   "seekTrack=#F0F7FB4D\n"
+   "seekNotch=#091117\n"
+   "watchedThumbTint=#8C8C8C\n"
+   "surface1=#0F1B23\n"
+   "surface3=#1F3846\n"
+   "textTertiary=#8DA4B3\n"
+   "accentSoft=#38BDF833\n"
+   "accentText=#7DD3FC\n"
+   "onAccent=#04121A\n"
+   "live=#E5484D\n"
+   "knobGlow=#38BDF880\n"
+   "hintFill=#F0F7FB1F\n"
+   "hintFillOnVideo=#F0F7FB24\n"
+   "chipOnVideo=#0A141AB8\n"
+   "panelOnVideo=#0A141ADB\n"
+   "progressTrack=#F0F7FB47\n"
+   "hairline=#F0F7FB14\n"
+   "gradientBase=#05090D\n"
+   "letterbox=#000000\n\n"
    "# The palette this app shipped with before the rebrand. Select it with theme=youtube-classic.\n"
    "[YouTube Classic]\n"
    "appBg=#0F0F0F\n"
@@ -149,6 +219,19 @@ static ThemeRegistry registry;
 
 const Theme *activeTheme = &themeTee;
 
+#define BLUE_SLUG "tee-blue"   // (Test 33) Settings > Design's blue: the [TEE Blue] block, or themeTeeBlue
+static int designBlue;          // the blue is in use
+
+// (Test 33) a theme by its slug: a block of themes.txt, TEE's blue even without its block, else the built-in gold
+static void selectThemeSlug(const char *slug)
+{
+   int themeIndex = slug ? findThemeBySlug(&registry, slug) : -1;
+   designBlue = slug && strcmp(slug, BLUE_SLUG) == 0;
+   if (themeIndex >= 0)  activeTheme = (const Theme *)getRegisteredTheme(&registry, themeIndex);
+   else if (designBlue)  activeTheme = &themeTeeBlue;
+   else                  activeTheme = (const Theme *)getRegisteredTheme(&registry, 0);
+}
+
 // selects the theme settings.txt names; an absent or unknown name leaves the built-in in place.
 static void applySettingsTheme(void)
 {
@@ -158,8 +241,17 @@ static void applySettingsTheme(void)
    text[length] = '\0';
 
    const char *slug = findSettingValue(text, "theme");
-   int themeIndex = slug ? findThemeBySlug(&registry, slug) : -1;
-   if (themeIndex >= 0) activeTheme = (const Theme *)getRegisteredTheme(&registry, themeIndex);
+   if (slug) selectThemeSlug(slug);
+}
+
+int isDesignBlue(void) { return designBlue; }
+
+void setDesignBlue(int blue)
+{
+   const char *slug = blue ? BLUE_SLUG : "tee";
+   selectThemeSlug(slug);
+   if (saveThemeSetting(slug) != 0) logError("[theme] theme=%s not saved - it applies until the app closes\n", slug);
+   else logInfo("[theme] Settings > Design: %s\n", slug);
 }
 
 void initTheme(void)

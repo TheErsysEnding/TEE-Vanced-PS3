@@ -17,6 +17,7 @@
 #include "i18n.h"                    // (V3.1.0) tr, and the language in use with its flag
 #include "storage.h"
 #include "settings.h"            // the content region: its name for the Region row
+#include "theme.h"               // (Test 33) isDesignBlue / setDesignBlue: the Design row
 #include "app-paths.h"      // APP_VERSION
 #include "update-check.h"        // (V3.0.0 Test 12) a newer release, under the version
 #include "sponsorblock.h"        // SponsorCategory + getSponsorCategoryName/Color
@@ -139,6 +140,9 @@
 #define LANG_FLAG_W      48
 #define LANG_FLAG_H      32
 #define LANG_FLAG_GAP    18
+// (V3.1.1 Test 33) the Design row under the language's, one row pitch on: its name, and Gold or Blue on one lit segment
+// at the card's right edge (as Region's value), as wide as the longer word needs - at most half the card
+#define DESIGN_SEG_MIN_W 100
 
 // The words on the controls are rendered once in white and tinted when drawn (as the rail's names are):
 // a segment's word takes three colours by state, and re-colouring a label would rasterise it again.
@@ -149,6 +153,7 @@
 // toggle: X opens its picker.
 enum {
    ROW_LANGUAGE,   // (V3.1.0) in the card under About
+   ROW_DESIGN,     // (V3.1.1 Test 33) ... and under it: Gold or Blue
    ROW_AUTOPLAY,
    ROW_REGION,
    ROW_SKIP_FIRST,
@@ -163,7 +168,8 @@ static Label       rowLabels[ROW_COUNT][2];       // each option's name at 700 [
 static Label       segmentLabels[SEG_COUNT][2];   // Skip / Ask / Keep in white, at 700 [0] and 800 [1]
 static Label       switchLabels[2];               // "Off" [0] / "On" [1] in white
 static Label       regionLabel;                   // the country in use, in white at 800 like a lit segment's word
-static Label       languageHeading;               // (V3.1.0) the Language card's title
+static Label       languageHeading;               // (V3.1.0) the Language card's title (Test 33: "General")
+static Label       designLabels[2];               // (Test 33) "Gold" [0] / "Blue" [1] in white at 800, as Region's
 static GfxTexture  languageFlag;                  // ... and the flag of the language in use
 static UiHints     hints;
 static ButtonRepeat navigateRepeat;
@@ -178,6 +184,7 @@ static struct {
    int regionSegW;        // the Region value's segment: the longest country name and its padding
    int languageY, languageCardH;   // (V3.1.0) the Language card's top and height
    int segW, rowPitch;             // (V3.1.0) a segment's width, the skip rows' pitch
+   int designSegW;                 // (Test 33) the Design value's segment
    unsigned languageSeen;          // (V3.1.0) the language the labels are in (i18nRevision)
    uint32_t boxEdge;      // the hairline blended over surface-1, opaque
 } state;
@@ -253,12 +260,13 @@ static void layOut(void)
    state.noteBaseline = state.linkBaseline + NOTE_GAP;
    state.cardH        = lastBaselineOf(&noteLabel, state.noteBaseline) + CARD_PAD_BOTTOM - BODY_Y;
    state.languageY     = BODY_Y + state.cardH + LANG_CARD_GAP;
-   state.languageCardH = LANG_ROW_DY + ROW_H + LANG_CARD_BOTTOM;
+   state.languageCardH = LANG_ROW_DY + ROW_PITCH_MAX + ROW_H + LANG_CARD_BOTTOM;   // (Test 33) two rows
 }
 
 static int rowY(int row)
 {
    if (row == ROW_LANGUAGE) return state.languageY + LANG_ROW_DY;
+   if (row == ROW_DESIGN)   return state.languageY + LANG_ROW_DY + ROW_PITCH_MAX;   // (Test 33)
    if (row == ROW_AUTOPLAY) return state.autoplayY;
    if (row == ROW_REGION)   return state.regionY;
    return state.categoryY + (row - ROW_SKIP_FIRST) * ROW_PITCH;
@@ -313,7 +321,7 @@ static void initSettings(void)
    uiInitLabel(&playbackLabel, HEADING_WEIGHT, 0, 0, AUTO, HEADING_SIZE, activeTheme->textPrimary, TEXT_NOWRAP, tr("Playback"));
    uiInitLabel(&sponsorLabel,  HEADING_WEIGHT, 0, 0, AUTO, HEADING_SIZE, activeTheme->textPrimary, TEXT_NOWRAP, "SponsorBlock");
    uiInitLabel(&languageHeading, HEADING_WEIGHT, 0, 0, CARD_W - 2 * CARD_PAD_X, HEADING_SIZE, activeTheme->textPrimary,
-               TEXT_NOWRAP_ELLIPSIS, tr("Language"));
+               TEXT_NOWRAP_ELLIPSIS, tr("General"));   // (Test 33) the language and the design
    // one line across the panel (about 1050 px of the 1116 there are); wrapped rather than cut should a font
    // ever draw it wider, and the rows under it follow its height (layOut)
    uiInitLongLabel(&explainLabel, UI_BODY_WEIGHT, 0, 0, TEXT_RIGHT - TEXT_X, UI_BODY_SIZE, activeTheme->textSecondary,
@@ -342,6 +350,13 @@ static void initSettings(void)
    }
    if (state.segW > SEG_MAX_W) state.segW = SEG_MAX_W;
    state.rowPitch = ROW_PITCH_MAX;
+   // (Test 33) the Design value first: its width decides how much of the row its name may have
+   uiInitLabel(&designLabels[0], ROW_FOCUS_WEIGHT, 0, 0, AUTO, SEG_TEXT, TEXT_TINTABLE, TEXT_NOWRAP, tr("Gold"));
+   uiInitLabel(&designLabels[1], ROW_FOCUS_WEIGHT, 0, 0, AUTO, SEG_TEXT, TEXT_TINTABLE, TEXT_NOWRAP, tr("Blue"));
+   int designWord = designLabels[0].tt.tex.w > designLabels[1].tt.tex.w ? designLabels[0].tt.tex.w : designLabels[1].tt.tex.w;
+   state.designSegW = designWord + 2 * REGION_PAD;
+   if (state.designSegW < DESIGN_SEG_MIN_W) state.designSegW = DESIGN_SEG_MIN_W;
+   if (state.designSegW > (CARD_W - 2 * CARD_PAD_X) / 2) state.designSegW = (CARD_W - 2 * CARD_PAD_X) / 2;
    int nameW = GROUP_X - NAME_GAP - (TEXT_X + DOT_SIZE + DOT_GAP);
    for (int row = 0; row < ROW_SKIP_END; row++) {
       const char *name;
@@ -349,6 +364,10 @@ static void initSettings(void)
       if      (row == ROW_LANGUAGE) {   // (V3.1.0) the language's own name for itself, after its flag
          name  = i18nName(i18nIndex());
          width = CARD_W - 2 * CARD_PAD_X - LANG_FLAG_W - LANG_FLAG_GAP;
+      }
+      else if (row == ROW_DESIGN) {     // (Test 33) its name, short of its value
+         name  = tr("Design");
+         width = CARD_W - 2 * CARD_PAD_X - (state.designSegW + 2 * GROUP_PAD) - NAME_GAP;
       }
       else if (row == ROW_AUTOPLAY) name = tr("Autoplay next video");
       else if (row == ROW_REGION)   name = tr("Region");
@@ -421,6 +440,16 @@ static void updateSettings(void)
    if (isPadButtonPressed(PAD_BTN_CROSS)) {
       if (state.selected == ROW_REGION) { openRegionScreen(); return; }   // a list to pick from, not a toggle
       if (state.selected == ROW_LANGUAGE) { openLanguagePicker(0); return; }   // (V3.1.0) likewise
+      if (state.selected == ROW_DESIGN) {   // (Test 33) gold <-> blue, at once: this page anew in it, the rail too, and
+         setDesignBlue(!isDesignBlue());    // every page below it when it is next in front (i18nRelabelAll)
+         i18nRelabelAll();
+         int selected = state.selected;
+         termSettings();
+         initSettings();
+         state.selected = selected;
+         relabelSidebar();
+         return;
+      }
       toggleRow(state.selected);
    }
 }
@@ -561,6 +590,25 @@ static void drawLanguageCard(void)
    uiDrawLabelAt(name, x + LANG_FLAG_W + LANG_FLAG_GAP, uiLabelYForCenter(name, y, ROW_H));
 }
 
+// (V3.1.1 Test 33) the Design row in the same card: its name, and the design in use on one lit segment at the card's
+// right edge - surface-3 at rest, on the focused row the accent with the white ring, which is what X switches
+static void drawDesignRow(void)
+{
+   int x = CARD_X + CARD_PAD_X, y = rowY(ROW_DESIGN), focused = state.selected == ROW_DESIGN;
+   if (focused)
+      uiFillRounded(x - ROW_PLATE_OUT, y, CARD_W - 2 * CARD_PAD_X + 2 * ROW_PLATE_OUT, ROW_H, UI_RADIUS_ROW, activeTheme->hintFill);
+   const Label *name = &rowLabels[ROW_DESIGN][focused];
+   uiDrawLabelAt(name, x, uiLabelYForCenter(name, y, ROW_H));
+   int segW = state.designSegW, groupW = segW + 2 * GROUP_PAD, groupX = CARD_X + CARD_W - CARD_PAD_X - groupW;
+   int groupY = y + (ROW_H - GROUP_H) / 2, segX = groupX + GROUP_PAD, segY = groupY + GROUP_PAD;
+   uiFillRounded(groupX, groupY, groupW, GROUP_H, UI_RADIUS_ROW, activeTheme->appBg);
+   uiFillRounded(segX, segY, segW, SEG_H, SEG_RADIUS, focused ? activeTheme->accent : activeTheme->surface3);
+   const Label *word = &designLabels[isDesignBlue() ? 1 : 0];
+   drawTinted(word, segX + (segW - word->tt.tex.w) / 2, uiLabelYForCenter(word, segY, SEG_H),
+              focused ? activeTheme->onAccent : activeTheme->textPrimary);
+   if (focused) uiDrawFocusRing(segX, segY, segW, SEG_H, UI_RING_SEGMENT, activeTheme->textPrimary);
+}
+
 static void drawPanel(void)
 {
    drawBox(PANEL_X, BODY_Y, PANEL_W, state.panelH);
@@ -581,6 +629,7 @@ static void drawSettings(void)
 
    drawCard();
    drawLanguageCard();   // (V3.1.0)
+   drawDesignRow();      // (V3.1.1 Test 33)
    drawPanel();
    // bottom left, under the About card, where the Ember settings design (Bild 3) puts this screen's hints
    uiDrawHints(&hints, CONTENT_X, UI_HINTS_BOTTOM_Y, UI_ALIGN_LEFT);
@@ -606,6 +655,8 @@ static void termSettings(void)
    freeLabel(&switchLabels[1]);
    freeLabel(&regionLabel);
    freeLabel(&languageHeading);
+   freeLabel(&designLabels[0]);   // (Test 33)
+   freeLabel(&designLabels[1]);
    if (languageFlag.offset) retireGfxTexture(&languageFlag);
    // no closeFont: the fonts belong to ui-fonts.c and every other screen is still drawing with them
 }

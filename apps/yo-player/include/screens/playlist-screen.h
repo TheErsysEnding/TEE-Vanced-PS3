@@ -17,6 +17,8 @@
 // Browse: onOpen receives the chosen playlist's index, onOpenAccount the chosen YouTube playlist's id and title -
 // either after the screen has popped itself.
 void openPlaylists(void (*onOpen)(int playlist), void (*onOpenAccount)(const char *id, const char *title));
+// (V3.1.1 Test 33) Browse as the Library's Playlists tab (home.c): the page's header with its tabs, and L1/R1 to them
+void openPlaylistsTab(void (*onOpen)(int playlist), void (*onOpenAccount)(const char *id, const char *title));
 
 // Choose: files `item` into whichever list is picked. Takes a copy - the caller's entry may be gone by the
 // time the pick happens.

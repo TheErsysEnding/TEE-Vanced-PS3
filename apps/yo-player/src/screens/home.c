@@ -25,6 +25,7 @@
 #include "app-paths.h"      // APP_VERSION, in that notice
 #include "screens/download-choice.h"   // R3: in which form to download
 #include "ps-button.h"
+#include "app.h"                // (Test 33) requestAppExit: the rail's Quit
 #include "ui/console-glyphs.h"
 #include "ui-fonts.h"           // the shared fonts, label helpers, text metrics
 #include "ui-draw.h"            // safe area, rounded panel, chips, focus ring, equal-width digits
@@ -197,6 +198,35 @@ static UiDigits pageDigits;                     // ... round the numbers, which 
 static Label    chipLabels[TREND_COUNT];        // Trending's categories, rendered white and tinted per state
 static Label    liveChipLabels[LIVE_COUNT];     // Live's, likewise
 static Label    subsChipLabels[2];              // (V3.1.1) Subscriptions': Channels, New videos
+
+// (V3.1.1 Test 33) the Library page (TEE's mockup B): Continue watching, Watch Later, Playlists and History as its tabs,
+// under one rail entry. Playlists is the list of the playlists (playlist-screen.c, opened as this page's tab); a
+// playlist picked there shows here, under its own name. L1/R1 walk these four, round.
+enum { LIB_CONTINUE, LIB_LATER, LIB_PLAYLISTS, LIB_HISTORY, LIB_COUNT };
+static const char *LibraryChipNames[LIB_COUNT] = { N_("Continue watching"), N_("Watch Later"), N_("Playlists"), N_("History") };
+static Label    libraryChipLabels[LIB_COUNT], libraryTitleLabel;
+static int      libraryTab = LIB_CONTINUE;      // the tab the rail's Library opens: the one on screen last
+static int      pendingLibraryStep;             // L1/R1 on the Playlists tab, for Home's next update (stepLibraryTab)
+
+// (Test 33) the Downloads page's tabs: everything, what is on its way (running or waiting), what is in. Each shows its
+// count, which the listing on the grid's worker finds (homeFetch) and the UI thread renders (refreshDownloadsChips).
+enum { DL_TAB_ALL, DL_TAB_RUNNING, DL_TAB_DONE, DL_TAB_COUNT };
+static const char *DownloadsChipNames[DL_TAB_COUNT] = { N_("All"), N_("In progress"), N_("Finished") };
+static Label    downloadsChipLabels[DL_TAB_COUNT];
+static int      downloadsTab;
+static volatile int downloadsCounts[DL_TAB_COUNT] = { -1, -1, -1 };   // -1 until the first listing
+static int      downloadsCountsShown[DL_TAB_COUNT];
+
+// (Test 33) a run of tabs after the title that fits before the top hint row (fitChipRun), as Live's has
+typedef struct { int pad, first, last; } ChipRun;
+static ChipRun  libraryRun, downloadsRun;
+static int      pendingQuit;                    // the notice asks whether to quit (the rail's Quit)
+#define L1_HINT 3                               // L1/R1's slots in the bottom hint row: "Tabs", not on For you
+#define R1_HINT 4
+
+static int libraryTabOf(int category);
+static void switchLibraryTab(int from, int delta);
+static void openLibraryPlaylists(void);
 static Label    noticeLabel;
 static UiHints  closeHints, confirmHints;       // the notice's answers: X Close, or X Unsubscribe / O Cancel
 static UiHints  interruptedHints;               // (V3.0.0) X Restart, Triangle Delete, O Later
@@ -572,7 +602,22 @@ static int homeFetch(const char *token, SearchResults *out, void *user)
    if (category == HOME_NEW)   // (V3.1.1) the account's feed of its channels' uploads, or the console's channels'
       return signedIn ? getAccountFeed(ACCOUNT_FEED_SUBSCRIPTIONS, token, out) : fetchSubscriptionUploads(out);
    if (category == HOME_CONTINUE)   return getContinueWatching(out) > 0 ? 0 : -1;
-   if (category == HOME_DOWNLOADS)  return listDownloads(out) > 0 ? 0 : -1;
+   if (category == HOME_DOWNLOADS) {   // (Test 33) the tab's part of the list, and every tab's count
+      listDownloads(out);
+      int running = 0;
+      for (int i = 0; i < out->count; i++) if (out->items[i].downloadState) running++;
+      downloadsCounts[DL_TAB_RUNNING] = running;
+      downloadsCounts[DL_TAB_DONE]    = out->count - running;
+      downloadsCounts[DL_TAB_ALL]     = out->count;
+      int tab = downloadsTab;
+      if (tab != DL_TAB_ALL) {
+         int kept = 0;
+         for (int i = 0; i < out->count; i++)
+            if ((out->items[i].downloadState != 0) == (tab == DL_TAB_RUNNING)) out->items[kept++] = out->items[i];
+         out->count = kept;
+      }
+      return out->count > 0 ? 0 : -1;
+   }
    if (category == HOME_WATCHLATER)
       return signedIn ? getAccountFeed(ACCOUNT_FEED_WATCH_LATER, token, out) : getWatchLater(out) > 0 ? 0 : -1;
    if (category == HOME_HISTORY)
@@ -705,15 +750,91 @@ static void fitLiveChips(void)
               last + 1, LIVE_COUNT, hintsTop.gap, padX);
 }
 
+// (Test 33) the Library's and the Downloads page's tabs: which page a category is a tab of, and its tab
+static int libraryTabOf(int category)
+{
+   if (category == HOME_CONTINUE)   return LIB_CONTINUE;
+   if (category == HOME_WATCHLATER) return LIB_LATER;
+   if (category == HOME_PLAYLIST)   return LIB_PLAYLISTS;   // a playlist picked on that tab
+   if (category == HOME_HISTORY)    return LIB_HISTORY;
+   return -1;
+}
+static int libraryCategory(int tab)   // -1: Playlists, a screen of its own
+{
+   return tab == LIB_CONTINUE ? HOME_CONTINUE : tab == LIB_LATER ? HOME_WATCHLATER : tab == LIB_HISTORY ? HOME_HISTORY : -1;
+}
+static int showsLibraryTabs(void) { return libraryTabOf(home.category) >= 0 && home.category != HOME_PLAYLIST; }
+
+static int chipsWidth(const Label *labels, int first, int last, int padX)
+{
+   int width = 0;
+   for (int c = first; c <= last; c++) width += labels[c].tt.tex.w + 2 * padX + (c > first ? CHIP_GAP : 0);
+   return width;
+}
+
+// (Test 33) fitLiveChips for any page's tabs, in the same order: the top hint row closes its gaps up, the chips their
+// padding, and last the header shows the longest run that holds the one on screen.
+static void fitChipRun(const Label *labels, int count, int active, ChipRun *run)
+{
+   int x = CONTENT_X + titleLabel.tt.tex.w + CHIP_TITLE_GAP, last = count - 1, padX = CHIP_PAD_X;
+   while (x + chipsWidth(labels, 0, last, padX) > hintsTopLeft() - TITLE_GAP && hintsTop.gap > HINT_MIN_GAP) {
+      int gap = hintsTop.gap - 2;
+      uiSetHintsGap(&hintsTop, gap < HINT_MIN_GAP ? HINT_MIN_GAP : gap);
+   }
+   int limit = hintsTopLeft() - TITLE_GAP;
+   while (x + chipsWidth(labels, 0, last, padX) > limit && padX > CHIP_PAD_MIN) padX--;
+   int first = 0;
+   if (x + chipsWidth(labels, 0, last, padX) > limit) {
+      first = last = active;
+      int longest = 0;
+      for (int from = 0; from <= active; from++) {
+         int to = count - 1;
+         while (to > active && x + chipsWidth(labels, from, to, padX) > limit) to--;
+         if (x + chipsWidth(labels, from, to, padX) <= limit && to - from + 1 > longest) {
+            longest = to - from + 1;
+            first = from;
+            last = to;
+         }
+      }
+      logWarn("[home] tabs: only %d-%d of %d fit (hint gap %d, chip padding %d)\n", first + 1, last + 1, count,
+              hintsTop.gap, padX);
+   }
+   run->pad = padX;
+   run->first = first;
+   run->last = last;
+}
+
+// the tabs of the page on screen, fitted after its title (Live's, the Library's, the Downloads page's)
+static void refitChips(void)
+{
+   if (isLiveCategory(home.category)) fitLiveChips();
+   if (showsLibraryTabs()) fitChipRun(libraryChipLabels, LIB_COUNT, libraryTabOf(home.category), &libraryRun);
+   if (home.category == HOME_DOWNLOADS) fitChipRun(downloadsChipLabels, DL_TAB_COUNT, downloadsTab, &downloadsRun);
+}
+
+// (Test 33) the Downloads tabs with their counts, "All  5": rendered again only when a count changed
+static void refreshDownloadsChips(void)
+{
+   int changed = 0;
+   for (int t = 0; t < DL_TAB_COUNT; t++) {
+      int count = downloadsCounts[t];
+      if (count < 0 || count == downloadsCountsShown[t]) continue;
+      downloadsCountsShown[t] = count;
+      char text[64];
+      snprintf(text, sizeof text, "%s  %d", tr(DownloadsChipNames[t]), count);
+      setLabelText(&downloadsChipLabels[t], text);
+      changed = 1;
+   }
+   if (changed && home.category == HOME_DOWNLOADS) refitChips();
+}
+
 static void setHeading(void)
 {
    char heading[128];
    if      (home.category == HOME_FORYOU)     snprintf(heading, sizeof heading, "%s", tr("For you"));
    else if (home.category == HOME_SUBS ||
             home.category == HOME_NEW)        snprintf(heading, sizeof heading, "%s", tr("Subscriptions"));   // + chips
-   else if (home.category == HOME_CONTINUE)   snprintf(heading, sizeof heading, "%s", tr("Continue watching"));
-   else if (home.category == HOME_WATCHLATER) snprintf(heading, sizeof heading, "%s", tr("Watch Later"));
-   else if (home.category == HOME_HISTORY)    snprintf(heading, sizeof heading, "%s", tr("History"));
+   else if (showsLibraryTabs())               snprintf(heading, sizeof heading, "%s", tr("Library"));   // (Test 33) + tabs
    else if (home.category == HOME_DOWNLOADS)  snprintf(heading, sizeof heading, "%s", tr("Downloads"));
    else if (home.category == HOME_PLAYLIST)
       snprintf(heading, sizeof heading, "%s", playlistIsAccount ? accountPlaylistTitle : getPlaylistName(openPlaylist));
@@ -732,16 +853,21 @@ static void setHeading(void)
    uiSetHintShown(&hintsBottom, 1, !subsAreChannels());   // L3, Add to playlist
    uiSetHintShown(&hintsTop, SQUARE_HINT, !subsAreChannels());
    uiSetHintCaption(&hintsTop, SQUARE_HINT, home.category == HOME_DOWNLOADS ? tr("To XMB") : tr("Watch Later"));
+   // (Test 33) L1/R1 walk the page's own tabs: For you has none
+   uiSetHintShown(&hintsBottom, L1_HINT, home.category != HOME_FORYOU);
+   uiSetHintShown(&hintsBottom, R1_HINT, home.category != HOME_FORYOU);
    listHintsMode = -1;   // (Test 15) the list's hints are set again for the new page (updateListHints)
    fitTitleWidth();   // after the captions: the row's new width decides how far the title may run
    // on the playlist tab the heading is the playlist's name - the user's text, so raw and checked for Manrope
    strCopy(currentHeading, sizeof currentHeading, heading);
    uiSetTextLabel(&titleLabel, UI_PAGE_TITLE_WEIGHT, heading);
-   if (isLiveCategory(home.category)) fitLiveChips();   // after the title: the chips start where it ends
+   refitChips();   // after the title: the chips start where it ends
 }
 
 static void loadCategory(void)
 {
+   int tab = libraryTabOf(home.category);   // (Test 33) the rail's Library comes back to the tab seen last
+   if (tab >= 0) libraryTab = tab;
    setHeading();
    if (isLiveCategory(home.category)) {   // never cached: what is on air changes by the minute
       home.liveLoadedUs = sys_time_get_system_time();
@@ -771,10 +897,7 @@ static SidebarItem itemForCategory(int category)
    if (category == HOME_FORYOU)     return SIDE_FORYOU;
    if (category == HOME_SUBS)       return SIDE_SUBS;
    if (category == HOME_NEW)        return SIDE_SUBS;   // (V3.1.1) Subscriptions' second chip
-   if (category == HOME_CONTINUE)   return SIDE_CONTINUE;
-   if (category == HOME_WATCHLATER) return SIDE_LATER;
-   if (category == HOME_HISTORY)    return SIDE_HISTORY;
-   if (category == HOME_PLAYLIST)   return SIDE_PLAYLISTS;
+   if (libraryTabOf(category) >= 0) return SIDE_LIBRARY;   // (Test 33) its tabs, and a playlist
    if (category == HOME_DOWNLOADS)  return SIDE_DOWNLOADS;
    return SIDE_TRENDING;
 }
@@ -789,9 +912,9 @@ static int categoryForItem(SidebarItem item)
    case SIDE_SUBS:     // (V3.1.1) the chip on screen, or the one that was on screen last
       if (home.category == HOME_SUBS || home.category == HOME_NEW) return home.category;
       return getSubscriptionsVideos() ? HOME_NEW : HOME_SUBS;
-   case SIDE_CONTINUE: return HOME_CONTINUE;
-   case SIDE_LATER:    return HOME_WATCHLATER;
-   case SIDE_HISTORY:  return HOME_HISTORY;
+   case SIDE_LIBRARY:  // (Test 33) the tab on screen, or the one on screen last (-1: the Playlists tab, a screen)
+      if (showsLibraryTabs()) return home.category;
+      return libraryCategory(libraryTab);
    case SIDE_DOWNLOADS: return HOME_DOWNLOADS;
    default:            return -1;
    }
@@ -948,23 +1071,27 @@ static void openSelectedChannel(const SearchResult *item)
    openChannelFor(&channel);
 }
 
-// L1/R1. Outside Live they walk the ring of the eight cached categories, Live not among them; on Live they walk
-// its six chips and never leave it. (V3.1.1) New videos, not cached, has its place in the ring all the same: right
-// after Subscriptions, as its second chip - and the one of the two reached last is what the star opens from then on.
+// L1/R1. (V3.1.1 Test 33) They walk the tabs of the page on screen, round, and never leave it - Trending's three, Live's
+// six, Subscriptions' two (the one reached last is what the star opens from then on), the Library's four, the Downloads
+// page's three; For you has none. Before Test 33 they walked one ring through every page, which TEE found too much of
+// a rattle ("das muss noch etwas strukturierter ablaufen").
 static void switchCategory(int delta)
 {
    cacheCurrent();
-   if (isLiveCategory(home.category))
-      home.category = HOME_LIVE_FIRST + (home.category - HOME_LIVE_FIRST + delta + LIVE_COUNT) % LIVE_COUNT;
-   else if (home.category == HOME_NEW)
-      home.category = delta > 0 ? HOME_SUBS + 1 : HOME_SUBS;
-   else if ((home.category == HOME_SUBS && delta > 0) || (home.category == HOME_SUBS + 1 && delta < 0))
-      home.category = HOME_NEW;
-   else {
-      if (home.category >= HOME_CAT_COUNT) home.category = delta > 0 ? HOME_CAT_COUNT - 1 : 0;   // Downloads
-      do home.category = (home.category + delta + HOME_CAT_COUNT) % HOME_CAT_COUNT;
-      while (home.category == HOME_FORYOU && !isAccountSignedIn());   // nothing to show there signed out
+   int category = home.category;
+   if (isLiveCategory(category))
+      home.category = HOME_LIVE_FIRST + (category - HOME_LIVE_FIRST + delta + LIVE_COUNT) % LIVE_COUNT;
+   else if (category < TREND_COUNT)
+      home.category = (category + delta + TREND_COUNT) % TREND_COUNT;
+   else if (category == HOME_SUBS || category == HOME_NEW)
+      home.category = category == HOME_SUBS ? HOME_NEW : HOME_SUBS;
+   else if (category == HOME_DOWNLOADS) {
+      downloadsTab = (downloadsTab + delta + DL_TAB_COUNT) % DL_TAB_COUNT;
+      loadCategory();
+      return;
    }
+   else if (libraryTabOf(category) >= 0) { switchLibraryTab(libraryTabOf(category), delta); return; }
+   else return;   // For you: one page
    if (home.category == HOME_SUBS || home.category == HOME_NEW) setSubscriptionsVideos(home.category == HOME_NEW);
    loadCategory();
 }
@@ -992,6 +1119,24 @@ static void onAccountPlaylistOpened(const char *id, const char *title)
    playlistIsAccount = 1;
    categoryCached[HOME_PLAYLIST] = 0;
    home.category = HOME_PLAYLIST;
+   loadCategory();
+}
+
+// (Test 33) the Library's Playlists tab: the list of the playlists, as a screen over Home that draws this page's
+// header (drawLibraryTabsHeader); what is picked there comes back as the page's feed (onPlaylistOpened)
+static void openLibraryPlaylists(void)
+{
+   libraryTab = LIB_PLAYLISTS;
+   openPlaylistsTab(onPlaylistOpened, onAccountPlaylistOpened);
+}
+
+// (Test 33) the Library's tab `delta` away from `from`, round: a feed of Home's, or the Playlists screen
+static void switchLibraryTab(int from, int delta)
+{
+   int tab = (from + delta + LIB_COUNT) % LIB_COUNT;
+   if (tab == LIB_PLAYLISTS) { openLibraryPlaylists(); return; }
+   cacheCurrent();
+   home.category = libraryCategory(tab);
    loadCategory();
 }
 
@@ -1040,7 +1185,7 @@ static void updateListHints(void)
                                            : subsAreChannels() ? tr("Open channel") : tr("Play"));
    fitTitleWidth();   // a new width drops the title's texture: rendered again here, as setHeading does
    uiSetTextLabel(&titleLabel, UI_PAGE_TITLE_WEIGHT, currentHeading);
-   if (isLiveCategory(home.category)) fitLiveChips();
+   refitChips();
 }
 
 // (Test 15) X on the details' Subscribe button: the channel of the selected video, followed or not - as Triangle does
@@ -1069,7 +1214,7 @@ static void initHome(void)
    uiAddHint(&hintsBottom, GLYPH_L3,        tr("Add to playlist"));
    uiAddHint(&hintsBottom, GLYPH_START,     tr("Settings"));
    uiAddHint(&hintsBottom, GLYPH_L1,        "");
-   uiAddHint(&hintsBottom, GLYPH_R1,        tr("Category"));
+   uiAddHint(&hintsBottom, GLYPH_R1,        tr("Tabs"));         // (Test 33) the page's own (R1_HINT)
    uiAddHint(&hintsBottom, GLYPH_L2,        "");
    uiAddHint(&hintsBottom, GLYPH_R2,        tr("Page"));
    uiAddHint(&hintsBottom, GLYPH_SELECT,    tr("PS button"));
@@ -1098,6 +1243,18 @@ static void initHome(void)
       uiInitLabel(&liveChipLabels[c], CHIP_WEIGHT, 0, 0, AUTO, CHIP_SIZE, TEXT_TINTABLE, TEXT_NOWRAP, tr(LiveNames[c]));
    for (int c = 0; c < 2; c++)   // (V3.1.1)
       uiInitLabel(&subsChipLabels[c], CHIP_WEIGHT, 0, 0, AUTO, CHIP_SIZE, TEXT_TINTABLE, TEXT_NOWRAP, tr(SubsChipNames[c]));
+   for (int t = 0; t < LIB_COUNT; t++)   // (Test 33) the Library's tabs and its title (the Playlists tab draws them too)
+      uiInitLabel(&libraryChipLabels[t], CHIP_WEIGHT, 0, 0, AUTO, CHIP_SIZE, TEXT_TINTABLE, TEXT_NOWRAP, tr(LibraryChipNames[t]));
+   uiInitLabel(&libraryTitleLabel, UI_PAGE_TITLE_WEIGHT, 0, 0, AUTO, UI_PAGE_TITLE_SIZE, activeTheme->textPrimary, TEXT_NOWRAP,
+               tr("Library"));
+   for (int t = 0; t < DL_TAB_COUNT; t++) {   // (Test 33) the Downloads tabs: their counts once the list is read
+      uiInitLabel(&downloadsChipLabels[t], CHIP_WEIGHT, 0, 0, AUTO, CHIP_SIZE, TEXT_TINTABLE, TEXT_NOWRAP, tr(DownloadsChipNames[t]));
+      downloadsCountsShown[t] = -1;
+   }
+   libraryRun.pad = downloadsRun.pad = CHIP_PAD_X;
+   libraryRun.first = downloadsRun.first = 0;
+   libraryRun.last = LIB_COUNT - 1;
+   downloadsRun.last = DL_TAB_COUNT - 1;
    home.liveChipPad   = CHIP_PAD_X;   // as designed until a Live heading works out what fits (fitLiveChips)
    home.liveChipFirst = 0;
    home.liveChipLast  = LIVE_COUNT - 1;
@@ -1176,12 +1333,25 @@ static int leftOpensRail(void)
    return gridSelectedIndex(&home.grid) % home.grid.cols == 0 && gridPageIndex(&home.grid) == 0;
 }
 
+// (Test 33) the rail's Quit: asked first. X quits the way the XMB's own "Quit Game" does (requestAppExit: the main
+// loop ends and everything is shut down in order), O stays.
+static void askQuit(void)
+{
+   char message[512];
+   snprintf(message, sizeof message, "%s\n%s", tr("Quit TEE Vanced?"), tr("The app closes and you are back in the XMB."));
+   showNotice(message);
+   uiSetHintCaption(&confirmHints, 0, tr("Quit"));
+   home.noticeIsConfirm = 1;
+   pendingQuit = 1;
+}
+
 // What a pick in the rail does - from Home's own rail, or handed over by a screen that was over Home
 // (updateRailOverScreen). Returns 1 when it loaded another category.
 static int actOnRailPick(int picked)
 {
    if      (picked == SIDE_SEARCH)    openSearchInput(NULL, onQueryEntered);
-   else if (picked == SIDE_PLAYLISTS) openPlaylists(onPlaylistOpened, onAccountPlaylistOpened);
+   else if (picked == SIDE_QUIT)      askQuit();   // (Test 33)
+   else if (picked == SIDE_LIBRARY && categoryForItem(SIDE_LIBRARY) < 0) openLibraryPlaylists();   // its Playlists tab
    else if (picked == SIDE_SETTINGS)  openSettingsScreen();
    else if (picked == SIDE_FORYOU && !isAccountSignedIn()) {   // For you needs the account: sign in first
       home.forYouAfterSignIn = 1;
@@ -1280,6 +1450,13 @@ static void updateHome(void)
       if (actOnSection(section)) home.pendingReload = 0;
       return;
    }
+   if (pendingLibraryStep) {   // (Test 33) L1/R1 on the Library's Playlists tab (stepLibraryTab)
+      int step = pendingLibraryStep;
+      pendingLibraryStep = 0;
+      switchLibraryTab(LIB_PLAYLISTS, step);   // to Watch Later or History: a feed of Home's, so nothing stale is left
+      home.pendingReload = 0;
+      return;
+   }
    if (pendingRailPick >= 0) {   // a pick from the rail of a screen that was over Home (updateRailOverScreen)
       int picked = pendingRailPick;
       pendingRailPick = -1;
@@ -1352,6 +1529,10 @@ static void updateHome(void)
             } else if (pendingCancelId[0]) {   // (V3.0.0) stopped: the page re-reads the list (revision)
                cancelDownload(pendingCancelId);
                pendingCancelId[0] = 0;
+            } else if (pendingQuit) {   // (Test 33) the rail's Quit, answered with X
+               pendingQuit = 0;
+               logInfo("[home] Quit picked in the rail: the app closes\n");
+               requestAppExit();
             } else {
                unsubscribeConfirmed();
             }
@@ -1359,7 +1540,7 @@ static void updateHome(void)
          return;
       }
       if (isPadButtonPressed(PAD_BTN_CIRCLE)) { home.noticeVisible = 0; home.noticeIsConfirm = 0; pendingDeleteId[0] = 0; pendingMoveId[0] = 0;
-                                                pendingCancelId[0] = 0; }
+                                                pendingCancelId[0] = 0; pendingQuit = 0; }
       return;
    }
 
@@ -1425,6 +1606,13 @@ static void updateHome(void)
    updateVideoGrid(&home.grid);
    // one line per page turn in dbg.txt: VRAM has to come back to the same level page after page
    if (gridPageIndex(&home.grid) != pageBefore) uiLogVram("home page turn");
+   if (home.category == HOME_DOWNLOADS) {   // (Test 33) the tabs' counts, and a tab with nothing on it looks again
+      refreshDownloadsChips();                // when a download lands or goes
+      if (gridStage(&home.grid) == GRID_EMPTY && getDownloadsRevision() != downloadsRevisionSeen && !gridBusy(&home.grid)) {
+         loadCategory();
+         return;
+      }
+   }
    if (gridStage(&home.grid) != GRID_READY) return;
 
    // the feed on screen now reflects these revisions - only at this point is a change really "seen"
@@ -1643,6 +1831,15 @@ static void drawSubsChips(int x)
    }
 }
 
+// (Test 33) the Library's or the Downloads page's tabs after the title: the run fitChipRun found room for
+static void drawChipRun(const Label *labels, const ChipRun *run, int active, int x)
+{
+   for (int c = run->first; c <= run->last; c++) {
+      if (labels[c].tt.tex.w <= 0) continue;
+      x += drawChip(&labels[c], x, run->pad, c == active) + CHIP_GAP;
+   }
+}
+
 // "Page 3 / 12+" with its right edge at `right`: the word and the "+" are labels, the numbers equal-width
 // digits, so turning a page re-renders nothing and the line does not wobble.
 static void drawPageCounter(int right)
@@ -1675,6 +1872,8 @@ static void drawHeader(void)
    if      (home.category < TREND_COUNT)     drawTrendingChips(chipsX);
    else if (isLiveCategory(home.category))   drawLiveChips(chipsX);
    else if (home.category == HOME_SUBS || home.category == HOME_NEW) drawSubsChips(chipsX);
+   else if (showsLibraryTabs()) drawChipRun(libraryChipLabels, &libraryRun, libraryTabOf(home.category), chipsX);   // (Test 33)
+   else if (home.category == HOME_DOWNLOADS) drawChipRun(downloadsChipLabels, &downloadsRun, downloadsTab, chipsX);
    if (gridStage(&home.grid) == GRID_READY) drawPageCounter(pageRight());
 
    Font *clockFont = uiGetFont(UI_WEIGHT_BOLD);
@@ -1701,8 +1900,10 @@ static void drawHome(void)
    if (isHomeListShown(&homeList)) drawHomeList(&homeList, &home.grid);   // (Test 15) over the cards, eased in and out
    if (!ready) {
       // where the cards will be, clear of the collapsed rail; under the panel while the menu is open
-      setLabelText(&statusLabel, gridStage(&home.grid) != GRID_EMPTY ? tr("Loading...") : home.category == HOME_DOWNLOADS
-                                 ? tr("No downloads yet - R3 on any video downloads it.") : tr("No results"));
+      // (Test 33) a tab of the Downloads page with nothing on it while the others have some: "No results"
+      setLabelText(&statusLabel, gridStage(&home.grid) != GRID_EMPTY ? tr("Loading...") : home.category == HOME_DOWNLOADS &&
+                                 downloadsCounts[DL_TAB_ALL] <= 0 ? tr("No downloads yet - R3 on any video downloads it.")
+                                 : tr("No results"));
       uiDrawLabelAt(&statusLabel, CONTENT_X, uiLabelYForBaseline(&statusLabel, STATUS_BASELINE));
    }
    drawHeader();
@@ -1851,11 +2052,34 @@ static void termHome(void)
    for (int c = 0; c < TREND_COUNT; c++) freeLabel(&chipLabels[c]);
    for (int c = 0; c < LIVE_COUNT; c++) freeLabel(&liveChipLabels[c]);
    for (int c = 0; c < 2; c++) freeLabel(&subsChipLabels[c]);
+   for (int t = 0; t < LIB_COUNT; t++) freeLabel(&libraryChipLabels[t]);   // (Test 33)
+   freeLabel(&libraryTitleLabel);
+   for (int t = 0; t < DL_TAB_COUNT; t++) freeLabel(&downloadsChipLabels[t]);
    freeLabel(&noticeLabel);
    uiTermHints(&closeHints);
    uiTermHints(&confirmHints);
    uiTermHints(&interruptedHints);
    // no closeFont: the fonts are shared (ui-fonts.h), and closing one would blank every label that uses it
+}
+
+// (Test 33) the Playlists tab (playlist-screen.c) draws the Library's header as Home does: the title and the four tabs,
+// Playlists lit. Home is under it on the stack, so the labels are there; that screen has no top hint row to make room
+// for, so every tab is drawn at its full padding.
+void drawLibraryTabsHeader(void)
+{
+   uiDrawLabelAt(&libraryTitleLabel, CONTENT_X, uiLabelYForCenter(&libraryTitleLabel, HEADER_Y, HEADER_H));
+   int x = CONTENT_X + libraryTitleLabel.tt.tex.w + CHIP_TITLE_GAP;
+   for (int t = 0; t < LIB_COUNT; t++) {
+      if (libraryChipLabels[t].tt.tex.w <= 0) continue;
+      x += drawChip(&libraryChipLabels[t], x, CHIP_PAD_X, t == LIB_PLAYLISTS) + CHIP_GAP;
+   }
+}
+
+// (Test 33) L1/R1 on the Playlists tab: every screen above Home goes, and Home's next update shows the tab beside it
+void stepLibraryTab(int delta)
+{
+   pendingLibraryStep = delta > 0 ? 1 : -1;
+   for (int i = 0; i < 16 && homeScreen.status != SCREEN_ACTIVE; i++) popScreen();
 }
 
 void openHome(void) { changeScreen(&homeScreen); }

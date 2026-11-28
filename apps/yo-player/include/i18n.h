@@ -35,6 +35,7 @@ I18nScript i18nScript(void);         // ... and its script
 int  setI18nIndex(int index);        // in use at once and saved as language=; 0 when it was unpacked and saved
 int  i18nWasChosen(void);            // language= is in the settings: not the first start
 unsigned i18nRevision(void);         // +1 with every change: a screen built before redoes its labels
+void     i18nRelabelAll(void);       // (V3.1.1 Test 33) +1 without a new language: a new design (Settings > Design)
 
 // the PNG of the language's flag (96x64), NULL if none
 const uint8_t *i18nFlag(int index, unsigned int *size);

@@ -113,6 +113,7 @@ int  i18nIndex(void) { return current; }
 I18nScript i18nScript(void) { return i18nScriptOf(current); }
 int  i18nWasChosen(void) { return chosen; }
 unsigned i18nRevision(void) { return revision; }
+void     i18nRelabelAll(void) { revision++; }   // (V3.1.1 Test 33) the labels take the new design's colours
 
 int setI18nIndex(int i)
 {

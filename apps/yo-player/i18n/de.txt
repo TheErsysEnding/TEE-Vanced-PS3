@@ -323,3 +323,16 @@
 317	Kanäle
 318	Neue Videos
 319	Langsame Verbindung: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Alle
+321	Design
+322	Fertig
+323	Allgemein
+324	Gold
+325	Läuft
+326	Bibliothek
+327	MEINS
+328	Beenden
+329	TEE Vanced beenden?
+330	Reiter
+331	Die App schließt sich und du bist zurück im XMB.

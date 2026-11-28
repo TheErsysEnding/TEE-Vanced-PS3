@@ -323,3 +323,16 @@
 317	Kênh
 318	Video mới
 319	Kết nối chậm: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Tất cả
+321	Chủ đề
+322	Đã xong
+323	Chung
+324	Vàng
+325	Đang tải
+326	Thư viện
+327	CỦA TÔI
+328	Thoát
+329	Thoát TEE Vanced?
+330	Thẻ
+331	Ứng dụng sẽ đóng và bạn quay lại XMB.

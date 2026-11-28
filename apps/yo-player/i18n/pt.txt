@@ -323,3 +323,16 @@
 317	Canais
 318	Vídeos novos
 319	Conexão lenta: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Todos
+321	Tema
+322	Concluídos
+323	Geral
+324	Dourado
+325	Em andamento
+326	Biblioteca
+327	MEUS
+328	Sair
+329	Sair do TEE Vanced?
+330	Abas
+331	O app fecha e você volta ao XMB.

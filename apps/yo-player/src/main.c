@@ -13,6 +13,7 @@
 #include "gfx.h"
 #include "theme.h"
 #include "pad.h"
+#include "ps-button.h"     // (V3.1.1 Test 33) updatePsButtonHold
 #include "audio.h"
 #include "font.h"
 #include "screen-manager.h"
@@ -109,6 +110,7 @@ int main(int argc, char **argv)
       appPoll();
       updateVideoExport();   // right after the sysutil pump, which is what delivers its results
       updatePad();
+      updatePsButtonHold();  // (V3.1.1 Test 33) SELECT held: the PS button, in every screen
       updateScreen();
       updateBench();         // (V3.1.0 Test 3) starts, reads and ends a bench job's runs; nothing without a job
 

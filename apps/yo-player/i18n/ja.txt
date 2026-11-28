@@ -324,3 +324,16 @@
 317	チャンネル
 318	新しい動画
 319	接続が遅いため %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	すべて
+321	デザイン
+322	完了
+323	一般
+324	金
+325	進行中
+326	ライブラリ
+327	マイ
+328	終了
+329	TEE Vanced を終了しますか？
+330	タブ
+331	アプリを終了して XMB に戻ります。

@@ -1,15 +1,16 @@
 #pragma once
 
 // theme.h - yo-player's palette as one runtime-swappable struct, so every colour the UI draws comes
-// from one place. The shipped theme is TEE's own palette - since V3.0.0 ice blue (#38BDF8) as the only accent
-// on a deep blue-black, Ember's tokens in another hue (v1.0 - v2.0 were warm near-black with TEE orange);
-// rounded shapes are white helper textures tinted with these colours (ui-draw.h).
+// from one place. The shipped theme is TEE's own palette - since V3.1.1 Test 33 gold (#E8C060) as the only accent
+// on a warm black, Ember's tokens in another hue once more (v1.0 - v2.0 were warm near-black with TEE orange,
+// V3.0.0 - Test 32 ice blue, which Settings > Design still offers); rounded shapes are white helper textures tinted
+// with these colours (ui-draw.h).
 //
 // Themes live in themes.txt in the app's data directory (getAppDataDir(), see app-paths.h), written on
 // first launch with the built-in [TEE] block so every key is visible to edit over FTP. Edit that block to
 // restyle the app, or add a [Name] block of your own and point settings.txt at it with "theme=<name>"
-// (lower case, spaces -> hyphens). There is no in-app theme switcher: colours are read at startup and
-// apply on next launch.
+// (lower case, spaces -> hyphens). (Test 33) Settings > Design switches between the two of TEE's own - gold
+// ("tee") and blue ("tee-blue") - at once: it saves theme= and the screens make their labels anew.
 
 #include <stdint.h>
 
@@ -63,3 +64,9 @@ extern const Theme *activeTheme;
 // themes.txt.bak - when it predates the current palette) and selects the theme settings.txt names. call
 // once at startup, after the VFS is up and before anything draws or rasterises a label.
 void initTheme(void);
+
+// (V3.1.1 Test 33) Settings > Design: 1 while TEE's blue is in use, else 0 (gold - or a theme of one's own that
+// settings.txt names). setDesignBlue selects gold or blue at once and saves it to settings.txt's theme=; the caller
+// has the screens make their labels anew (i18nRelabelAll, i18n.h), since a label keeps the colour it was made in.
+int  isDesignBlue(void);
+void setDesignBlue(int blue);

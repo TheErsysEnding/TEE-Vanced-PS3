@@ -323,3 +323,16 @@
 317	Csatornák
 318	Új videók
 319	Lassú kapcsolat: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Összes
+321	Téma
+322	Kész
+323	Általános
+324	Arany
+325	Folyamatban
+326	Könyvtár
+327	SAJÁT
+328	Kilépés
+329	Kilépsz a TEE Vancedből?
+330	Lapok
+331	Az alkalmazás bezárul, és visszatérsz az XMB-be.

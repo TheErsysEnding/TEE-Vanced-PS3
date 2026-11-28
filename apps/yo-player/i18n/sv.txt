@@ -323,3 +323,16 @@
 317	Kanaler
 318	Nya videor
 319	Långsam anslutning: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Alla
+321	Tema
+322	Klara
+323	Allmänt
+324	Guld
+325	Pågår
+326	Bibliotek
+327	MITT
+328	Avsluta
+329	Avsluta TEE Vanced?
+330	Flikar
+331	Appen stängs och du är tillbaka i XMB.

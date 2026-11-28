@@ -323,3 +323,16 @@
 317	Kanały
 318	Nowe filmy
 319	Wolne połączenie: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Wszystkie
+321	Motyw
+322	Ukończone
+323	Ogólne
+324	Złoty
+325	W toku
+326	Biblioteka
+327	MOJE
+328	Zakończ
+329	Zakończyć TEE Vanced?
+330	Karty
+331	Aplikacja się zamknie i wrócisz do XMB.

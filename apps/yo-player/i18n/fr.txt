@@ -323,3 +323,16 @@
 317	Chaînes
 318	Nouvelles vidéos
 319	Connexion lente : %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Tout
+321	Thème
+322	Terminés
+323	Général
+324	Or
+325	En cours
+326	Bibliothèque
+327	PERSO
+328	Quitter
+329	Quitter TEE Vanced ?
+330	Onglets
+331	L'appli se ferme et tu reviens au XMB.

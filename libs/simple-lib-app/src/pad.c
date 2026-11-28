@@ -192,6 +192,11 @@ int isPadButtonDown(PadButton button)
    return state == PAD_BUTTON_STATE_PRESSED || state == PAD_BUTTON_STATE_HELD;
 }
 
+void overridePadButtonState(PadButton button, PadButtonState state)   // (TEE Vanced V3.1.1 Test 33)
+{
+   if ((int)button >= 0 && (int)button < PAD_BUTTON_COUNT) buttonStates[button] = state;
+}
+
 int isPadButtonReleased(PadButton button)
 {
    return getPadButtonState(button) == PAD_BUTTON_STATE_RELEASED;

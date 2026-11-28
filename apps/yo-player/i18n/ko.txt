@@ -323,3 +323,16 @@
 317	채널
 318	새 동영상
 319	연결 느림: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	전체
+321	디자인
+322	완료
+323	일반
+324	금색
+325	진행 중
+326	보관함
+327	내 항목
+328	종료
+329	TEE Vanced를 종료할까요?
+330	탭
+331	앱이 종료되고 XMB로 돌아갑니다.

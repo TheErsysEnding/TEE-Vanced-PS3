@@ -323,3 +323,16 @@
 317	Kanallar
 318	Yeni videolar
 319	Yavaş bağlantı: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Tümü
+321	Tema
+322	Tamamlanan
+323	Genel
+324	Altın
+325	Sürüyor
+326	Kitaplık
+327	BENİM
+328	Çıkış
+329	TEE Vanced'den çıkılsın mı?
+330	Sekmeler
+331	Uygulama kapanır ve XMB'ye dönersin.

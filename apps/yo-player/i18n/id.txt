@@ -323,3 +323,16 @@
 317	Kanal
 318	Video baru
 319	Koneksi lambat: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Semua
+321	Tema
+322	Selesai
+323	Umum
+324	Emas
+325	Berjalan
+326	Koleksi
+327	MILIKKU
+328	Keluar
+329	Keluar dari TEE Vanced?
+330	Tab
+331	Aplikasi ditutup dan kamu kembali ke XMB.

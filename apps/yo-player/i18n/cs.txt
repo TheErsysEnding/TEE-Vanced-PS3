@@ -323,3 +323,16 @@
 317	Kanály
 318	Nová videa
 319	Pomalé připojení: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Vše
+321	Vzhled
+322	Hotové
+323	Obecné
+324	Zlatá
+325	Probíhá
+326	Knihovna
+327	MOJE
+328	Ukončit
+329	Ukončit TEE Vanced?
+330	Karty
+331	Aplikace se zavře a vrátíš se do XMB.

@@ -33,7 +33,8 @@ static const char *DEFAULT_SETTINGS =
    "\n"
    "theme=tee\n"
    "# which colour theme to start in - one of the [Name] blocks in themes.txt (lower case,\n"
-   "# spaces become hyphens). the shipped one is tee; youtube-classic is the old palette.\n"
+   "# spaces become hyphens). tee is the gold one, tee-blue the blue one\n"
+   "# (Settings > Design switches them); youtube-classic is the old palette.\n"
    "\n"
    "region=US\n"
    "# the country whose YouTube the lists come from: Trending and Live follow it, Search and Sports only\n"
@@ -529,6 +530,12 @@ int getLanguageSetting(char *code, int cap)
    if (cap <= 0) return 0;
    strCopy(code, cap, languageSetting);
    return languageSetting[0] != 0;
+}
+
+int saveThemeSetting(const char *slug)   // (V3.1.1 Test 33)
+{
+   if (!slug || !slug[0]) return -1;
+   return saveSetting("theme", slug);
 }
 
 int saveLanguageSetting(const char *code)

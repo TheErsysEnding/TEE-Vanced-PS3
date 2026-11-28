@@ -10,7 +10,7 @@
 7	Autoplay next video
 8	Back
 9	Cancel
-10	Category
+10	Category	*
 11	Change
 12	Channel
 13	Choose
@@ -30,7 +30,7 @@
 27	Interaction reminder
 28	Intro
 29	Keep
-30	Language
+30	Language	*
 31	Later
 32	Latest: %s
 33	Liked videos
@@ -320,3 +320,15 @@
 317	Channels
 318	New videos
 319	Slow connection: %dp
+320	All
+321	Design
+322	Finished
+323	General
+324	Gold
+325	In progress
+326	Library
+327	MINE
+328	Quit
+329	Quit TEE Vanced?
+330	Tabs
+331	The app closes and you are back in the XMB.

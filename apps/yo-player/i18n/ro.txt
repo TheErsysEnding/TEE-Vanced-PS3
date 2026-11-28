@@ -323,3 +323,16 @@
 317	Canale
 318	Videoclipuri noi
 319	Conexiune lentă: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Toate
+321	Temă
+322	Finalizate
+323	General
+324	Auriu
+325	În curs
+326	Bibliotecă
+327	ALE MELE
+328	Ieșire
+329	Ieși din TEE Vanced?
+330	File
+331	Aplicația se închide și revii în XMB.

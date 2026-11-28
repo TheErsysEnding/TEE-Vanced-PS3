@@ -47,6 +47,8 @@ int readEarlySetting(const char *key, char *value, int cap);
 // first start (the picker asks). saveLanguageSetting writes it: 0 saved, -1 not (UI thread).
 int getLanguageSetting(char *code, int cap);
 int saveLanguageSetting(const char *code);
+// (V3.1.1 Test 33) Settings > Design: theme= in settings.txt ("tee" the gold, "tee-blue" the blue); 0 when saved
+int saveThemeSetting(const char *slug);
 // settings.txt download-quality=1440|1080|xmb: the R3 page's last choice (0, 1, 2 - downloads.h DownloadQuality)
 int getDownloadQuality(void);
 int setDownloadQuality(int quality);

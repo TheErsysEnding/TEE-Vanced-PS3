@@ -37,3 +37,8 @@ typedef enum {
    HOME_SECTION_PLAYLISTS,
 } HomeSection;
 void showHomeSection(HomeSection section);
+
+// (V3.1.1 Test 33) the Library's Playlists tab, a screen over Home (playlist-screen.c): it draws the page's header -
+// "Library" and its four tabs, Playlists lit - and hands L1/R1 back, which takes it down and shows the tab beside it
+void drawLibraryTabsHeader(void);
+void stepLibraryTab(int delta);
