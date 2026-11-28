@@ -77,14 +77,14 @@
 //
 // [bench] run 3/8 tqE50cUXGCs 1021+60 q1440 hybrid sync=flips release=early spes=6: ok at 1086 s in 60.1 s
 //   | 2560x1440 59940 mHz vp9 | presents 3600 shown 3590 late 12 repeats 8 starved 3
-//   | flips 3596 missed 3 gaps25 3 gaps42 0 maxgap 41 ms | dec 643 frames 3610 pictures 3598 leftout 38 rsx 0 waits 0+0
+//   | flips 3596 missed 3 gaps25 3 gaps42 0 maxgap 41 ms | dec 643 frames 3610 pictures 3598 leftout 38 waits 0+0
 //   | holds 1 240 ms | down 2 up 2 safety 0 restarts 0 | mem 18 MB
 // - one line, integers only: the app's printf has no floating point. After the run itself: what it ended in, where the
 // video was then and how long the counting took by the clock; the stream (the last player's), its frame rate in mHz;
 // the player's presents, those with a new picture, the pictures dropped as late, the presents without a new one and
 // those with none ready at all; the screen's flips, the vblanks it showed a frame again for, the gaps over 25 and over
 // 41.7 ms and the longest (*); TEE VP9's pictures a second while busy (times 10, at the end), its frames, pictures,
-// frames left out, RSX frames and entropy + records waits; the sound's holds for the picture and how long they took;
+// frames left out and entropy + records waits; the sound's holds for the picture and how long they took;
 // the changes to the lower stream and back, the safety net's words, TEE VP9 opened anew; the user memory free once the
 // decoder was open. The stream, dec and mem are the player's at the end, everything else counts the window from the
 // baseline to the end.
@@ -139,7 +139,7 @@ static const char *const RESULT_NAMES[RESULT_COUNT] = { "ok", "ended", "failed",
 
 // the player's counters that count up (VideoPlayerCounters), as one array: what the window adds of each
 enum { C_PRESENTS, C_SHOWN, C_LATE, C_REPEATS, C_STARVED, C_HOLDS, C_HOLD_MS, C_TO_LOW, C_TO_HIGH, C_SAFETY, C_RESTARTS,
-       C_FRAMES, C_PICTURES, C_LEFT_OUT, C_RSX, C_ENTROPY_WAITS, C_RECORDS_WAITS,
+       C_FRAMES, C_PICTURES, C_LEFT_OUT, C_ENTROPY_WAITS, C_RECORDS_WAITS,
        // (V3.1.1 Test 5) TEE VP9 0.4's wait reasons (ms), the pictures the player held, the feeder's time (ms)
        C_WAIT_BUFFERS, C_WAIT_INPUT, C_IDLE, C_BUSY, C_PPU, C_WAIT_TASKS, C_WAIT_POOLS, C_WAIT_REFS, C_BUFFER_WAITS,
        C_REFS_FREED, C_REFS_LOST, C_HELD_SUM, C_HELD_SAMPLES, C_FEED_READ, C_FEED_LEAD, C_FEED_FULL, C_FEED_KB, C_FEED_PTS,
@@ -787,7 +787,6 @@ static void sampleRun(void)
    now[C_FRAMES] = counters.vp9Frames > 0 ? (uint32_t)counters.vp9Frames : 0;
    now[C_PICTURES] = counters.vp9Pictures > 0 ? (uint32_t)counters.vp9Pictures : 0;
    now[C_LEFT_OUT] = counters.vp9Skipped > 0 ? (uint32_t)counters.vp9Skipped : 0;
-   now[C_RSX] = counters.vp9RsxFrames > 0 ? (uint32_t)counters.vp9RsxFrames : 0;
    now[C_ENTROPY_WAITS] = counters.vp9EntropyWaits > 0 ? (uint32_t)counters.vp9EntropyWaits : 0;
    now[C_RECORDS_WAITS] = counters.vp9RecordsWaits > 0 ? (uint32_t)counters.vp9RecordsWaits : 0;
 #define BENCH_PLUS(value) ((value) > 0 ? (uint32_t)(value) : 0u)
@@ -874,9 +873,9 @@ static void endRun(int result, uint64_t now)
       used = addText(line, sizeof line, used, " | flips %u missed %u gaps25 %u gaps42 %u maxgap %u ms",
                      (unsigned)(flips.flips - on->flips.flips), (unsigned)missed, (unsigned)(flips.gaps25 - on->flips.gaps25),
                      (unsigned)(flips.gaps42 - on->flips.gaps42), (unsigned)((gapUs + 500) / 1000));
-      used = addText(line, sizeof line, used, " | dec %d frames %u pictures %u leftout %u rsx %u waits %u+%u",
+      used = addText(line, sizeof line, used, " | dec %d frames %u pictures %u leftout %u waits %u+%u",
                      c->vp9BusyFpsX10, (unsigned)total[C_FRAMES], (unsigned)total[C_PICTURES], (unsigned)total[C_LEFT_OUT],
-                     (unsigned)total[C_RSX], (unsigned)total[C_ENTROPY_WAITS], (unsigned)total[C_RECORDS_WAITS]);
+                     (unsigned)total[C_ENTROPY_WAITS], (unsigned)total[C_RECORDS_WAITS]);
       used = addText(line, sizeof line, used, " | holds %u %u ms | down %u up %u safety %u restarts %u | mem %d MB",
                      (unsigned)total[C_HOLDS], (unsigned)total[C_HOLD_MS], (unsigned)total[C_TO_LOW],
                      (unsigned)total[C_TO_HIGH], (unsigned)total[C_SAFETY], (unsigned)total[C_RESTARTS], c->memFreeMb);

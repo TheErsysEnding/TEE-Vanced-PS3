@@ -62,10 +62,8 @@ int main(int argc, char **argv)
    // app's alone, as setGfxShareMode leaves it uncalled
    if (initGfx(GFX_VSYNC_ON) != 0) return 1;
    // (V3.1.0 Test 3) the player paces display sync by the screen's vblanks and flips, and gives a picture back once the
-   // flip after it has happened. (V3.1.0 Test 4) ... and asks the display for TEE VP9's RSX part (gfx.h)
-   static const VideoDisplayHooks displayHooks = { getGfxNextFlipId, getGfxFlipsDone, getGfxVblanksMissed, isGfxRsxAllowed,
-                                                   isGfxRsxReadable, pauseGfxDrawing, resumeGfxDrawing, brakeGfxRsx,
-                                                   setGfxRsxActive };
+   // flip after it has happened
+   static const VideoDisplayHooks displayHooks = { getGfxNextFlipId, getGfxFlipsDone, getGfxVblanksMissed };
    setVideoDisplayHooks(&displayHooks);
    if (initAudio() != 0) return 1;
    if (initFont() != 0) return 1;

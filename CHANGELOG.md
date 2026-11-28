@@ -11,6 +11,15 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 21 SPE** (2026-11-28): the player's code for the RSX part goes too.
+- Test 19 took TEE VP9's RSX part out of the build and its switches away; the player's code for it could no longer run:
+  its setups, the latch that trusted it, the fail-over that built a player anew without it, the screen's pause and the
+  RSX's drain around tvp9_close, its thresholds, the display hooks it asked (rsxAllowed, isMapped, pause, resume, brake,
+  rsxActive), setVideoVp9Rsx, setVideoVp9RsxTest and didVideoPlayerFailOnRsx. The bench's line has no "rsx" count any
+  more, the player's 10 s line no rsx_frames.
+- Left for a clean-up with TEE: the display's shared command buffer (gfx-share, gfx.c) and the nine tv9h_ functions of
+  tv9_rsx_host.h - nothing turns them on any more, but they are the display's core.
+
 **V3.1.1 Test 20 VP9** (2026-11-27): TEE VP9 0.4.7.
 - 0.4.7 (the VP9 project's tag vp9-0.4.7, c524db1, taken byte for byte, its sha256 list checked) has a faster pixel
   program on the SPEs alone (M9): the pixel SPU fetches the reference windows of up to 8 blocks together - one DMA list
