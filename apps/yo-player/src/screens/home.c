@@ -220,6 +220,8 @@ static int      downloadsCountsShown[DL_TAB_COUNT];
 // (Test 33) a run of tabs after the title that fits before the top hint row (fitChipRun), as Live's has
 typedef struct { int pad, first, last; } ChipRun;
 static ChipRun  libraryRun, downloadsRun;
+static int      titleHidden;                    // the page's tabs need the title's room: they start where it would
+static int      libraryTitleHidden;             // ... as the Library's pages last did (the Playlists tab follows it)
 static int      pendingQuit;                    // the notice asks whether to quit (the rail's Quit)
 #define L1_HINT 3                               // L1/R1's slots in the bottom hint row: "Tabs", not on For you
 #define R1_HINT 4
@@ -783,6 +785,16 @@ static void fitChipRun(const Label *labels, int count, int active, ChipRun *run)
    }
    int limit = hintsTopLeft() - TITLE_GAP;
    while (x + chipsWidth(labels, 0, last, padX) > limit && padX > CHIP_PAD_MIN) padX--;
+   // every tab without the title rather than the title with some of them
+   if (x + chipsWidth(labels, 0, last, padX) > limit) {
+      int bare = CHIP_PAD_X;
+      while (CONTENT_X + chipsWidth(labels, 0, last, bare) > limit && bare > CHIP_PAD_MIN) bare--;
+      if (CONTENT_X + chipsWidth(labels, 0, last, bare) <= limit) {
+         titleHidden = 1;
+         x = CONTENT_X;
+         padX = bare;
+      }
+   }
    int first = 0;
    if (x + chipsWidth(labels, 0, last, padX) > limit) {
       first = last = active;
@@ -807,8 +819,12 @@ static void fitChipRun(const Label *labels, int count, int active, ChipRun *run)
 // the tabs of the page on screen, fitted after its title (Live's, the Library's, the Downloads page's)
 static void refitChips(void)
 {
+   titleHidden = 0;
    if (isLiveCategory(home.category)) fitLiveChips();
-   if (showsLibraryTabs()) fitChipRun(libraryChipLabels, LIB_COUNT, libraryTabOf(home.category), &libraryRun);
+   if (showsLibraryTabs()) {
+      fitChipRun(libraryChipLabels, LIB_COUNT, libraryTabOf(home.category), &libraryRun);
+      libraryTitleHidden = titleHidden;
+   }
    if (home.category == HOME_DOWNLOADS) fitChipRun(downloadsChipLabels, DL_TAB_COUNT, downloadsTab, &downloadsRun);
 }
 
@@ -1867,8 +1883,8 @@ static void drawPageCounter(int right)
 // later
 static void drawHeader(void)
 {
-   uiDrawLabelAt(&titleLabel, CONTENT_X, uiLabelYForCenter(&titleLabel, HEADER_Y, HEADER_H));
-   int chipsX = CONTENT_X + titleLabel.tt.tex.w + CHIP_TITLE_GAP;
+   if (!titleHidden) uiDrawLabelAt(&titleLabel, CONTENT_X, uiLabelYForCenter(&titleLabel, HEADER_Y, HEADER_H));
+   int chipsX = titleHidden ? CONTENT_X : CONTENT_X + titleLabel.tt.tex.w + CHIP_TITLE_GAP;   // (Test 33)
    if      (home.category < TREND_COUNT)     drawTrendingChips(chipsX);
    else if (isLiveCategory(home.category))   drawLiveChips(chipsX);
    else if (home.category == HOME_SUBS || home.category == HOME_NEW) drawSubsChips(chipsX);
@@ -2067,8 +2083,11 @@ static void termHome(void)
 // for, so every tab is drawn at its full padding.
 void drawLibraryTabsHeader(void)
 {
-   uiDrawLabelAt(&libraryTitleLabel, CONTENT_X, uiLabelYForCenter(&libraryTitleLabel, HEADER_Y, HEADER_H));
-   int x = CONTENT_X + libraryTitleLabel.tt.tex.w + CHIP_TITLE_GAP;
+   int x = CONTENT_X;
+   if (!libraryTitleHidden) {   // as the Library's other tabs show it
+      uiDrawLabelAt(&libraryTitleLabel, CONTENT_X, uiLabelYForCenter(&libraryTitleLabel, HEADER_Y, HEADER_H));
+      x += libraryTitleLabel.tt.tex.w + CHIP_TITLE_GAP;
+   }
    for (int t = 0; t < LIB_COUNT; t++) {
       if (libraryChipLabels[t].tt.tex.w <= 0) continue;
       x += drawChip(&libraryChipLabels[t], x, CHIP_PAD_X, t == LIB_PLAYLISTS) + CHIP_GAP;
