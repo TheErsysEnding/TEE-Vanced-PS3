@@ -11,6 +11,12 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 31 Keys** (2026-11-28): the 1.9 MB only with 4 or 5 tasks.
+- The VP9 project on TEE's console with 0.4.11 (Test 30 was not installed): the Blackmagic stream's 2019064 B key frame,
+  15658608 bytes of records, stops TEE VP9 with 3 tasks (the last 4K setup, 6 / 3 / 6: a task pool of 14 MiB); with 4
+  tasks (16.5 MiB) it is bit-exact, at most 138 ms late. So 1945600 bytes with 4 or 5 tasks (every 4K setup but the
+  last), 1536000 with 3, 900 KB with the app's pools.
+
 **V3.1.1 Test 30 Keys** (2026-11-28): 4K key frames up to 1.9 MB.
 - TEE (to the VP9 project): "Grenze auf 1,9 MB". 4K's key frames go to TEE VP9 up to 1945600 bytes now (1536000
   before) with the decoder's own pools; 900 KB with the app's pools (vp9-4k-buffers=9) stays. The VP9 project, from

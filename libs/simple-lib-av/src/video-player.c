@@ -182,6 +182,10 @@ typedef struct {
 // 2.02 MB key frame (14.9 MB of records) is bit-exact with the decoder's own pools. A block may be half the input
 // (10 MB at 4K30, 6 MB at 4K60): 3 MB and more. The forest's 2785 KB stays above it and goes to 1440p
 #define VP9_KEY_FRAME_BYTES_4K       1945600u
+// (V3.1.1 Test 31) ... with 4 or 5 tasks only: the VP9 project on TEE's console (0.4.11), the Blackmagic stream's 2019064 B
+// key frame - 15658608 bytes of records - stops TEE VP9 with 3 tasks (6 / 3 / 6: a task pool of 14 MiB), bit-exact with
+// 4 (16.5 MiB) and 5 (19 MiB). With 3 tasks 1.89 MB would fit without headroom: 1536000 as before
+#define VP9_KEY_FRAME_BYTES_4K_3TASKS 1536000u
 #define VP9_KEY_FRAME_BYTES_4K_POOLS (900u << 10)
 // (V3.1.0 Test 5) 4K beside 1440p: the feeder keeps no more than this ahead of the clock once the picture runs. 4K's 10 MB of
 // input held ~6 s of a 17 Mbit/s stream: on TEE's console (2026-11-21) the safety net spoke 2.7 s into a 4K30 video the
@@ -669,7 +673,9 @@ static uint32_t vp9KeyLimitNow(const VideoPlayer *player)
    uint32_t limit = *vp9KeyLimit(player);
    const tvp9_config *c = &player->vp9Config;
    if (player->vp9Is4k) {
-      uint32_t cap = c->entropy_pool || c->records_pool ? VP9_KEY_FRAME_BYTES_4K_POOLS : VP9_KEY_FRAME_BYTES_4K;
+      // (Test 31) tasks 0 is the decoder's own 5
+      uint32_t cap = c->entropy_pool || c->records_pool ? VP9_KEY_FRAME_BYTES_4K_POOLS
+                   : c->tasks && c->tasks < 4 ? VP9_KEY_FRAME_BYTES_4K_3TASKS : VP9_KEY_FRAME_BYTES_4K;
       if (limit > cap) limit = cap;
    } else if ((c->entropy_pool || c->records_pool || (!vp9KeyAllRates && !vp9CopiesAhead(player))) &&
               limit > VP9_KEY_FRAME_BYTES_SHORT) {
