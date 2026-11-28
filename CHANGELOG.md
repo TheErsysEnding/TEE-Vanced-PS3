@@ -20,6 +20,14 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   The bench's 4k60 changes nothing any more.
 - The changes to the lower stream go by higher thresholds (the VP9 project's projection with 15 % headroom): 1440p
   T_down / T_up 36 / 30 -> 45 / 38 Mbit/s, 4K with copy ahead (and 4K60) 28 / 23 -> 32 / 26.
+- On TEE's console (235-769422f, 20:20 - 20:29, with the lower stream as users play):
+  - Elden Ring 1440p60 at 17:01 for a minute: 3600 of 3600 in 1440p - its 40.2 Mbit/s section, which went 1080p at 36,
+    stays and holds.
+  - Costa Rica 1440p60 from the start for a minute: 3597 of 3597, no change.
+  - The forest in 4K30 for 5 minutes from 0:30: 9000 of 9000; one change to 1440p for its 2785 KB key frame at 233.3 s
+    (the key frame limit, not the threshold), 4K again at 246.7 s.
+  - Costa Rica in 2160p60 from 2:30 for a minute: the safety net changed to 1440p60 at 150.8 s, under a second in, and
+    it stayed there (its lowered thresholds 23.7 / 19.0); 3596 of 3598 shown, 1 late, the sound waited once 333 ms.
 
 **V3.1.1 Test 27 4K60** (2026-11-28): copy ahead at 4K60, in the bench only.
 - Test 26: with TEE VP9 0.4.11 Costa Rica's 2160p60 is decoded at 59.4 pictures a second of the 59.94 - on average less
