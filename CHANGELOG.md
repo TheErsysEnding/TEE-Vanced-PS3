@@ -17,6 +17,11 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   tee_vp9.c, the interface and the memory are as in 0.4.10. The VP9 project's module test on TEE's console against
   0.4.10: Costa Rica 4K + 1.5 %, London + 1.1 %, the forest + 0.6 %, 1440p + 0.9 to + 1.3 %; Costa Rica 4K60 in the
   video's own time with 8 / 5 59.9 shown a second, at most 109 ms late (0.4.10: 59.8, 135 ms); every picture bit-exact.
+- On TEE's console (231-506d438, 19:21 - 19:26, the SPEs alone): Test 24's six none late and none not ready in time, the
+  pixel stage 1.6 - 2.1 % less a frame. Costa Rica in 2160p60 alone (4k60): the decoder 59.4 pictures a second of the
+  59.94 (Test 25: 58.5), still about 100 ms behind - 218 - 259 of each 5 s window's 300 on screen, 78 late and 194 not
+  ready in time, the sound waiting 14 times (2.2 s). With 1440p60 beside it the safety net went to 1440p60 at 154.3 s
+  (Test 25: 150.8 s) and back to 4K at 167.4 s: 1068 shown, 11 late, 30 not ready in time.
 
 **V3.1.1 Test 25 4K60** (2026-11-28): a first try of 4K at 60 frames a second, in the bench only.
 - TEE: "können wir nicht sogar mittlerweile TEE Vanced auf 4k 60 fps mal ausprobieren?" The VP9 project measured Costa
