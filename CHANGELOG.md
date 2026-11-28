@@ -18,6 +18,12 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   below that). The interface and the memory are as in 0.4.7. The VP9 project's module test on TEE's console against
   0.4.7: Blizzard + 19.6 %, Costa Rica 4K + 13.5 %, the forest in 4K + 8.7 %, London 4K + 6.1 %, Elden Ring + 3.8 %;
   with 3 tasks + 7.5 to + 9.5 %; every picture bit-exact.
+- On TEE's console (220-7803f3a, 09:50 - 09:54, the SPEs alone, Test 21's list): the Blackmagic film from 1:40, the
+  forest at 1:00, the first Norway film and London in 4K, Elden Ring 1440p60 at 17:01 and nNBsYTzPxbc at 92 s none late
+  and none not ready in time. The pixel stage's time a frame against Test 21: the Blackmagic film 48.0 -> 40.1 ms
+  (- 16.5 %), the forest 68.8 -> 55.8 (- 18.9 %), Norway 75.6 -> 61.5 (- 18.7 %), London 62.3 -> 49.6 (- 20.3 %),
+  Elden Ring 21.7 -> 18.0 (- 16.7 %), nNBsYTzPxbc 17.7 -> 14.4 (- 18.8 %); the entropy stage 2 - 4 % less; the waits for
+  the halves a fifth to a tenth. Free memory as in Test 21.
 
 **V3.1.1 Test 21 SPE** (2026-11-28): the player's code for the RSX part goes too.
 - Test 19 took TEE VP9's RSX part out of the build and its switches away; the player's code for it could no longer run:
