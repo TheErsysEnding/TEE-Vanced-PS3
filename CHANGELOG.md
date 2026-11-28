@@ -11,6 +11,14 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 22 VP9** (2026-11-28): TEE VP9 0.4.8.
+- 0.4.8 (the VP9 project's tag vp9-0.4.8, 01679af, taken byte for byte, its sha256 list checked): a new pixel SPU (motion
+  compensation, loop filter, its bookkeeping), an entropy prototype for transform blocks, and tee_vp9.c hands a shown
+  inter frame to the pixel stage as one job when there are as many tasks as pixel SPEs or more (halves as in 0.4.7
+  below that). The interface and the memory are as in 0.4.7. The VP9 project's module test on TEE's console against
+  0.4.7: Blizzard + 19.6 %, Costa Rica 4K + 13.5 %, the forest in 4K + 8.7 %, London 4K + 6.1 %, Elden Ring + 3.8 %;
+  with 3 tasks + 7.5 to + 9.5 %; every picture bit-exact.
+
 **V3.1.1 Test 21 SPE** (2026-11-28): the player's code for the RSX part goes too.
 - Test 19 took TEE VP9's RSX part out of the build and its switches away; the player's code for it could no longer run:
   its setups, the latch that trusted it, the fail-over that built a player anew without it, the screen's pause and the
