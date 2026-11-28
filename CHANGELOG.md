@@ -11,6 +11,13 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 24 VP9** (2026-11-28): TEE VP9 0.4.10.
+- 0.4.10 (the VP9 project's tag vp9-0.4.10, 40305cf, taken byte for byte, its sha256 list checked) has the third round of
+  the entropy program (find_mv_refs without reloading, the inter context without jumps, the partition table a tile);
+  the pixel program and tee_vp9.c are as in 0.4.9, the interface and the memory too. The VP9 project's module test on
+  TEE's console against 0.4.9: Elden Ring + 3.7 % (its entropy stage - 3.9 %), the forest in 4K + 2.6 %, the fireworks
+  + 2.0 %, London + 1.4 %, every picture bit-exact. (As text "0.4.10" sorts before "0.4.9"; the app only logs it.)
+
 **V3.1.1 Test 23 VP9** (2026-11-28): TEE VP9 0.4.9.
 - 0.4.9 (the VP9 project's tag vp9-0.4.9, 1a4405c, taken byte for byte, its sha256 list checked) has a new entropy program
   (fewer jumps in the token tree, DC_PRED without a call, the motion vector trees); the pixel program and tee_vp9.c are
