@@ -19,6 +19,11 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   more, the player's 10 s line no rsx_frames.
 - Left for a clean-up with TEE: the display's shared command buffer (gfx-share, gfx.c) and the nine tv9h_ functions of
   tv9_rsx_host.h - nothing turns them on any more, but they are the display's core.
+- RPCS3 (03:05): London in 1440p with the lower stream 450 of 450, in 4K with a seek in the warmup 442 shown and 8 late -
+  RPCS3's own speed at 4K -, no stop.
+- On TEE's console (217-d8b0474, 08:58 - 09:03, the SPEs alone, Test 20's list): the Blackmagic film from 1:40, the
+  forest at 1:00, the first Norway film and London in 4K, Elden Ring 1440p60 at 17:01 and nNBsYTzPxbc at 92 s none late
+  and none not ready in time; the pixel stage's time a frame and the free memory as in Test 20.
 
 **V3.1.1 Test 20 VP9** (2026-11-27): TEE VP9 0.4.7.
 - 0.4.7 (the VP9 project's tag vp9-0.4.7, c524db1, taken byte for byte, its sha256 list checked) has a faster pixel
