@@ -16,6 +16,13 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   than 1 % short, but without a cushion every slow frame is a picture again (194 not ready in time in 18 s).
 - The bench's run option ahead60 lets copy ahead work at 4K above 40 frames a second as well: its 6 surfaces and the
   player's 8 slots hold about 100 ms at 60. Without the option copies go up to 40 frames a second, as before.
+- On TEE's console (233-924e33e, 19:31 - 19:35, Costa Rica from 2:30, 2160p60 alone): copy ahead makes it worse, not
+  better - 947 and 940 shown of about 1200 presents with 132 and 139 late (without it 1008 shown, 71 late), the
+  decoder 59.8 instead of 58.8 pictures a second. Of about 945 copies only 147 - 193 were made ahead: the decoder never
+  gets ahead of the clock, so no cushion builds up, and each copy costs the RSX a 4K draw. The forest in 4K30 after it:
+  900 of 900, copy ahead as before.
+- So 4K60 needs a TEE VP9 clearly faster than 60 pictures a second in the player before a cushion can help; both bench
+  options stay for that measurement.
 
 **V3.1.1 Test 26 VP9** (2026-11-28): TEE VP9 0.4.11.
 - 0.4.11 (the VP9 project's tag vp9-0.4.11, 7282321, taken byte for byte, its sha256 list checked) is the pixel round for
