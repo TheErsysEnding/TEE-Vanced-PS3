@@ -763,9 +763,23 @@ int writeMp4Video(Mp4Muxer *mux, const uint8_t *annexB, int size, uint64_t ptsNs
    }
    if (toLengthPrefixed(annexB, size, mux->sample, mux->sampleCapacity) != payloadLength) return -1;
 
+   // (TEE Vanced, GitHub #10) a sync sample is an IDR picture, whatever the demuxer called it: YouTube's Shorts mark
+   // their recovery-point I pictures (open GOPs, the B pictures after them still referring back) as sync samples, and
+   // stss listing those is a random access the XMB's player cannot take. The keyframe flag the caller passes stays
+   // unused for that reason.
+   (void)keyframe;
+   int idr = 0;
+   for (int at = 0; at + 4 < payloadLength; ) {
+      uint32_t length = ((uint32_t)mux->sample[at] << 24) | ((uint32_t)mux->sample[at + 1] << 16) |
+                        ((uint32_t)mux->sample[at + 2] << 8) | mux->sample[at + 3];
+      if ((mux->sample[at + 4] & 0x1F) == 5) { idr = 1; break; }
+      if (length == 0 || length > (uint32_t)(payloadLength - at - 4)) break;
+      at += 4 + (int)length;
+   }
+
    uint64_t offset = mux->bytesWritten;
    if (writeChunk(mux, mux->sample, payloadLength)) return -1;
-   return addSample(&mux->video, offset, (uint32_t)payloadLength, nsToTicks(ptsNs, VIDEO_TIMESCALE), keyframe);
+   return addSample(&mux->video, offset, (uint32_t)payloadLength, nsToTicks(ptsNs, VIDEO_TIMESCALE), idr);
 }
 
 int writeMp4Audio(Mp4Muxer *mux, const uint8_t *aac, int size, uint64_t ptsNs)
