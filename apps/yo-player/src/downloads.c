@@ -514,7 +514,9 @@ int listDownloads(SearchResults *out)
       strCopy(item.author, sizeof item.author, info.channel);
       strCopy(item.duration, sizeof item.duration, info.duration);
       // what the page is for: in which form it was downloaded - "1440p60 · VP9", "812 MB · 2026-11-11"
-      snprintf(item.views, sizeof item.views, "%dp%d \xC2\xB7 %s", info.height, info.fps, info.isVp9 ? "VP9" : "H.264");
+      // (Test 35) "p" by the shorter side, as YouTube names it: a Short standing up (480x854) is 480p, not 854p
+      snprintf(item.views, sizeof item.views, "%dp%d \xC2\xB7 %s", info.width > 0 && info.width < info.height ? info.width : info.height,
+               info.fps, info.isVp9 ? "VP9" : "H.264");
       long long mb = (info.bytes + 512 * 1024) / (1024 * 1024);
       if (mb >= 1024) snprintf(item.published, sizeof item.published, "%d.%d GB \xC2\xB7 %s", (int)(mb / 1024),
                                (int)(mb % 1024 * 10 / 1024), info.date);

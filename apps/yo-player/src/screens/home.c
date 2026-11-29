@@ -1670,7 +1670,9 @@ static void updateHome(void)
          uiSetHintShown(&hintsTop, CROSS_HINT, 1);
          uiSetHintShown(&hintsTop, SQUARE_HINT, !subsAreChannels());
       }
-      fitTitleWidth();
+      fitTitleWidth();   // (Test 35) a new width drops the title's texture: rendered again, as updateListHints does - the
+      uiSetTextLabel(&titleLabel, UI_PAGE_TITLE_WEIGHT, currentHeading);   // Downloads page lost its title on a running one
+      refitChips();
    }
    if (!selected) return;
    if (isHomeListOpen(&homeList)) {   // (Test 15) the list's moves and its buttons; the rest below, as on a card
@@ -1727,7 +1729,7 @@ static void updateHome(void)
          int known = readDownloadInfo(selected->videoId, &copy) == 0;
          if (known && copy.isVp9) {
             snprintf(message, sizeof message, tr("\"%s\" is in %dp: the XMB plays videos up to 1080p, so this one stays in "
-                     "TEE Vanced."), selected->title, copy.height);
+                     "TEE Vanced."), selected->title, copy.width > 0 && copy.width < copy.height ? copy.width : copy.height);
             showNotice(message);
             return;
          }
