@@ -11,6 +11,20 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 39 XMB-Grid** (2026-11-29): the XMB's MP4s on whole frames (GitHub #10, the Shorts in the XMB).
+- TEE with Test 38's fourth round: the files re-written with whole-frame times play to their end (the Short; Test 9's
+  720p60, in sync with its sound), with the times as the remux wrote them and only the order, moov or the edit lists
+  done as ffmpeg does it they stop as before (the Short at once, 720p60 at picture 1377). So the XMB's player stops on
+  the remux's timestamps.
+- mux-mp4: a video track whose presentation times fit a steady frame rate (within 0.05 % of 23.976, 24, 25, 29.97,
+  30, 48, 50, 59.94, 60 and a few more, or a whole number of 90 kHz ticks) is written on whole frames: one stts
+  duration, composition offsets and the edit list in whole frames, 59.94/29.97/23.976 at 60000/30000/24000 Hz with
+  1001 a frame, the others at 90 kHz. AAC is written on whole frames of 1024 samples. A track that fits no grid keeps its
+  ticks, now rounded instead of cut. mdhd holds the stts total, without the composition delay. The log says which.
+- TEE's console (267-504f93c): the remux of Test 9's file is byte for byte the re-written file that played (XMB-Test
+  26); the Short's differs from XMB-Test 21's only in stss (the IDR alone). Six files through the new remux for TEE
+  (29-34, 19:02): 720p60 sync, the Short, 1080p30, 480p30 landscape, the Ronaldo Short, 1080p60 sync.
+
 **V3.1.1 Test 38 XMB-Raw** (2026-11-29): the bench hands a file to the XMB as it is; a third round of XMB tests.
 - TEE with Test 37's six: the Ronaldo Short (720x720, 60 fps) now plays to its end (it stopped at about 30 s before).
   The two Shorts cropped to 856 and 864 lines stop at their first picture as before, so the crop is not it. The three
