@@ -110,7 +110,8 @@ static void buildDownloadPath(char *path, int cap, const char *videoId)
 // remux the video (and optional audio) url into one .mp4 at outPath. reads elementary access units from
 // the demuxers and writes MP4 samples, checking cancelAll each unit. 0 on a complete file, -1 otherwise
 // (the partial file is removed by the caller).
-static int remux(const char *videoUrl, const char *audioUrl, const char *outPath)
+// (Test 35) expectNs: the video's length from the list, for the percent when the container names none (0: unknown)
+static int remux(const char *videoUrl, const char *audioUrl, const char *outPath, uint64_t expectNs)
 {
    VideoDemuxer *video = (VideoDemuxer *)malloc(sizeof *video);
    VideoDemuxer *audio = audioUrl ? (VideoDemuxer *)malloc(sizeof *audio) : NULL;
@@ -133,7 +134,7 @@ static int remux(const char *videoUrl, const char *audioUrl, const char *outPath
    AudioAu audioAu;
    int videoRc = readVideoAu(video, &videoAu);
    int audioRc = hasAudio ? readAudioAu(audio, &audioAu) : 0;
-   uint64_t total = video->durationNs;
+   uint64_t total = video->durationNs ? video->durationNs : expectNs;   // (Test 35) a fragmented MP4's header has none
    int failed = 0;
 
    while (!dl.cancelAll && !dl.cancelActive && (videoRc == 1 || audioRc == 1)) {
@@ -191,6 +192,11 @@ static void runXmbDownload(const QueueItem *item, StreamInfo *info)
       if (readDownloadInfo(item->videoId, &copy) != 0) { logError("[dl] %s: the app's copy is gone\n", item->videoId); return; }
       strCopy(localVideo, sizeof localVideo, copy.videoPath);
       strCopy(localAudio, sizeof localAudio, copy.audioPath);
+      // (Test 35) what the Downloads page shows for the move: its form, by the shorter side ("480p30 · XMB")
+      lock(&dl.mutex);
+      snprintf(dl.activeFormat, sizeof dl.activeFormat, "%dp%d \xC2\xB7 XMB", copy.width < copy.height ? copy.width : copy.height,
+               copy.fps);
+      unlock(&dl.mutex);
       videoUrl = localVideo;
       audioUrl = localAudio[0] ? localAudio : NULL;
    } else {
@@ -202,6 +208,10 @@ static void runXmbDownload(const QueueItem *item, StreamInfo *info)
       if (video->isLiveSegmented) { logInfo("[dl] %s is a live stream, not downloadable\n", item->videoId); return; }
       logInfo("[dl] %s for the XMB: video itag %d, audio itag %d\n", item->videoId, video->itag,
               audio ? audio->itag : (video->hasAudio ? video->itag : 0));
+      lock(&dl.mutex);   // (Test 35) the Downloads page shows it: "720p60 · XMB"
+      snprintf(dl.activeFormat, sizeof dl.activeFormat, "%dp%d \xC2\xB7 XMB", video->width < video->height ? video->width : video->height,
+               video->fps);
+      unlock(&dl.mutex);
       strCopy(localVideo, sizeof localVideo, "");
       videoUrl = video->url;
       audioUrl = audio ? audio->url : NULL;
@@ -214,7 +224,8 @@ static void runXmbDownload(const QueueItem *item, StreamInfo *info)
 
    // download to a .part file and only publish it on success, so an interrupted or duplicate download can
    // never truncate or delete an already-finished file.
-   int rc = remux(videoUrl, audioUrl, partPath);
+   dl.revision++;   // (Test 35) the Downloads page lists the job from here on, with its form
+   int rc = remux(videoUrl, audioUrl, partPath, (uint64_t)durationToSeconds(item->duration) * 1000000000ull);
 
    if (rc != 0) { deleteFile(partPath); logInfo("[dl] %s %s\n", item->videoId, dl.cancelAll ? "cancelled" : "failed"); }
    else if (renamePath(partPath, finalPath) != 0) { deleteFile(partPath); logError("[dl] %s rename failed\n", item->videoId); }
@@ -518,12 +529,13 @@ int listDownloads(SearchResults *out)
    closeDir(&dir);
 
    // (V3.0.0) the app's own downloads on their way, at the top: the running one, then the queue in its order. A
-   // complete copy of the same video (downloaded again) gives way to it.
+   // complete copy of the same video (downloaded again) gives way to it. (Test 35) The XMB's jobs too - a move into it
+   // (whose copy here gives way to it the same way) or a download for it - so the page shows what goes there, and how far.
    QueueItem pending[MAX_QUEUE + 1];
    int states[MAX_QUEUE + 1], pendingCount = 0;
    char activeFormat[sizeof dl.activeFormat];
    lock(&dl.mutex);
-   if (dl.active && !isXmbQuality(dl.activeQuality)) {   // (Test 35) either XMB form
+   if (dl.active) {
       memset(&pending[0], 0, sizeof pending[0]);
       strCopy(pending[0].videoId, sizeof pending[0].videoId, dl.activeId);
       strCopy(pending[0].title, sizeof pending[0].title, dl.activeTitle);
@@ -532,7 +544,6 @@ int listDownloads(SearchResults *out)
    }
    strCopy(activeFormat, sizeof activeFormat, dl.activeFormat);
    for (int i = 0; i < dl.count && pendingCount < MAX_QUEUE + 1; i++) {
-      if (isXmbQuality(dl.queue[i].quality) || dl.queue[i].fromGallery || dl.queue[i].remuxLocal) continue;
       pending[pendingCount] = dl.queue[i];
       states[pendingCount++] = 2;
    }
@@ -560,6 +571,8 @@ int listDownloads(SearchResults *out)
          strCopy(item->author, sizeof item->author, pending[p].author);
          strCopy(item->duration, sizeof item->duration, pending[p].duration);
          if (states[p] == 1 && activeFormat[0]) strCopy(item->views, sizeof item->views, activeFormat);
+         else if (isXmbQuality(pending[p].quality) || pending[p].fromGallery || pending[p].remuxLocal)   // (Test 35)
+            strCopy(item->views, sizeof item->views, pending[p].quality == DOWNLOAD_XMB_480P ? "480p \xC2\xB7 XMB" : "XMB");
          else strCopy(item->views, sizeof item->views, pending[p].quality == DOWNLOAD_2160P ? "2160p \xC2\xB7 VP9"
                                                        : pending[p].quality == DOWNLOAD_1440P ? "1440p60 \xC2\xB7 VP9"
                                                        : pending[p].quality == DOWNLOAD_480P  ? "480p \xC2\xB7 H.264"
