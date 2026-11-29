@@ -27,6 +27,8 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   AAC config's real buffer size and bitrates (all 0 before). RPCS3: the Short HW3MNulCvpE for the XMB (itag 135
   480x854 + 140) came out as ftyp, free, mdat, moov, elst media_time 3001, both tracks from 0.000 s, esds 533 B /
   132 / 128 kbit/s, decoded by ffmpeg without an error. Not yet played in the console's XMB - that is TEE's test.
+- TEE's console (248-f37fa6e, installed 01:55): Elden Ring 1440p60 at 1021 s for 20 s, 1200 of 1200 shown, none late,
+  no flip missed, 0 errors in the log.
 
 **V3.1.1 Test 33 Design** (2026-11-29): gold as the app's design, the rail of mockup B, Quit, SELECT held for the PS button.
 - Gold on a warm black is the shipped design (TEE, after the mockups and RPCS3 pictures: "füg das ein aber als standard
