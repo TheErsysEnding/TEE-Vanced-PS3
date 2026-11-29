@@ -336,3 +336,6 @@
 329	Zakończyć TEE Vanced?
 330	Karty
 331	Aplikacja się zamknie i wrócisz do XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Odtwarzane w TEE Vanced (Pobrane), z dźwiękiem Opus. Film bez 2160p dostaje 1440p.
+333	Shorts

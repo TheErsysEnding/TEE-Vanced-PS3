@@ -33,6 +33,7 @@ typedef enum {
    SIDE_FORYOU,
    SIDE_TRENDING,
    SIDE_LIVE,
+   SIDE_SHORTS,      // (V3.1.1 Test 34) YouTube Shorts, last of what YouTube picks
    SIDE_SUBS,
    SIDE_LIBRARY,     // (Test 33) Continue watching, Watch Later, Playlists and History, as tabs of one page
    SIDE_DOWNLOADS,   // (V3.0.0) the app's own downloads; the running download shows on this entry

@@ -336,3 +336,6 @@
 329	Ieși din TEE Vanced?
 330	File
 331	Aplicația se închide și revii în XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Se redă în TEE Vanced (Descărcări), cu sunet Opus. Un videoclip fără 2160p primește 1440p.
+333	Shorts

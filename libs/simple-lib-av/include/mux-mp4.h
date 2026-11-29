@@ -31,7 +31,8 @@ typedef struct {
    uint64_t bytesWritten;      // total bytes committed to the file (progress / diagnostics)
 
    Mp4Track video, audio;
-   uint64_t mdatStart;         // file offset of the mdat box header, patched with the real size at close
+   uint64_t mdatStart;         // file offset of the mdat box header, patched with the real size at close (TEE Vanced,
+                               // GitHub #10: behind an 8-byte free box, which a mdat past 4 GB takes into its 64-bit form)
 
    uint8_t *sample;            // scratch for one length-prefixed video access unit
    int      sampleCapacity;

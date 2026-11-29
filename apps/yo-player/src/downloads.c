@@ -266,14 +266,16 @@ static void finishJob(const char *videoId)
 
 // the best stream of the kind asked for: VP9 above 1080p (up to the 1440p TEE VP9 takes), or H.264 at 1080p and
 // below - the most lines first, then the most frames. NULL when the video has none.
-static const StreamFormat *pickAppVideo(const StreamInfo *info, int wantVp9)
+// tier 2: VP9 above 1440p up to 2160p (Test 34), 1: VP9 above 1080p up to 1440p, 0: MP4 H.264 up to 1080p
+static const StreamFormat *pickAppVideo(const StreamInfo *info, int tier)
 {
    const StreamFormat *best = NULL;
    for (int i = 0; i < info->formatCount; i++) {
       const StreamFormat *f = &info->formats[i];
       if (!f->hasVideo || f->hasAudio || f->needsCipher || !f->url[0] || f->isLiveSegmented) continue;
-      if (wantVp9 ? !(f->isVp9 && f->height > 1080 && f->height <= 1440)
-                  : (f->isVp9 || strcmp(f->container, "mp4") != 0 || f->height > 1080 || f->width > 1920)) continue;
+      if (tier == 2 ? !(f->isVp9 && f->height > 1440 && f->height <= 2160)
+          : tier == 1 ? !(f->isVp9 && f->height > 1080 && f->height <= 1440)
+          : (f->isVp9 || strcmp(f->container, "mp4") != 0 || f->height > 1080 || f->width > 1920)) continue;
       if (!best || f->height > best->height || (f->height == best->height && f->fps > best->fps)) best = f;
    }
    return best;
@@ -332,9 +334,13 @@ static void todayText(char *out, int cap, long long *epoch)
 // serves them, into the video's folder; info.txt last, so a half download never shows
 static void runAppDownload(const QueueItem *item, const StreamInfo *info)
 {
-   const StreamFormat *video = item->quality == DOWNLOAD_1440P ? pickAppVideo(info, 1) : NULL;
+   // (Test 34) 2160p, or 1440p where a video has none, or 1080p60 H.264 where it has neither
+   int vp9Wanted = item->quality == DOWNLOAD_1440P || item->quality == DOWNLOAD_2160P;
+   const StreamFormat *video = item->quality == DOWNLOAD_2160P ? pickAppVideo(info, 2) : NULL;
+   if (!video && item->quality == DOWNLOAD_2160P) logInfo("[dl] %s has no 2160p VP9: 1440p instead\n", item->videoId);
+   if (!video && vp9Wanted) video = pickAppVideo(info, 1);
    if (!video) {
-      if (item->quality == DOWNLOAD_1440P) logInfo("[dl] %s has no 1440p VP9: 1080p60 H.264 instead\n", item->videoId);
+      if (vp9Wanted) logInfo("[dl] %s has no 1440p VP9: 1080p60 H.264 instead\n", item->videoId);
       video = pickAppVideo(info, 0);
    }
    // VP9's sound is the Opus stream (TEE Opus on the PPU plays it beside all 6 SPEs); H.264's the AAC one
@@ -528,8 +534,9 @@ int listDownloads(SearchResults *out)
          strCopy(item->author, sizeof item->author, pending[p].author);
          strCopy(item->duration, sizeof item->duration, pending[p].duration);
          if (states[p] == 1 && activeFormat[0]) strCopy(item->views, sizeof item->views, activeFormat);
-         else strCopy(item->views, sizeof item->views, pending[p].quality == DOWNLOAD_1440P ? "1440p60 \xC2\xB7 VP9"
-                                                                                       : "1080p60 \xC2\xB7 H.264");
+         else strCopy(item->views, sizeof item->views, pending[p].quality == DOWNLOAD_2160P ? "2160p \xC2\xB7 VP9"
+                                                       : pending[p].quality == DOWNLOAD_1440P ? "1440p60 \xC2\xB7 VP9"
+                                                                                                : "1080p60 \xC2\xB7 H.264");
          strCopy(item->published, sizeof item->published, states[p] == 1 ? "Downloading" : "Waiting");
          item->downloadState = states[p];
       }

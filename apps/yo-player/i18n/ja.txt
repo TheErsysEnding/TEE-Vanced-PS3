@@ -337,3 +337,6 @@
 329	TEE Vanced を終了しますか？
 330	タブ
 331	アプリを終了して XMB に戻ります。
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	TEE Vanced（ダウンロード）で Opus の音声付きで再生します。2160p がない動画は 1440p になります。
+333	ショート

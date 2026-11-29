@@ -336,3 +336,6 @@
 329	Keluar dari TEE Vanced?
 330	Tab
 331	Aplikasi ditutup dan kamu kembali ke XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Diputar di TEE Vanced (Unduhan), dengan suara Opus. Video tanpa 2160p mendapat 1440p.
+333	Shorts

@@ -37,7 +37,7 @@
                                   // the account entry
 #define GROUP_GAP      44         // (Test 33) more room over Subscriptions: the "MINE" group's heading
 #define GROUP_TEXT     15         // ... 15/800 in text-3
-#define POWER_SIZE     30         // (Test 33) Quit's power symbol, drawn as big as the font's icons
+#define POWER_SIZE     30         // (Test 33) Quit's power symbol, drawn as big as the font's icons (Test 34: and Shorts')
 #define SLOT_FOOT      54         // Settings' slot ends 54 above the bottom edge (Bild 1 and 3)
 #define ICON_SIZE      30
 #define ICON_CENTER_X  (SLOT_X + SLOT_SIZE / 2)
@@ -70,7 +70,7 @@
 #define DL_BAR_FILL    0xFF22C55Eu
 #define DL_TEXT_SIZE   20         // expanded: "1/10 · 45%" after the name
 
-// Three of the ten have an exact glyph in the embedded set (search, download, cog). The others have none - there is
+// Three of the eleven have an exact glyph in the embedded set (search, download, cog). The others have none - there is
 // no home, trending, broadcast, subscription, library, person or power symbol in it - so they borrow the nearest
 // honest reading rather than a made-up one: a pointing hand for what was picked out for you, an up arrow for what is
 // rising, the signal arcs for what is on air, a star for channels you follow, stacked pages for your lists of videos,
@@ -81,6 +81,7 @@ static const IconId ITEM_ICONS[SIDE_COUNT] = {
    ICON_HAND_POINTER_O,   // For you
    ICON_UP_BIG,      // Trending
    ICON_WIFI,        // Live
+   ICON_FILE_VIDEO,  // (Test 34) Shorts - bound but not drawn: shortsTex is
    ICON_STAR,        // Subscriptions
    ICON_DOCS,        // Library
    ICON_DOWNLOAD,    // Downloads
@@ -90,7 +91,7 @@ static const IconId ITEM_ICONS[SIDE_COUNT] = {
 };
 
 static const char *ITEM_NAMES[SIDE_COUNT] = {
-   N_("Search"), N_("For you"), N_("Trending"), N_("Live"), N_("Subscriptions"), N_("Library"), N_("Downloads"),
+   N_("Search"), N_("For you"), N_("Trending"), N_("Live"), N_("Shorts"), N_("Subscriptions"), N_("Library"), N_("Downloads"),
    N_("Login"), N_("Settings"), N_("Quit"),
 };
 
@@ -103,6 +104,7 @@ static Icon  dlIcon;
 static Label dlCountLabel, dlTextLabel;
 static Label groupLabel;         // (Test 33) "MINE", over its group in the open panel
 static GfxTexture powerTex;      // (Test 33) Quit's symbol
+static GfxTexture shortsTex;     // (Test 34) Shorts': a phone standing up, a play triangle in it
 static char  dlCountText[32];   // what dlCountLabel shows
 static int   current = SIDE_SUBS;   // what the content is showing
 static int   picked  = SIDE_SUBS;   // where the highlight sits while focused
@@ -149,10 +151,32 @@ static void freeNames(void)
    freeLabel(&groupLabel);
 }
 
+// (Test 34) the distance to Shorts' symbol: a rounded upright frame, and a play triangle inside it (negative inside)
+static float shortsDistance(float fx, float fy)
+{
+   const float cx = 0.5f, cy = 0.5f, halfW = 0.27f, halfH = 0.40f, radius = 0.10f, half = 0.055f;
+   float qx = fabsf(fx - cx) - (halfW - radius), qy = fabsf(fy - cy) - (halfH - radius);
+   float ox = qx > 0.0f ? qx : 0.0f, oy = qy > 0.0f ? qy : 0.0f;
+   float inside = qx > qy ? qx : qy;
+   float box = sqrtf(ox * ox + oy * oy) + (inside < 0.0f ? inside : 0.0f) - radius;
+   float frame = fabsf(box) - half;
+   // the triangle (0.42, 0.37) - (0.42, 0.63) - (0.64, 0.50): the largest of its three edges' signed distances
+   static const float tx[3] = { 0.42f, 0.42f, 0.64f }, ty[3] = { 0.37f, 0.63f, 0.50f };
+   float tri = -1.0f;
+   for (int e = 0; e < 3; e++) {
+      float ax = tx[e], ay = ty[e], bx = tx[(e + 1) % 3], by = ty[(e + 1) % 3];
+      float nx = by - ay, ny = ax - bx, len = sqrtf(nx * nx + ny * ny);
+      float d = ((fx - ax) * nx + (fy - ay) * ny) / len;
+      if (d > tri) tri = d;
+   }
+   return frame < tri ? frame : tri;
+}
+
 // (Test 33) The power symbol, white with its coverage in alpha, to be tinted as the font's icons are: a ring open at
 // the top, about 40 degrees either side, with round ends, and a bar down through the opening to the ring's middle.
-// Worked out per pixel as a distance to the shape, as ui-hints.c draws the console's symbols.
-static GfxTexture makePowerTexture(int size)
+// Worked out per pixel as a distance to the shape, as ui-hints.c draws the console's symbols. (Test 34) shorts = 1
+// draws Shorts' symbol instead.
+static GfxTexture makeSymbolTexture(int size, int shorts)
 {
    GfxTexture tex;
    memset(&tex, 0, sizeof tex);
@@ -175,7 +199,7 @@ static GfxTexture makePowerTexture(int size)
          }
          float along = fy < barTop ? fy - barTop : fy > barEnd ? fy - barEnd : 0.0f;
          float bar = sqrtf((fx - cx) * (fx - cx) + along * along) - half;
-         float d = ring < bar ? ring : bar;
+         float d = shorts ? shortsDistance(fx, fy) : ring < bar ? ring : bar;
          float a = 0.5f - d / pixel;
          a = a < 0.0f ? 0.0f : a > 1.0f ? 1.0f : a;
          pixels[y * size + x] = ((uint32_t)(a * 255.0f + 0.5f) << 24) | 0x00FFFFFFu;   // ARGB, as uploadGfxTexture takes
@@ -200,7 +224,8 @@ void initSidebar(void)
    for (int i = 0; i < SIDE_COUNT; i++) initIcon(&icons[i], ITEM_ICONS[i], ICON_SIZE);
    initIcon(&accountIcon, ICON_LOCK_OPEN, ICON_SIZE);
    initIcon(&dlIcon, ICON_DOWNLOAD, DL_ICON_SIZE);
-   powerTex = makePowerTexture(POWER_SIZE);   // (Test 33)
+   powerTex = makeSymbolTexture(POWER_SIZE, 0);   // (Test 33)
+   shortsTex = makeSymbolTexture(POWER_SIZE, 1);  // (Test 34)
    makeNames();
 }
 
@@ -225,6 +250,7 @@ void termSidebar(void)
    freeLabel(&logoLabel);
    freeLabel(&wordmarkLabel);
    if (powerTex.offset) retireGfxTexture(&powerTex);   // (Test 33) the frame being drawn may still name it
+   if (shortsTex.offset) retireGfxTexture(&shortsTex);
 }
 
 void setSidebarCurrent(SidebarItem item)
@@ -284,7 +310,7 @@ static int slotY(int index, int screenH)
 }
 
 // (Test 33) the middle of the room over the "MINE" group and of the one over the foot's three
-static int groupHeadY(int screenH) { return (slotY(SIDE_LIVE, screenH) + SLOT_SIZE + slotY(SIDE_SUBS, screenH)) / 2; }
+static int groupHeadY(int screenH) { return (slotY(SIDE_SUBS - 1, screenH) + SLOT_SIZE + slotY(SIDE_SUBS, screenH)) / 2; }
 static int footLineY(int screenH)  { return (slotY(SIDE_DOWNLOADS, screenH) + SLOT_SIZE + slotY(SIDE_ACCOUNT, screenH)) / 2; }
 
 // a name (rendered in TEXT_TINTABLE) drawn in `color`, alpha included
@@ -300,10 +326,11 @@ static void drawTinted(const Label *label, int x, int y, uint32_t color)
 static void drawEntryIcon(int index, int slotTop, uint32_t color)
 {
    if (!isSidebarItemEnabled((SidebarItem)index)) color = uiWithAlpha(color, DISABLED_ALPHA);
-   if (index == SIDE_QUIT) {   // (Test 33) the drawn power symbol
-      if (powerTex.offset)
+   if (index == SIDE_QUIT || index == SIDE_SHORTS) {   // (Test 33/34) the drawn symbols
+      const GfxTexture *tex = index == SIDE_QUIT ? &powerTex : &shortsTex;
+      if (tex->offset)
          drawGfxTexture(ICON_CENTER_X - POWER_SIZE / 2, slotTop + (SLOT_SIZE - POWER_SIZE) / 2, POWER_SIZE, POWER_SIZE,
-                        powerTex, 0.0f, 0.0f, 1.0f, 1.0f, color, GFX_FILTER_LINEAR);
+                        *tex, 0.0f, 0.0f, 1.0f, 1.0f, color, GFX_FILTER_LINEAR);
       return;
    }
    Icon *icon = entryIcon(index);

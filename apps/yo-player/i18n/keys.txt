@@ -332,3 +332,5 @@
 329	Quit TEE Vanced?
 330	Tabs
 331	The app closes and you are back in the XMB.
+332	Plays in TEE Vanced (Downloads), with its Opus sound. A video without 2160p gets 1440p.
+333	Shorts

@@ -336,3 +336,6 @@
 329	TEE Vanced를 종료할까요?
 330	탭
 331	앱이 종료되고 XMB로 돌아갑니다.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	TEE Vanced(다운로드)에서 Opus 소리와 함께 재생합니다. 2160p가 없는 동영상은 1440p가 됩니다.
+333	Shorts

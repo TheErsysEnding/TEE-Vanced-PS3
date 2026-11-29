@@ -35,7 +35,10 @@
 #define NAME_SIZE      26       // "1440p 60 fps · VP9", 26/800
 #define NOTE_SIZE      20       // what it is for, 20/600 in text-2
 
+// (V3.1.1 Test 34) the rows in the page's order, 2160p first: DownloadQuality keeps its numbers for the job files
+static const DownloadQuality ROW_QUALITY[DOWNLOAD_QUALITY_COUNT] = { DOWNLOAD_2160P, DOWNLOAD_1440P, DOWNLOAD_1080P60, DOWNLOAD_XMB };
 static const char *CHOICE_NAMES[DOWNLOAD_QUALITY_COUNT] = {
+   "2160p  ·  4K  ·  VP9",
    "1440p 60 fps  ·  VP9",
    "1080p 60 fps  ·  H.264",
    N_("720p60 / 1080p30  ·  MP4 for the XMB"),
@@ -60,8 +63,9 @@ static void initDownloadChoice(void)
    state.screenW = getGfxScreenWidth();
    state.screenH = getGfxScreenHeight();
    // TEE: into the app's own gallery unless asked otherwise - the XMB is a choice for one download, never kept
-   state.selected = getDownloadQuality();
-   if (state.selected < 0 || state.selected >= DOWNLOAD_XMB) state.selected = DOWNLOAD_1440P;
+   state.selected = 1;   // the 1440p row, unless the last choice was another of the gallery's forms
+   for (int row = 0; row < DOWNLOAD_QUALITY_COUNT; row++)
+      if (ROW_QUALITY[row] == getDownloadQuality() && ROW_QUALITY[row] != DOWNLOAD_XMB) state.selected = row;
    state.warning = 0;
    state.plateFill = interpolateColor(activeTheme->appBg, uiWithAlpha(activeTheme->hintFill, 0xFF),
                                       (float)(activeTheme->hintFill >> 24) / 255.0f);
@@ -71,6 +75,7 @@ static void initDownloadChoice(void)
    uiInitTextLabel(&videoLabel, UI_WEIGHT_SEMIBOLD, 0, 0, UI_SAFE_RIGHT - CONTENT_X, 24, activeTheme->textSecondary,
                    TEXT_NOWRAP_ELLIPSIS, pendingItem.title);
    const char *notes[DOWNLOAD_QUALITY_COUNT] = {
+      tr("Plays in TEE Vanced (Downloads), with its Opus sound. A video without 2160p gets 1440p."),   // (Test 34)
       tr("Plays in TEE Vanced (Downloads), with its Opus sound. A video without 1440p gets 1080p60."),
       tr("Plays in TEE Vanced (Downloads), on the TEE Decoder."),
       tr("Goes to the XMB's Video column, which plays it with the console's own player."),
@@ -110,9 +115,10 @@ static void updateDownloadChoice(void)
    if (state.selected < 0) state.selected = DOWNLOAD_QUALITY_COUNT - 1;
    if (state.selected >= DOWNLOAD_QUALITY_COUNT) state.selected = 0;
    if (isPadButtonPressed(PAD_BTN_CROSS)) {
-      if (state.selected == DOWNLOAD_XMB) { state.warning = 1; return; }
-      setDownloadQuality(state.selected);   // the next R3 starts on it (the gallery's two forms only)
-      enqueueDownloadAs(&pendingItem, (DownloadQuality)state.selected);
+      DownloadQuality quality = ROW_QUALITY[state.selected];
+      if (quality == DOWNLOAD_XMB) { state.warning = 1; return; }
+      setDownloadQuality(quality);   // the next R3 starts on it (the gallery's forms only)
+      enqueueDownloadAs(&pendingItem, quality);
       popScreen();   // the rail's download entry shows it from here on
    }
 }

@@ -75,6 +75,14 @@ int getAccountPlaylistVideos(const char *playlistId, const char *continuation, S
    return -1;
 }
 
+int getShortsFeed(const char *continuation, SearchResults *out)   // (V3.1.1 Test 34)
+{
+   for (unsigned i = 0; i < sizeof registry / sizeof registry[0]; i++)
+      if (registry[i]->getShorts)
+         return registry[i]->getShorts(continuation, out);
+   return -1;
+}
+
 int getLiveFeed(LiveCategory category, const char *continuation, SearchResults *out, int (*stopped)(void))
 {
    for (unsigned i = 0; i < sizeof registry / sizeof registry[0]; i++)

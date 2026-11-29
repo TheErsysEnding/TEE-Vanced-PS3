@@ -186,6 +186,7 @@ static struct {
    int segW, rowPitch;             // (V3.1.0) a segment's width, the skip rows' pitch
    int designSegW;                 // (Test 33) the Design value's segment
    unsigned languageSeen;          // (V3.1.0) the language the labels are in (i18nRevision)
+   int panelRow;                   // (Test 34) the panel's row LEFT went to the General card from: RIGHT goes back
    uint32_t boxEdge;      // the hairline blended over surface-1, opaque
 } state;
 
@@ -300,6 +301,7 @@ static void initSettings(void)
    state.screenW = getGfxScreenWidth();
    state.screenH = getGfxScreenHeight();
    state.selected = ROW_AUTOPLAY;   // where it always opened; Language is one UP from there
+   state.panelRow = ROW_AUTOPLAY;
    state.languageSeen = i18nRevision();
    // the panels' 2-px edge: the hairline over surface-1, worked out once and drawn opaque (see drawBox)
    state.boxEdge = interpolateColor(activeTheme->surface1, uiWithAlpha(activeTheme->hairline, 0xFF),
@@ -423,6 +425,20 @@ static void updateSettings(void)
 {
    // The rail: LEFT opens it here as on Home (home.h). Settings picked in it is this screen: the rail just
    // closes, and a direction still held then waits out the normal delay, as after the picker.
+   // (V3.1.1 Test 34, TEE) LEFT from the panel goes to the General card at the bottom left first, and only LEFT there
+   // opens the rail; RIGHT in the card goes back to the panel's row it came from
+   if (!isSidebarFocused()) {
+      int inCard = state.selected == ROW_LANGUAGE || state.selected == ROW_DESIGN;
+      if (!inCard && isPadButtonPressed(PAD_BTN_LEFT)) {
+         state.panelRow = state.selected;
+         state.selected = ROW_LANGUAGE;
+         return;
+      }
+      if (inCard && isPadButtonPressed(PAD_BTN_RIGHT)) {
+         state.selected = state.panelRow >= ROW_AUTOPLAY && state.panelRow < ROW_COUNT ? state.panelRow : ROW_AUTOPLAY;
+         return;
+      }
+   }
    int rail = updateRailOverScreen(SIDE_SETTINGS);
    if (rail == RAIL_GONE) return;   // Home is back on top: this screen is gone, touch nothing of it
    if (rail != RAIL_NOT_OPEN) {

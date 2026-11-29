@@ -19,12 +19,14 @@ void shutdownDownloads(void);   // cancel + clear the queue, join the worker, fr
 
 void enqueueDownload(const SearchResult *item);   // add a video to the download queue (spawns the worker if idle)
 
-// (V3.0.0) in which form a video is downloaded (the R3 page, download-choice.h). Keep the order: it is the page's
-// rows and settings.txt's download-quality= values (0, 1, 2).
+// (V3.0.0) in which form a video is downloaded (the R3 page, download-choice.h). Keep the numbers: a job file keeps
+// them (quality=, an interrupted download starts again in its form). (Test 34) The page lists its rows in an order of
+// its own (2160p first), and settings.txt's download-quality= is a word (2160, 1440, 1080, xmb).
 typedef enum {
-   DOWNLOAD_1440P,      // 1440p60 VP9 (+ AAC) for the app's Downloads page; a video without it gets DOWNLOAD_1080P60
+   DOWNLOAD_1440P,      // 1440p60 VP9 (+ Opus) for the app's Downloads page; a video without it gets DOWNLOAD_1080P60
    DOWNLOAD_1080P60,    // 1080p60 H.264 (+ AAC) for the Downloads page (the TEE Decoder plays it)
    DOWNLOAD_XMB,        // the MP4 the XMB's own player keeps up with (1080p30 / 720p60), into its Video column
+   DOWNLOAD_2160P,      // (V3.1.1 Test 34) 2160p VP9 (+ Opus) for the Downloads page; a video without it gets 1440p's
    DOWNLOAD_QUALITY_COUNT
 } DownloadQuality;
 void enqueueDownloadAs(const SearchResult *item, DownloadQuality quality);

@@ -143,6 +143,8 @@ static unsigned downloadsRevisionSeen;
 // L1/R1 ring it sits between Subscriptions and Continue watching (switchCategory); the rail's star opens the one of
 // the two that was on screen last (settings.txt subscriptions-view=).
 #define HOME_NEW         (HOME_DOWNLOADS + 1)
+// (V3.1.1 Test 34) the Shorts page: never cached (a cache slot is a SearchResults, as for New videos), outside the tabs
+#define HOME_SHORTS      (HOME_NEW + 1)
 #define NEW_MAX_AGE_US   (15ull * 60ull * 1000000ull)
 static const char *SubsChipNames[2] = { N_("Channels"), N_("New videos") };
 static int subsNewRevisionSeen;   // the subscriptions the New videos page on screen was built from
@@ -599,6 +601,7 @@ static int homeFetch(const char *token, SearchResults *out, void *user)
    // reads could fall either side of a switch and ask a Live feed for a category that is not one.
    int category = home.category, signedIn = isAccountSignedIn();
    if (category == HOME_FORYOU)     return getAccountFeed(ACCOUNT_FEED_HOME, token, out);
+   if (category == HOME_SHORTS)     return getShortsFeed(token, out);   // (Test 34)
    if (category == HOME_SUBS)
       return signedIn ? fetchAccountSubscriptionChannels(token, out) : fetchSubscriptionChannels(out);
    if (category == HOME_NEW)   // (V3.1.1) the account's feed of its channels' uploads, or the console's channels'
@@ -848,6 +851,7 @@ static void setHeading(void)
 {
    char heading[128];
    if      (home.category == HOME_FORYOU)     snprintf(heading, sizeof heading, "%s", tr("For you"));
+   else if (home.category == HOME_SHORTS)     snprintf(heading, sizeof heading, "%s", tr("Shorts"));   // (Test 34)
    else if (home.category == HOME_SUBS ||
             home.category == HOME_NEW)        snprintf(heading, sizeof heading, "%s", tr("Subscriptions"));   // + chips
    else if (showsLibraryTabs())               snprintf(heading, sizeof heading, "%s", tr("Library"));   // (Test 33) + tabs
@@ -860,7 +864,7 @@ static void setHeading(void)
    uiSetHintCaption(&hintsTop, TRIANGLE_HINT, subsAreChannels() ? tr("Unsubscribe")  :
                                               home.category == HOME_DOWNLOADS ? tr("Delete") : tr("Channel"));
    // YouTube's For you tiles name no channel (no id anywhere in them), so Triangle has nothing to open there
-   uiSetHintShown(&hintsTop, TRIANGLE_HINT, home.category != HOME_FORYOU);
+   uiSetHintShown(&hintsTop, TRIANGLE_HINT, home.category != HOME_FORYOU && home.category != HOME_SHORTS);   // (Test 34) a Short neither
    // A live stream cannot be downloaded, and a Live page holds nothing else: R3 does nothing there (updateHome),
    // so it has no hint either. The bottom row only gets narrower for it.
    uiSetHintShown(&hintsBottom, R3_HINT, !isLiveCategory(home.category) && home.category != HOME_DOWNLOADS &&
@@ -870,8 +874,8 @@ static void setHeading(void)
    uiSetHintShown(&hintsTop, SQUARE_HINT, !subsAreChannels());
    uiSetHintCaption(&hintsTop, SQUARE_HINT, home.category == HOME_DOWNLOADS ? tr("To XMB") : tr("Watch Later"));
    // (Test 33) L1/R1 walk the page's own tabs: For you has none
-   uiSetHintShown(&hintsBottom, L1_HINT, home.category != HOME_FORYOU);
-   uiSetHintShown(&hintsBottom, R1_HINT, home.category != HOME_FORYOU);
+   uiSetHintShown(&hintsBottom, L1_HINT, home.category != HOME_FORYOU && home.category != HOME_SHORTS);
+   uiSetHintShown(&hintsBottom, R1_HINT, home.category != HOME_FORYOU && home.category != HOME_SHORTS);
    listHintsMode = -1;   // (Test 15) the list's hints are set again for the new page (updateListHints)
    fitTitleWidth();   // after the captions: the row's new width decides how far the title may run
    // on the playlist tab the heading is the playlist's name - the user's text, so raw and checked for Manrope
@@ -895,6 +899,10 @@ static void loadCategory(void)
       setGridSource(&home.grid, homeFetch, NULL);
       return;
    }
+   if (home.category == HOME_SHORTS) {   // (Test 34) never cached either: fresh Shorts on every visit
+      setGridSource(&home.grid, homeFetch, NULL);
+      return;
+   }
    if (home.category == HOME_NEW) {   // never cached: what is new changes (see HOME_NEW)
       home.newLoadedUs = sys_time_get_system_time();
       setGridSource(&home.grid, homeFetch, NULL);
@@ -910,6 +918,7 @@ static void loadCategory(void)
 static SidebarItem itemForCategory(int category)
 {
    if (isLiveCategory(category))    return SIDE_LIVE;
+   if (category == HOME_SHORTS)     return SIDE_SHORTS;   // (Test 34)
    if (category == HOME_FORYOU)     return SIDE_FORYOU;
    if (category == HOME_SUBS)       return SIDE_SUBS;
    if (category == HOME_NEW)        return SIDE_SUBS;   // (V3.1.1) Subscriptions' second chip
@@ -925,6 +934,7 @@ static int categoryForItem(SidebarItem item)
    case SIDE_TRENDING: return home.category < TREND_COUNT ? home.category : 0;   // keep the trending tab you were on
    case SIDE_LIVE:     return isLiveCategory(home.category) ? home.category : HOME_LIVE_FIRST;   // or Popular
    case SIDE_FORYOU:   return HOME_FORYOU;
+   case SIDE_SHORTS:   return HOME_SHORTS;   // (Test 34)
    case SIDE_SUBS:     // (V3.1.1) the chip on screen, or the one that was on screen last
       if (home.category == HOME_SUBS || home.category == HOME_NEW) return home.category;
       return getSubscriptionsVideos() ? HOME_NEW : HOME_SUBS;
@@ -944,7 +954,7 @@ static int categoryForItem(SidebarItem item)
 static void cacheCurrent(void)
 {
    if (isLiveCategory(home.category) || home.category == HOME_DOWNLOADS || home.category == HOME_NEW ||
-       home.pendingReload) return;
+       home.category == HOME_SHORTS || home.pendingReload) return;   // (Test 34) Shorts has no slot either
    if (gridStage(&home.grid) != GRID_READY || gridBusy(&home.grid)) return;   // don't copy mid-append
    categoryCache[home.category] = *gridResults(&home.grid);
    categoryCached[home.category] = 1;
@@ -1160,7 +1170,7 @@ static void switchLibraryTab(int from, int delta)
 static void onQueryEntered(const char *text)
 {
    if (!text || !text[0]) return;
-   if (strstr(text, "youtu")) { stopVideoGrid(&home.grid); playVideo(text); return; }
+   if (isYouTubeLink(text)) { stopVideoGrid(&home.grid); playVideo(text); return; }   // (Test 34) words search
    cacheCurrent();
    openSearchQuery(text);
 }

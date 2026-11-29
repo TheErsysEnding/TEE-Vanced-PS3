@@ -409,10 +409,36 @@ static void putAvc1Box(ByteBuffer *buffer, const Mp4Muxer *mux)
 }
 
 // esds: the MPEG-4 descriptor chain that names the codec (AAC-LC) and carries its AudioSpecificConfig.
+// (TEE Vanced, GitHub #10) the audio track's largest frame, its average bitrate and its peak over any one second - what
+// the decoder config descriptor says about the stream (it said 0 for all three)
+static void measureAudio(const Mp4Muxer *mux, uint32_t *largest, uint32_t *avgBitrate, uint32_t *maxBitrate)
+{
+   const Mp4Track *track = &mux->audio;
+   uint64_t total = 0, windowSum = 0, peak = 0;
+   uint32_t big = 0;
+   int window = mux->audioRate > 0 ? mux->audioRate / AAC_FRAME_SAMPLES : 1;
+   if (window < 1) window = 1;
+   for (int i = 0; i < track->count; i++) {
+      total += track->sizes[i];
+      if (track->sizes[i] > big) big = track->sizes[i];
+      windowSum += track->sizes[i];
+      if (i >= window) windowSum -= track->sizes[i - window];
+      if (windowSum > peak) peak = windowSum;
+   }
+   uint64_t samples = (uint64_t)track->count * AAC_FRAME_SAMPLES;
+   *largest = big;
+   *avgBitrate = samples ? (uint32_t)(total * 8 * (uint64_t)mux->audioRate / samples) : 0;
+   *maxBitrate = (uint32_t)(peak * 8 * (uint64_t)mux->audioRate / ((uint64_t)window * AAC_FRAME_SAMPLES));
+   if (*maxBitrate < *avgBitrate) *maxBitrate = *avgBitrate;
+}
+
 static void putEsdsBox(ByteBuffer *buffer, const Mp4Muxer *mux)
 {
    uint8_t asc[2];
    buildAacAsc(mux->audioRate, mux->audioChannels, asc);
+   uint32_t largest, avgBitrate, maxBitrate;
+   measureAudio(mux, &largest, &avgBitrate, &maxBitrate);
+   if (largest > 0xFFFFFF) largest = 0xFFFFFF;   // bufferSizeDB has 24 bits
 
    int start = beginFullBox(buffer, "esds", 0, 0);
    putU8(buffer, 0x03);                       // ES_Descriptor
@@ -424,9 +450,10 @@ static void putEsdsBox(ByteBuffer *buffer, const Mp4Muxer *mux)
    putU8(buffer, (uint8_t)(13 + 2 + sizeof asc));
    putU8(buffer, 0x40);                       // objectTypeIndication: MPEG-4 audio
    putU8(buffer, 0x15);                       // streamType: audio, not upstream
-   putZeros(buffer, 3);                       // bufferSizeDB
-   putU32(buffer, 0);                         // maxBitrate, unknown
-   putU32(buffer, 0);                         // avgBitrate, unknown
+   putU8(buffer, (uint8_t)(largest >> 16));   // bufferSizeDB: the largest frame (TEE Vanced, #10: was 0)
+   putU16(buffer, largest & 0xFFFF);
+   putU32(buffer, maxBitrate);                // the most bits in any second (was 0)
+   putU32(buffer, avgBitrate);                // the average (was 0)
 
    putU8(buffer, 0x05);                       // DecoderSpecificInfo
    putU8(buffer, (uint8_t)sizeof asc);
@@ -472,6 +499,21 @@ static void putTkhdBox(ByteBuffer *buffer, const Mp4Muxer *mux, int isVideo, uin
    putU32(buffer, isVideo ? (uint32_t)mux->width << 16 : 0);
    putU32(buffer, isVideo ? (uint32_t)mux->height << 16 : 0);
    endBox(buffer, start);
+}
+
+// (TEE Vanced, GitHub #10) edts/elst: the track is presented from mediaTime on (its composition delay), for
+// segmentDuration in the movie's timescale - the B-frames' delay cut off again, as ffmpeg's files have it
+static void putEdtsBox(ByteBuffer *buffer, uint32_t segmentDuration, uint32_t mediaTime)
+{
+   int edts = beginBox(buffer, "edts");
+   int elst = beginFullBox(buffer, "elst", 0, 0);
+   putU32(buffer, 1);                 // one entry
+   putU32(buffer, segmentDuration);
+   putU32(buffer, mediaTime);
+   putU16(buffer, 1);                 // media_rate 1.0
+   putU16(buffer, 0);
+   endBox(buffer, elst);
+   endBox(buffer, edts);
 }
 
 static void putMdhdBox(ByteBuffer *buffer, uint32_t timescale, uint32_t duration)
@@ -533,11 +575,14 @@ static uint32_t putTrakBox(ByteBuffer *buffer, const Mp4Muxer *mux, const Mp4Tra
    endBox(&stbl, stblStart);
    free(decodeTimes);
 
-   mediaDuration += delay;
+   // (TEE Vanced, #10) the presented length is the stts total: with the delay cut off by the edit list, the picture
+   // runs from 0, as the sound does. The media timeline itself still holds the delay.
    uint32_t movieDuration = (uint32_t)((uint64_t)mediaDuration * MOVIE_TIMESCALE / timescale);
+   mediaDuration += delay;
 
    int trak = beginBox(buffer, "trak");
    putTkhdBox(buffer, mux, isVideo, movieDuration);
+   if (delay) putEdtsBox(buffer, movieDuration, delay);
    int mdia = beginBox(buffer, "mdia");
    putMdhdBox(buffer, timescale, mediaDuration);
    putHdlrBox(buffer, isVideo ? "vide" : "soun", isVideo ? "VideoHandler" : "SoundHandler");
@@ -605,19 +650,36 @@ static int writeFtypBox(Mp4Muxer *mux)
    return rc;
 }
 
-// mdat is opened with the 64-bit size form so the real size can be patched in at close whatever it is.
+// (TEE Vanced, GitHub #10) mdat as common muxers write it: an 8-byte free box, then the mdat header with a 32-bit size,
+// patched in at close. Only a file whose mdat passes 4 GB turns the two into the 64-bit form (size 1 and the largesize,
+// starting where the free box was). It used to be the 64-bit form always - which few files under 4 GB carry, and the XMB
+// stopped nearly every download a few seconds before its end. mdatStart is the mdat header's offset.
 static int writeMdatHeader(Mp4Muxer *mux)
 {
-   uint8_t header[16] = { 0, 0, 0, 1, 'm', 'd', 'a', 't' };
+   uint8_t header[16] = { 0, 0, 0, 8, 'f', 'r', 'e', 'e', 0, 0, 0, 0, 'm', 'd', 'a', 't' };
+   mux->mdatStart = mux->bytesWritten + 8;
    return writeChunk(mux, header, sizeof header);
 }
 
 static int patchMdatSize(Mp4Muxer *mux, uint64_t mdatSize)
 {
-   uint8_t size[8];
-   for (int i = 0; i < 8; i++) size[i] = (uint8_t)(mdatSize >> (8 * (7 - i)));
-   if (seekFs(&mux->file, (int64_t)mux->mdatStart + 8, VFS_SEEK_SET) < 0) return -1;
-   return writeFs(&mux->file, size, sizeof size) == sizeof size ? 0 : -1;
+   uint8_t header[16];
+   int length;
+   int64_t at;
+   if (mdatSize <= 0xFFFFFFFFull) {
+      for (int i = 0; i < 4; i++) header[i] = (uint8_t)(mdatSize >> (8 * (3 - i)));
+      length = 4;
+      at = (int64_t)mux->mdatStart;
+   } else {
+      uint64_t largeSize = mdatSize + 8;   // the box now starts at the free box, with a 16-byte header
+      static const uint8_t form[8] = { 0, 0, 0, 1, 'm', 'd', 'a', 't' };
+      memcpy(header, form, 8);
+      for (int i = 0; i < 8; i++) header[8 + i] = (uint8_t)(largeSize >> (8 * (7 - i)));
+      length = 16;
+      at = (int64_t)mux->mdatStart - 8;
+   }
+   if (seekFs(&mux->file, at, VFS_SEEK_SET) < 0) return -1;
+   return writeFs(&mux->file, header, length) == length ? 0 : -1;
 }
 
 static int writeMoovBox(Mp4Muxer *mux)
@@ -664,7 +726,7 @@ int openMp4Muxer(Mp4Muxer *mux, const char *path, const H264Config *h264, int wi
    mux->isOpen = 1;
 
    if (writeFtypBox(mux)) { closeFs(&mux->file); mux->isOpen = 0; deleteFile(path); return -1; }
-   mux->mdatStart = mux->bytesWritten;
+   // writeMdatHeader sets mdatStart (TEE Vanced, #10: behind a free box)
    if (writeMdatHeader(mux)) { closeFs(&mux->file); mux->isOpen = 0; deleteFile(path); return -1; }
    return 0;
 }

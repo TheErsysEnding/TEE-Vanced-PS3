@@ -980,10 +980,12 @@ static void readField(const char *block, const char *end, const char *container,
 }
 
 // the next feed item at or after `from`. search uses "videoRenderer", trending shelves "gridVideoRenderer",
-// and channel pages the newer "lockupViewModel". returns the nearest of the three (NULL if none).
+// and channel pages the newer "lockupViewModel"; (V3.1.1 Test 34) a Short is a "shortsLockupViewModel" wherever it
+// is (search, shelves, the Shorts page). returns the nearest of them (NULL if none).
 static const char *nextItemBlock(const char *from)
 {
-   static const char *keys[] = { "\"videoRenderer\"", "\"gridVideoRenderer\"", "\"lockupViewModel\"" };
+   static const char *keys[] = { "\"videoRenderer\"", "\"gridVideoRenderer\"", "\"lockupViewModel\"",
+                                 "\"shortsLockupViewModel\"" };
    const char *best = NULL;
    for (unsigned i = 0; i < sizeof keys / sizeof keys[0]; i++) {
       const char *hit = strstr(from, keys[i]);
@@ -1130,6 +1132,18 @@ static int parseLockupItem(const char *block, const char *end, SearchResult *ite
    return item->title[0] != 0;
 }
 
+// (V3.1.1 Test 34) fill one result from a shortsLockupViewModel block: the Short's id from its reel watch endpoint, its
+// title and view count from the overlay ("434K views"). A Short names no channel and no length there.
+static int parseShortsItem(const char *block, const char *end, SearchResult *item)
+{
+   const char *watch = findIn(block, end, "\"reelWatchEndpoint\":{");
+   if (!watch || !jsonString(watch, end, "videoId", item->videoId, sizeof item->videoId) || !item->videoId[0]) return 0;
+   readField(block, end, "\"primaryText\"",   "content", item->title, sizeof item->title);
+   readField(block, end, "\"secondaryText\"", "content", item->views, sizeof item->views);
+   item->isLive = 0;
+   return item->title[0] != 0;
+}
+
 // scan a WEB innertube response for feed items (search, trending shelves and channel pages use different
 // renderers, dispatched per block) and fill out->items. dedupes by videoId - youtube repeats a
 // video across shelves.
@@ -1145,7 +1159,8 @@ static void parseVideoResults(const char *resp, int respLen, SearchResults *out)
 
       SearchResult *item = &out->items[out->count];
       memset(item, 0, sizeof *item);
-      int ok = (strncmp(block + 1, "lockupViewModel", 15) == 0)
+      int ok = (strncmp(block + 1, "shortsLockupViewModel", 21) == 0) ? parseShortsItem(block, blockEnd, item)   // (Test 34)
+             : (strncmp(block + 1, "lockupViewModel", 15) == 0)
              ? parseLockupItem(block, blockEnd, item)
              : parseRendererItem(block, blockEnd, item);
       // drop members-only videos: they resolve to UNPLAYABLE for an anonymous session (no stream, no author)
@@ -1333,6 +1348,21 @@ static int search(const char *query, SortOrder sort, const char *continuation, S
       if (sort < 0 || sort >= SORT_COUNT) sort = SORT_RELEVANCE;
       bodyLen = snprintf(body, sizeof body, SEARCH_BODY_FMT, gl, escaped, SEARCH_SORT_PARAMS[sort]);
    }
+   if (bodyLen < 0 || bodyLen >= (int)sizeof body) return refuseBody(bodyLen, out);
+   return postAndParse(SEARCH_URL, body, bodyLen, continuation ? NULL : gl, out);
+}
+
+// (V3.1.1 Test 34) the Shorts page: YouTube's search for #shorts with its own Shorts filter (type 9 - the search's
+// "Shorts" choice), the newest and most watched of them in the region; the next pages by the continuation as for search
+#define SHORTS_QUERY  "#shorts"
+#define SHORTS_PARAMS "EgIQCQ=="
+static int fetchShorts(const char *continuation, SearchResults *out)
+{
+   const char *gl = getContentRegionCode();
+   char body[MAX_CONTINUATION + 512];
+   int bodyLen;
+   if (continuation) bodyLen = snprintf(body, sizeof body, CONTINUATION_BODY_FMT, gl, continuation);
+   else bodyLen = snprintf(body, sizeof body, SEARCH_BODY_FMT, gl, SHORTS_QUERY, SHORTS_PARAMS);
    if (bodyLen < 0 || bodyLen >= (int)sizeof body) return refuseBody(bodyLen, out);
    return postAndParse(SEARCH_URL, body, bodyLen, continuation ? NULL : gl, out);
 }
@@ -2062,4 +2092,4 @@ static int fetchLive(LiveCategory category, const char *continuation, SearchResu
 
 const Extractor youtubeExtractor = { "youtube", matches, extract, search, fetchTrending, getChannel, fetchLive,
                                      fetchAccountFeed, changeAccountOnYouTube, fetchAccountPlaylists,
-                                     fetchAccountPlaylistVideos };
+                                     fetchAccountPlaylistVideos, fetchShorts };

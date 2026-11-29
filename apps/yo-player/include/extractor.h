@@ -1,5 +1,7 @@
 #pragma once
 
+#include <string.h>   // (Test 34) strstr / strlen: isYouTubeLink
+
 // extractor - source-agnostic media extraction interface (yt-dlp / NewPipe
 // style). Each site (youtube, and later others) implements one Extractor. The
 // player never knows which site a stream came from; it just gets a StreamInfo.
@@ -217,6 +219,8 @@ typedef struct Extractor {
    int (*changeAccount)(AccountAction action, const char *id);   // blocks; 0 when YouTube took it
    int (*getAccountPlaylists)(AccountPlaylistInfo *out, int cap);
    int (*getAccountPlaylist)(const char *playlistId, const char *continuation, SearchResults *out);
+   // (V3.1.1 Test 34) the Shorts page: YouTube's search for #shorts with its Shorts filter. Appended, as getLive is.
+   int (*getShorts)(const char *continuation, SearchResults *out);
 } Extractor;
 
 // (Test 15) the calling thread's resolves (extract) leave out their per-format and per-audio-track lines from here
@@ -237,6 +241,8 @@ int getTrending(TrendingCategory category, const char *continuation, SearchResul
 // a prior result's token, passed back untouched. stopped (may be NULL) is asked before a second request, so a
 // page switched away from does not wait for it. 0 ok (also with no items), negative on a transport/HTTP error.
 int getLiveFeed(LiveCategory category, const char *continuation, SearchResults *out, int (*stopped)(void));
+// (V3.1.1 Test 34) the Shorts page's list; continuation as above. 0 ok, negative on error.
+int getShortsFeed(const char *continuation, SearchResults *out);
 
 // a channel's Videos feed. token NULL = first page; else a sort-chip token (SearchResults.sortTokens) or a
 // next-page continuation. the first page also fills out->sortTokens. 0 ok, negative on error.
@@ -260,3 +266,17 @@ int getAccountPlaylists(AccountPlaylistInfo *out, int cap);
 
 // one of them as a feed of videos; continuation as for the other feeds
 int getAccountPlaylistVideos(const char *playlistId, const char *continuation, SearchResults *out);
+
+// (V3.1.1 Test 34) A typed search that is a YouTube link, to be played at once, rather than words to search for: one word
+// (spaces at its ends aside) with a youtube.com, youtu.be or youtube-nocookie.com address in it - watch?v=, /shorts/,
+// /live/, /embed/ alike (the extractor reads the id out of each). Before, any text with "youtu" in it counted, so
+// searching for the words "youtube shorts" tried to play them and failed to resolve.
+static inline int isYouTubeLink(const char *text)
+{
+   if (!text) return 0;
+   while (*text == ' ') text++;
+   const char *end = text + strlen(text);
+   while (end > text && end[-1] == ' ') end--;
+   for (const char *p = text; p < end; p++) if (*p == ' ') return 0;
+   return strstr(text, "youtu.be/") || strstr(text, "youtube.com/") || strstr(text, "youtube-nocookie.com/");
+}

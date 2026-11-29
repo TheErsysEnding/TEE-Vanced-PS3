@@ -339,3 +339,6 @@
 329	هل تريد إنهاء TEE Vanced؟
 330	التبويبات
 331	سيغلق التطبيق وتعود إلى XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	يعمل في TEE Vanced (التنزيلات)، بصوت Opus. الفيديو الذي لا يتوفر بدقة 2160p يأتي بدقة 1440p.
+333	Shorts

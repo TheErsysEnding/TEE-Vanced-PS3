@@ -337,3 +337,6 @@
 329	¿Salir de TEE Vanced?
 330	Pestañas
 331	La app se cierra y vuelves al XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Se reproduce en TEE Vanced (Descargas), con sonido Opus. Un video sin 2160p se baja en 1440p.
+333	Shorts
