@@ -11,6 +11,18 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 36 XMB-Test** (2026-11-29): test files in the XMB's own player; XMB exports after a start through webMAN.
+- TEE with Test 35: the Shorts still stop in the XMB. Their H.264 (YouTube's Shorts encodes, Main 4D401F) uses weighted
+  prediction (PPS weighted_pred 1, weighted_bipred 2); every landscape file that plays there has none (High, 1080p60 too).
+- The bench's xmb-export=<file>|<title>: a video put into USRDIR (FTP) goes through the XMB downloads' remux into the
+  XMB's Video column at the job's first frame. Six tests are there on TEE's console (album TEE Vanced): a Short as
+  itag 18 (360p Baseline), the same Short as YouTube encodes it, re-encoded without weighting, and 1080p60 25 s as
+  CAVLC, as CABAC and as YouTube's.
+- Started through webMAN (its list, /play.ps3), cellGameContentPermit hands out /app_home/PS3_GAME/USRDIR, which the
+  export refuses (0x8002ca03, bad parameter): every bench export failed so, and so would an XMB download. The staging
+  folder is then /dev_hdd0/game/<dir>/USRDIR, as a start from the XMB has it.
+- TEE's console (260-23b8c63): the six registered with the XMB, 11:01.
+
 **V3.1.1 Test 35 XMB** (2026-11-29): Shorts in the XMB, the album TEE Vanced, 480p, the XMB's jobs on the Downloads page.
 - TEE on the console with Test 34: a 3:31 video moved into the XMB played to its end (the app's log: the 1080p60
   copy went as 720p60, itag 298); Shorts stopped with 80028801 after about 1 to 5 seconds, the square Ronaldo one
