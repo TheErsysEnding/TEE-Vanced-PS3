@@ -11,6 +11,28 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 33 Design** (2026-11-29): gold as the app's design, the rail of mockup B, Quit, SELECT held for the PS button.
+- Gold on a warm black is the shipped design (TEE, after the mockups and RPCS3 pictures: "füg das ein aber als standard
+  design blau soll optional auswählbar sein"): accent #E8C060, a yellow gold (hue about 43 degrees, never orange), ivory
+  text, gold hairlines. The blue of V3.0.0 - Test 32 is Settings > General > Design's other choice, switched at once
+  (theme=tee-blue; themes.txt gets a [TEE Blue] block and the marker gold-1, the old file kept as themes.txt.bak).
+- The rail of mockup B: Search, For you, Trending, Live | MINE: Subscriptions, Library, Downloads | at the foot the
+  account, Settings and Quit (a drawn power symbol). Quit asks "Quit TEE Vanced?" (X Quit, O Cancel) and then leaves
+  the way the XMB's Quit Game does.
+- The Library page: Continue watching, Watch Later, Playlists and History as its tabs (Playlists is the playlist
+  list, with the page's header). L1/R1 walk the tabs of the page on screen - Trending's, Live's, Subscriptions', the
+  Library's, the Downloads page's - instead of one ring through every page ("Tabs" in the hint row; For you has none).
+  Where the tabs need the title's room, all of them show without it.
+- Downloads: All / In progress / Finished tabs, each with its count.
+- SELECT held 600 ms presses the PS button in every screen; a short press does what it did there, now on its release.
+- 12 new texts in all 21 translations.
+- RPCS3 (243-5443a8b, German): the rail, the Library and its Playlists tab, Downloads' tabs, the Quit question and its
+  Cancel, gold -> blue -> gold in Settings (the page and Home anew at once, theme= saved), SELECT held (the virtual
+  PS press opened RPCS3's own home menu) and short (Home's PS button, as before). The Library's tabs left History out
+  after the title: fixed in 244-19163cb.
+- TEE's console (244-19163cb, installed 01:01): Elden Ring 1440p60 at 1021 s for 20 s, 1200 of 1200 shown, none late,
+  no flip missed; themes.txt became the gold-1 file there too (the old one kept as themes.txt.bak), 0 errors in the log.
+
 **V3.1.1 Test 32 Gold** (2026-11-28): the XMB pictures in gold and black.
 - ICON0 and PIC1 in gold and black instead of blue and black (TEE's word), the layout as before: the icon with less on
   it - "4K60 BETA" above "TEE VANCED" -, every word gold with a black outline; PIC1's feature pill says 4K60 BETA.
