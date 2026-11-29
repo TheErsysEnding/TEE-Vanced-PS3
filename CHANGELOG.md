@@ -24,6 +24,10 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
 - TEE's console (267-504f93c): the remux of Test 9's file is byte for byte the re-written file that played (XMB-Test
   26); the Short's differs from XMB-Test 21's only in stss (the IDR alone). Six files through the new remux for TEE
   (29-34, 19:02): 720p60 sync, the Short, 1080p30, 480p30 landscape, the Ronaldo Short, 1080p60 sync.
+- TEE with them: 720p60, the Short, 1080p30, 480p30 and the Ronaldo Short play to their end with the time display
+  running; the 720p60 one and the Short in sync with their sound. 1080p60 plays to its end now too, but its time display
+  stands and its sound falls behind and drops out (about picture 1270, after a seek to there about 1600): more than the
+  XMB's player keeps up with, as before. The XMB's downloads already send a 60-fps video as 720p60.
 
 **V3.1.1 Test 38 XMB-Raw** (2026-11-29): the bench hands a file to the XMB as it is; a third round of XMB tests.
 - TEE with Test 37's six: the Ronaldo Short (720x720, 60 fps) now plays to its end (it stopped at about 30 s before).
