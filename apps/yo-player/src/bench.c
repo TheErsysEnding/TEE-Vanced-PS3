@@ -402,11 +402,9 @@ static void startXmbExports(void)
    for (int i = 0; i < xmbExportCount; i++) {
       char path[PATH_CAP];
       snprintf(path, sizeof path, "%s/%s", getVideoStagingDir(), xmbExports[i].name);
-      if (!getVideoStagingDir()[0] || !fileExists(path)) { logWarn("[bench] xmb-export: %s is not there
-", path); continue; }
+      if (!getVideoStagingDir()[0] || !fileExists(path)) { logWarn("[bench] xmb-export: %s is not there\n", path); continue; }
       queueVideoExport(path, xmbExports[i].title);
-      logInfo("[bench] xmb-export: %s to the XMB as \"%s\"
-", xmbExports[i].name, xmbExports[i].title);
+      logInfo("[bench] xmb-export: %s to the XMB as \"%s\"\n", xmbExports[i].name, xmbExports[i].title);
    }
    xmbExportCount = 0;
 }
@@ -434,18 +432,15 @@ static void readGlobal(int number, const char *key, const char *value)
       char name[96];
       const char *bar = strchr(value, '|');
       int nameLength = bar ? (int)(bar - value) : (int)strlen(value);
-      if (nameLength <= 0 || nameLength >= (int)sizeof name) { logWarn("[bench] line %d: xmb-export has no file name
-", number); return; }
+      if (nameLength <= 0 || nameLength >= (int)sizeof name) { logWarn("[bench] line %d: xmb-export has no file name\n", number); return; }
       memcpy(name, value, (size_t)nameLength);
       name[nameLength] = 0;
       for (const char *c = name; *c; c++)
          if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '-' || *c == '_' || *c == '.')) {
-            logWarn("[bench] line %d: xmb-export takes letters, digits, '-', '_' and '.' in a file name, not \"%s\"
-", number, name);
+            logWarn("[bench] line %d: xmb-export takes letters, digits, '-', '_' and '.' in a file name, not \"%s\"\n", number, name);
             return;
          }
-      if (xmbExportCount >= MAX_XMB_EXPORTS) { logWarn("[bench] line %d: more than %d xmb-export lines - left out
-", number, MAX_XMB_EXPORTS); return; }
+      if (xmbExportCount >= MAX_XMB_EXPORTS) { logWarn("[bench] line %d: more than %d xmb-export lines - left out\n", number, MAX_XMB_EXPORTS); return; }
       snprintf(xmbExports[xmbExportCount].name, sizeof xmbExports[0].name, "%s", name);
       snprintf(xmbExports[xmbExportCount].title, sizeof xmbExports[0].title, "%s", bar && bar[1] ? bar + 1 : name);
       xmbExportCount++;
