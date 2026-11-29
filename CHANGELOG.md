@@ -11,6 +11,23 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 34 Shorts** (2026-11-29): a Shorts page, 2160p downloads, the settings' arrows, the XMB's MP4 for GitHub #10.
+- Shorts (TEE: "es wäre gut wenn wir auch eine extra youtube shorts kategorie haben"): a rail entry under Live with a
+  drawn symbol; YouTube's search for #shorts with its Shorts filter, page by page. The parser reads shortsLockupViewModel,
+  so Shorts show wherever a feed has them. In RPCS3 the page filled (6+ pages) and Shorts played standing up, in VP9
+  (itag 247 720x1280, 248 1080x1920) with Opus.
+- Search: typing the words "youtube shorts" said "Auflösen fehlgeschlagen" - any text with "youtu" in it was taken for
+  a link. A link is now one word with a youtube.com / youtu.be address; the words search (checked in RPCS3).
+- Settings: LEFT from the panel goes to the General card at the bottom left, LEFT there opens the rail, RIGHT goes back
+  to the row it came from (TEE's wish; checked in RPCS3).
+- Downloads: 2160p VP9 as the R3 page's first row; a video without it gets 1440p, then 1080p60 H.264.
+- GitHub #10 (XMB downloads stop with 80028801 a few seconds before their end, Shorts always): the MP4 is now written as
+  common muxers write theirs - a 32-bit mdat behind a free box (the 64-bit form only past 4 GB; it was always the
+  64-bit form), an edit list cutting the video's composition delay (the picture started 33 ms after the sound), and the
+  AAC config's real buffer size and bitrates (all 0 before). RPCS3: the Short HW3MNulCvpE for the XMB (itag 135
+  480x854 + 140) came out as ftyp, free, mdat, moov, elst media_time 3001, both tracks from 0.000 s, esds 533 B /
+  132 / 128 kbit/s, decoded by ffmpeg without an error. Not yet played in the console's XMB - that is TEE's test.
+
 **V3.1.1 Test 33 Design** (2026-11-29): gold as the app's design, the rail of mockup B, Quit, SELECT held for the PS button.
 - Gold on a warm black is the shipped design (TEE, after the mockups and RPCS3 pictures: "füg das ein aber als standard
   design blau soll optional auswählbar sein"): accent #E8C060, a yellow gold (hue about 43 degrees, never orange), ivory

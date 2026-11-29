@@ -165,7 +165,7 @@ static float shortsDistance(float fx, float fy)
    float tri = -1.0f;
    for (int e = 0; e < 3; e++) {
       float ax = tx[e], ay = ty[e], bx = tx[(e + 1) % 3], by = ty[(e + 1) % 3];
-      float nx = by - ay, ny = ax - bx, len = sqrtf(nx * nx + ny * ny);
+      float nx = ay - by, ny = bx - ax, len = sqrtf(nx * nx + ny * ny);   // outward for this order of corners
       float d = ((fx - ax) * nx + (fy - ay) * ny) / len;
       if (d > tri) tri = d;
    }
