@@ -214,8 +214,7 @@ static void resolveStagingDir(void)
    // the HDD, by the folder the boot check names, is what a start from the XMB hands out.
    if (strncmp(usrdirPath, "/app_home", 9) == 0 && dirName[0]) {
       snprintf(exporter.stagingDir, sizeof exporter.stagingDir, "/dev_hdd0/game/%s/USRDIR", dirName);
-      logInfo("[export] started as %s: staging in %s instead
-", usrdirPath, exporter.stagingDir);
+      logInfo("[export] started as %s: staging in %s instead\n", usrdirPath, exporter.stagingDir);
    }
 }
 
