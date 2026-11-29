@@ -339,3 +339,13 @@
 # V3.1.1 Test 34: the 2160p download and the Shorts page
 332	TEE Vanced(다운로드)에서 Opus 소리와 함께 재생합니다. 2160p가 없는 동영상은 1440p가 됩니다.
 333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	"%s"은(는) %dp입니다. XMB는 1080p까지만 재생하므로 TEE Vanced에 남습니다.
+335	480p  ·  XMB용 MP4
+336	1080p60 다운로드는 720p60으로 옮겨집니다. XMB 플레이어가 그 정도는 재생할 수 있습니다.
+337	XMB용이면 동영상은 XMB의 비디오 열로 가고 파일은 시스템이 가져갑니다. TEE Vanced에서는 더 이상 표시하거나 재생하지 않습니다.
+338	XMB의 비디오 열로 갑니다: 1080p, 60fps 동영상은 720p60.
+339	XMB의 비디오 열로 갑니다: 480p, 최대 30fps.
+340	"%s"을(를) XMB의 비디오 열로 옮길까요? 파일은 시스템이 가져가며, TEE Vanced에서는 더 이상 표시하거나 재생하지 않습니다.
+341	TEE Vanced(다운로드)에서 재생합니다: 480p, 최대 30fps, 가장 작은 파일.
+342	최대 1080p  ·  XMB용 MP4

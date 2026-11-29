@@ -1722,9 +1722,21 @@ static void updateHome(void)
       if (isPadButtonPressed(PAD_BTN_R3)) return;   // already downloaded
       if (isPadButtonPressed(PAD_BTN_SQUARE)) {     // into the XMB's Video column, after the warning
          char message[1024];
-         snprintf(message, sizeof message, tr("Move \"%s\" into the XMB's Video column? The system takes the file: TEE "
-                  "Vanced will not list or play it afterwards. The XMB plays it at 720p60 or 1080p30 (a 1440p or "
-                  "1080p60 download is fetched again in that form)."), selected->title);
+         // (Test 35, TEE) above 1080p the XMB plays nothing: a 1440p / 2160p download only says so and stays here
+         DownloadInfo copy;
+         int known = readDownloadInfo(selected->videoId, &copy) == 0;
+         if (known && copy.isVp9) {
+            snprintf(message, sizeof message, tr("\"%s\" is in %dp: the XMB plays videos up to 1080p, so this one stays in "
+                     "TEE Vanced."), selected->title, copy.height);
+            showNotice(message);
+            return;
+         }
+         int len = snprintf(message, sizeof message, tr("Move \"%s\" into the XMB's Video column? The system takes the "
+                            "file: TEE Vanced will not list or play it afterwards."), selected->title);
+         // a 1080p60 copy goes as 720p60, fetched again in that form - the XMB's player keeps up with that (moveDownloadToXmb)
+         if (known && copy.fps > 30 && copy.height > 720 && len > 0 && len < (int)sizeof message)
+            snprintf(message + len, sizeof message - len, " %s",
+                     tr("A 1080p60 download goes there as 720p60, which the XMB's player keeps up with."));
          strCopy(pendingMoveId, sizeof pendingMoveId, selected->videoId);
          showNotice(message);
          uiSetHintCaption(&confirmHints, 0, tr("Move to the XMB"));

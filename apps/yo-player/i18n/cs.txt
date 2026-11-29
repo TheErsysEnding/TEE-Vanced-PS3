@@ -339,3 +339,13 @@
 # V3.1.1 Test 34: the 2160p download and the Shorts page
 332	Přehrává se v TEE Vanced (Stažené), se zvukem Opus. Video bez 2160p dostane 1440p.
 333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	„%s“ je v %dp: XMB přehrává videa do 1080p, takže toto zůstane v TEE Vanced.
+335	480p  ·  MP4 pro XMB
+336	Stažení v 1080p60 tam půjde jako 720p60, které přehrávač XMB zvládne.
+337	Pro XMB jde video do jeho sloupce Video a systém si soubor převezme: TEE Vanced ho pak už nebude ukazovat ani přehrávat.
+338	Jde do sloupce Video v XMB: 1080p, u videa s 60 fps 720p60.
+339	Jde do sloupce Video v XMB: 480p až s 30 fps.
+340	Přesunout „%s“ do sloupce Video v XMB? Systém si soubor převezme: TEE Vanced ho pak už nebude ukazovat ani přehrávat.
+341	Přehrává se v TEE Vanced (Stažené): 480p až s 30 fps, nejmenší soubor.
+342	Až 1080p  ·  MP4 pro XMB

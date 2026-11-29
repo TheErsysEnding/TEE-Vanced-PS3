@@ -49,7 +49,7 @@ int getLanguageSetting(char *code, int cap);
 int saveLanguageSetting(const char *code);
 // (V3.1.1 Test 33) Settings > Design: theme= in settings.txt ("tee" the gold, "tee-blue" the blue); 0 when saved
 int saveThemeSetting(const char *slug);
-// settings.txt download-quality=2160|1440|1080|xmb: the R3 page's last choice (downloads.h DownloadQuality: 3, 0, 1, 2)
+// settings.txt download-quality=2160|1440|1080|480|xmb: the R3 page's last choice (downloads.h DownloadQuality: 3, 0, 1, 4, 2)
 int getDownloadQuality(void);
 int setDownloadQuality(int quality);
 

@@ -339,3 +339,13 @@
 # V3.1.1 Test 34: the 2160p download and the Shorts page
 332	TEE Vanced'de (İndirilenler), Opus sesiyle oynatılır. 2160p'si olmayan bir video 1440p alır.
 333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	"%s" %dp: XMB en fazla 1080p videoları oynatır, bu yüzden bu video TEE Vanced'de kalır.
+335	480p  ·  XMB için MP4
+336	1080p60 bir indirme oraya 720p60 olarak gider; XMB oynatıcısı bunu kaldırır.
+337	XMB için video onun Video sütununa gider ve dosyayı sistem alır: TEE Vanced onu artık listelemez ve oynatmaz.
+338	XMB'nin Video sütununa gider: 1080p, 60 fps bir videoda 720p60.
+339	XMB'nin Video sütununa gider: 480p, en fazla 30 fps.
+340	"%s" XMB'nin Video sütununa taşınsın mı? Dosyayı sistem alır: TEE Vanced onu artık listelemez ve oynatmaz.
+341	TEE Vanced'de (İndirilenler) oynatılır: 480p, en fazla 30 fps, en küçük dosya.
+342	1080p'ye kadar  ·  XMB için MP4

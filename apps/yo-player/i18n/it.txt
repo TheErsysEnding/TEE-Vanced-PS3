@@ -339,3 +339,13 @@
 # V3.1.1 Test 34: the 2160p download and the Shorts page
 332	Si riproduce in TEE Vanced (Download), con l'audio Opus. Un video senza 2160p viene scaricato a 1440p.
 333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	«%s» è in %dp: l'XMB riproduce video fino a 1080p, quindi questo resta in TEE Vanced.
+335	480p  ·  MP4 per la XMB
+336	Un download 1080p60 arriva lì in 720p60, che il lettore dell'XMB regge.
+337	Per la XMB, il video va nella sua colonna Video e il sistema prende il file: TEE Vanced non lo mostrerà né lo riprodurrà più.
+338	Va nella colonna Video dell'XMB: 1080p, o 720p60 per un video a 60 fps.
+339	Va nella colonna Video dell'XMB: 480p fino a 30 fps.
+340	Spostare «%s» nella colonna Video della XMB? Il sistema prende il file: TEE Vanced non lo mostrerà né lo riprodurrà più.
+341	Si riproduce in TEE Vanced (Download): 480p fino a 30 fps, il file più piccolo.
+342	Fino a 1080p  ·  MP4 per la XMB

@@ -339,3 +339,13 @@
 # V3.1.1 Test 34: the 2160p download and the Shorts page
 332	A TEE Vanced-ben (Letöltések) játssza, Opus hanggal. A 2160p nélküli videó 1440p-t kap.
 333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	A(z) „%s” %dp felbontású: az XMB legfeljebb 1080p-s videókat játszik le, ezért ez a TEE Vancedben marad.
+335	480p  ·  MP4 az XMB-hez
+336	Az 1080p60-as letöltés 720p60-ként kerül oda, ezt az XMB lejátszója bírja.
+337	Az XMB-hez a videó annak Videó oszlopába kerül, és a fájlt a rendszer veszi át: a TEE Vanced utána már nem mutatja és nem játssza le.
+338	Az XMB Videó oszlopába kerül: 1080p, 60 fps-es videónál 720p60.
+339	Az XMB Videó oszlopába kerül: 480p, legfeljebb 30 fps.
+340	Áthelyezed a(z) „%s” videót az XMB Videó oszlopába? A fájlt a rendszer veszi át: a TEE Vanced utána már nem mutatja és nem játssza le.
+341	A TEE Vanced-ben (Letöltések) játssza: 480p, legfeljebb 30 fps, a legkisebb fájl.
+342	Legfeljebb 1080p  ·  MP4 az XMB-hez

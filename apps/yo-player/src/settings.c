@@ -352,6 +352,7 @@ void loadSettings(void)
       else if (settingValueEquals(dlq, "1080")) downloadQuality = 1;
       else if (settingValueEquals(dlq, "xmb"))  downloadQuality = 2;
       else if (settingValueEquals(dlq, "2160")) downloadQuality = 3;   // (V3.1.1 Test 34) DOWNLOAD_2160P
+      else if (settingValueEquals(dlq, "480"))  downloadQuality = 4;   // (Test 35) DOWNLOAD_480P
    }
    // (V3.0.0) subtitle-language=: a code is letters and dashes ("cs", "pt-BR"), anything else is left at auto
    const char *subtitles = findSettingValue(text, "subtitle-language");
@@ -618,8 +619,8 @@ const char *getSubtitleLanguage(void)
 
 int setDownloadQuality(int quality)
 {
-   static const char *values[4] = { "1440", "1080", "xmb", "2160" };   // DownloadQuality's numbers (Test 34: 2160)
-   if (quality < 0 || quality > 3) return -1;
+   static const char *values[6] = { "1440", "1080", "xmb", "2160", "480", "xmb480" };   // DownloadQuality's numbers
+   if (quality < 0 || quality > 5) return -1;
    if (quality == downloadQuality) return 0;
    downloadQuality = quality;
    return saveSetting("download-quality", values[quality]);

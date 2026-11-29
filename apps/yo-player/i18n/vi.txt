@@ -339,3 +339,13 @@
 # V3.1.1 Test 34: the 2160p download and the Shorts page
 332	Phát trong TEE Vanced (Nội dung tải xuống), với âm thanh Opus. Video không có 2160p sẽ lấy 1440p.
 333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	"%s" ở %dp: XMB chỉ phát video đến 1080p, nên video này ở lại TEE Vanced.
+335	480p  ·  MP4 cho XMB
+336	Bản tải 1080p60 sẽ chuyển sang đó ở 720p60, mức mà trình phát của XMB theo kịp.
+337	Với XMB, video vào cột Video của nó và hệ thống lấy tệp: TEE Vanced sẽ không còn hiển thị hay phát nó.
+338	Vào cột Video của XMB: 1080p, hoặc 720p60 với video 60 fps.
+339	Vào cột Video của XMB: 480p, tối đa 30 fps.
+340	Chuyển "%s" vào cột Video của XMB? Hệ thống sẽ lấy tệp: TEE Vanced sẽ không còn hiển thị hay phát nó.
+341	Phát trong TEE Vanced (Nội dung tải xuống): 480p, tối đa 30 fps, tệp nhỏ nhất.
+342	Tối đa 1080p  ·  MP4 cho XMB

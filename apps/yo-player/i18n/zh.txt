@@ -340,3 +340,13 @@
 # V3.1.1 Test 34: the 2160p download and the Shorts page
 332	在 TEE Vanced（下载）中播放，带 Opus 声音。没有 2160p 的视频会用 1440p。
 333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	"%s"为 %dp：XMB 只能播放 1080p 及以下的视频，所以它留在 TEE Vanced 中。
+335	480p  ·  XMB 用 MP4
+336	1080p60 的下载会以 720p60 移过去，XMB 的播放器能跟得上。
+337	用于 XMB 时，视频会进入 XMB 的视频栏，文件归系统所有：TEE Vanced 以后不再显示或播放它。
+338	进入 XMB 的视频栏：1080p，60fps 的视频为 720p60。
+339	进入 XMB 的视频栏：480p，最高 30fps。
+340	要把 "%s" 移到 XMB 的视频栏吗？文件将归系统所有：TEE Vanced 以后不再显示或播放它。
+341	在 TEE Vanced（下载）中播放：480p，最高 30fps，文件最小。
+342	最高 1080p  ·  XMB 用 MP4

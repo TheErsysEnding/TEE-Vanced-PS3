@@ -29,6 +29,18 @@ static int findFirstNal(const uint8_t *d, int size)
    return i >= size ? -1 : i + code;
 }
 
+// (TEE Vanced, GitHub #10) the NALs a sample keeps: not the parameter sets (SPS 7, PPS 8) and not the access unit
+// delimiter (9). The demuxer puts the stream's SPS/PPS in front of every keyframe for the app's own decoders; in an
+// avc1 track they belong in avcC alone. The XMB's player stopped at the second keyframe of every Short with them in its
+// samples ("80028801" after one to five seconds) - the landscape videos that played had YouTube's end-of-sequence
+// NAL before each keyframe, the Shorts have none. avcC carries the same SPS/PPS (YouTube's streams have one pair).
+static int keepNal(const uint8_t *nal, int length)
+{
+   if (length <= 0) return 0;
+   int type = nal[0] & 0x1F;
+   return type != 7 && type != 8 && type != 9;
+}
+
 static int getLengthPrefixedSize(const uint8_t *annexB, int size)
 {
    int nalStart = findFirstNal(annexB, size);
@@ -36,10 +48,14 @@ static int getLengthPrefixedSize(const uint8_t *annexB, int size)
 
    int i = nalStart, code, total = 0;
    while (i < size) {
-      if (isStartCode(annexB, size, i, &code)) { total += 4 + (i - nalStart); i += code; nalStart = i; }
+      if (isStartCode(annexB, size, i, &code)) {
+         if (keepNal(annexB + nalStart, i - nalStart)) total += 4 + (i - nalStart);
+         i += code;
+         nalStart = i;
+      }
       else i++;
    }
-   if (size > nalStart) total += 4 + (size - nalStart);
+   if (size > nalStart && keepNal(annexB + nalStart, size - nalStart)) total += 4 + (size - nalStart);
    return total;
 }
 
@@ -64,12 +80,14 @@ static int toLengthPrefixed(const uint8_t *annexB, int size, uint8_t *out, int c
    int i = nalStart, code, written = 0;
    while (i < size) {
       if (isStartCode(annexB, size, i, &code)) {
-         if (putNal(annexB + nalStart, i - nalStart, out, capacity, &written)) return -1;
+         if (keepNal(annexB + nalStart, i - nalStart) &&
+             putNal(annexB + nalStart, i - nalStart, out, capacity, &written)) return -1;
          i += code;
          nalStart = i;
       } else i++;
    }
-   if (size > nalStart && putNal(annexB + nalStart, size - nalStart, out, capacity, &written)) return -1;
+   if (size > nalStart && keepNal(annexB + nalStart, size - nalStart) &&
+       putNal(annexB + nalStart, size - nalStart, out, capacity, &written)) return -1;
    return written;
 }
 
@@ -735,6 +753,7 @@ int writeMp4Video(Mp4Muxer *mux, const uint8_t *annexB, int size, uint64_t ptsNs
 {
    int payloadLength = getLengthPrefixedSize(annexB, size);
    if (payloadLength < 0) return -1;
+   if (payloadLength == 0) return 0;   // (TEE Vanced, #10) parameter sets and nothing else: no picture to keep
 
    if (payloadLength > mux->sampleCapacity) {
       uint8_t *grown = (uint8_t *)realloc(mux->sample, payloadLength);

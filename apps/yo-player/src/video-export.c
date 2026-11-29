@@ -16,7 +16,7 @@
 
 #define MAX_PENDING    8
 #define TITLE_MAX      64     // CELL_VIDEO_EXPORT_UTIL_VIDEO_TITLE_MAX_LENGTH
-#define ALBUM_TITLE    "Yo! Player Downloads"   // the album the XMB groups these under
+#define ALBUM_TITLE    "TEE Vanced"             // the album the XMB groups these under (Test 35: was "Yo! Player Downloads")
 #define SHUTDOWN_WAIT_MS 15000   // cap on how long exit waits for a registration to commit
 #define SHUTDOWN_POLL_MS 20
 #define FALLBACK_DIR   YO_DATA_DIR "/downloads"   // exports will fail from here; downloads still work

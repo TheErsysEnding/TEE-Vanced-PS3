@@ -27,8 +27,12 @@ typedef enum {
    DOWNLOAD_1080P60,    // 1080p60 H.264 (+ AAC) for the Downloads page (the TEE Decoder plays it)
    DOWNLOAD_XMB,        // the MP4 the XMB's own player keeps up with (1080p30 / 720p60), into its Video column
    DOWNLOAD_2160P,      // (V3.1.1 Test 34) 2160p VP9 (+ Opus) for the Downloads page; a video without it gets 1440p's
+   DOWNLOAD_480P,       // (Test 35) 480p H.264 (+ AAC) for the Downloads page, at up to 30 fps: the smallest file
+   DOWNLOAD_XMB_480P,   // (Test 35) the XMB's MP4 in 480p, at up to 30 fps
    DOWNLOAD_QUALITY_COUNT
 } DownloadQuality;
+// (Test 35) the two forms that go to the XMB
+static inline int isXmbQuality(int quality) { return quality == DOWNLOAD_XMB || quality == DOWNLOAD_XMB_480P; }
 void enqueueDownloadAs(const SearchResult *item, DownloadQuality quality);
 
 // The app's downloads: one folder each under getDownloadsDir(), the streams as YouTube served them (no remux: the

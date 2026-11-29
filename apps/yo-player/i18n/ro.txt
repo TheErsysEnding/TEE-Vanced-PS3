@@ -339,3 +339,13 @@
 # V3.1.1 Test 34: the 2160p download and the Shorts page
 332	Se redă în TEE Vanced (Descărcări), cu sunet Opus. Un videoclip fără 2160p primește 1440p.
 333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	„%s” este în %dp: XMB redă videoclipuri până la 1080p, așa că acesta rămâne în TEE Vanced.
+335	480p  ·  MP4 pentru XMB
+336	O descărcare 1080p60 ajunge acolo ca 720p60, pe care playerul XMB îl poate reda.
+337	Pentru XMB, videoclipul merge în coloana sa Video, iar sistemul preia fișierul: TEE Vanced nu îl mai afișează și nu îl mai redă.
+338	Ajunge în coloana Video a XMB: 1080p sau 720p60 pentru un videoclip de 60 fps.
+339	Ajunge în coloana Video a XMB: 480p, până la 30 fps.
+340	Muți „%s” în coloana Video din XMB? Sistemul preia fișierul: TEE Vanced nu îl mai afișează și nu îl mai redă.
+341	Se redă în TEE Vanced (Descărcări): 480p, până la 30 fps, cel mai mic fișier.
+342	Până la 1080p  ·  MP4 pentru XMB

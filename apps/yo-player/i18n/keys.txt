@@ -39,7 +39,7 @@
 36	Loading...
 37	Login
 38	Menu
-39	Move "%s" into the XMB's Video column? The system takes the file: TEE Vanced will not list or play it afterwards. The XMB plays it at 720p60 or 1080p30 (a 1440p or 1080p60 download is fetched again in that form).
+39	Move "%s" into the XMB's Video column? The system takes the file: TEE Vanced will not list or play it afterwards. The XMB plays it at 720p60 or 1080p30 (a 1440p or 1080p60 download is fetched again in that form).	*
 40	Move to the XMB
 41	Music
 42	News
@@ -121,7 +121,7 @@
 118	%s watching || %s watching
 119	%s week ago || %s weeks ago
 120	%s year ago || %s years ago
-121	720p60 / 1080p30  ·  MP4 for the XMB
+121	720p60 / 1080p30  ·  MP4 for the XMB	*
 122	A to Z
 123	Access was not allowed on Google's page. Press X to try again.
 124	Add here
@@ -172,11 +172,11 @@
 169	Enter this code
 170	Every channel your account follows, A to Z.
 171	Finland
-172	For the XMB, the video goes to its Video column, and the system takes the file: TEE Vanced will not list or play it afterwards. The XMB plays it at 720p60 or 1080p30.
+172	For the XMB, the video goes to its Video column, and the system takes the file: TEE Vanced will not list or play it afterwards. The XMB plays it at 720p60 or 1080p30.	*
 173	France
 174	Germany
 175	Getting a code from Google...
-176	Goes to the XMB's Video column, which plays it with the console's own player.
+176	Goes to the XMB's Video column, which plays it with the console's own player.	*
 177	Google Translate refused the subtitles - try later
 178	Google could not be reached. Press X to try again.
 179	Greece
@@ -334,3 +334,12 @@
 331	The app closes and you are back in the XMB.
 332	Plays in TEE Vanced (Downloads), with its Opus sound. A video without 2160p gets 1440p.
 333	Shorts
+334	"%s" is in %dp: the XMB plays videos up to 1080p, so this one stays in TEE Vanced.
+335	480p  ·  MP4 for the XMB
+336	A 1080p60 download goes there as 720p60, which the XMB's player keeps up with.
+337	For the XMB, the video goes to its Video column, and the system takes the file: TEE Vanced will not list or play it afterwards.
+338	Goes to the XMB's Video column: 1080p, or 720p60 for a 60-fps video.
+339	Goes to the XMB's Video column: 480p at up to 30 fps.
+340	Move "%s" into the XMB's Video column? The system takes the file: TEE Vanced will not list or play it afterwards.
+341	Plays in TEE Vanced (Downloads): 480p at up to 30 fps, the smallest file.
+342	Up to 1080p  ·  MP4 for the XMB
