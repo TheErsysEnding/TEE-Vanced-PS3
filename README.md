@@ -12,7 +12,8 @@ work. The H.264 decoder it plays most videos with, and the VP9 decoder that play
 **Status: V4.** Every version up to v3.0.3 was installed and used on a real
 console before being called done. V4's playback, its downloads to the XMB and its
 new design were played on TEE's console through 37 test builds (V3.1.1 Test 3 to
-Test 39) before the tag. See [CHANGELOG.md](CHANGELOG.md).
+Test 39) before the tag, and the release package itself there: its language question
+and welcome page in German, and 1440p60. See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 

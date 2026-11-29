@@ -6,9 +6,10 @@ before it was tagged. Anything that had not been is said so plainly.
 ## V4 (v4.0.0) — 2026-11-29
 
 Played on TEE's console through the V3.1.1 test builds below (Test 3 to Test 39); the release package is Test 39 with
-its version string, the welcome page and the language question changed. TEE read the welcome page in German on his
-console (the first V4 build, without the 4K60 point on page 2 and the language question); the other languages were
-measured (Manrope's advances: each page ends above the hint row), not seen on a console before the tag.
+its version string, the welcome page and the language question changed. TEE went through the release package's
+language question and welcome page in German on his console ("sieht gut aus"), and it played 1440p60 there (1201 of
+1201 pictures); the other languages were measured (Manrope's advances: each page ends above the hint row), not seen on
+a console before the tag.
 
 ### In short
 
