@@ -1453,11 +1453,14 @@ static int actOnSection(int section)
 static void updateHome(void)
 {
    // (V3.1.0) the first start asks for the language before anything else - not while a bench job runs, with nobody at
-   // the console to answer - and a new language (that picker, or Settings > Language) makes the page anew in it
+   // the console to answer - and a new language (that picker, or Settings > Language) makes the page anew in it.
+   // (V4) A new version's first start asks too, before it shows what is new - in the language picked there (TEE: "beim
+   // erst start die möglichkeit bekommen die 22 sprachen eine davon aufzuwählen ... und dann in der jeweiligen sprache
+   // einmalig die changelogs"). Once: the welcome page, closed, marks the version as seen.
    static int languageChecked;
    if (!languageChecked && !isBenchActive()) {
       languageChecked = 1;
-      if (!i18nWasChosen()) { openLanguagePicker(1); return; }
+      if (!i18nWasChosen() || isWelcomeDue()) { openLanguagePicker(1); return; }
    }
    if (homeLanguageSeen != i18nRevision()) { relabelHome(); return; }
    // (Test 15) once a run, first thing: a version not welcomed yet shows its changes and the support page. (V3.1.0

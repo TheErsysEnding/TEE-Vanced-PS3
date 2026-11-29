@@ -358,3 +358,4 @@
 349	Video mới: các video mới nhất của những kênh bạn theo dõi, trong Kênh đăng ký - giờ tải nhanh hơn nhiều khi không có tài khoản.
 350	Shorts: một trang riêng trong thanh bên, và tìm kiếm youtube shorts hoạt động trở lại.
 351	Bản cập nhật hiệu năng lớn: TEE VP9 giải mã nhanh gấp tới hai lần - 1440p60 và 4K30 giờ sẽ chạy được với mọi video YouTube.
+352	Mới: 4K 60 khung hình/giây, bản beta - chọn 2160p60 trong START > Chất lượng. Chưa hoàn toàn ổn định và thường quay về 1440p60.

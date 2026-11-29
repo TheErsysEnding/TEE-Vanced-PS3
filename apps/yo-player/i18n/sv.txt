@@ -358,3 +358,4 @@
 349	Nya videor: de senaste videorna från kanalerna du följer, under Prenumerationer - som nu laddar mycket snabbare utan konto.
 350	Shorts: en egen sida i listen, och sökningen efter youtube shorts fungerar igen.
 351	Den stora prestandauppdateringen: TEE VP9 avkodar upp till dubbelt så snabbt - 1440p60 och 4K30 bör nu fungera på varje YouTube-video.
+352	Nytt: 4K med 60 bilder per sekund, som beta - välj 2160p60 under START > Kvalitet. Det är inte helt stabilt än och faller ofta tillbaka till 1440p60.

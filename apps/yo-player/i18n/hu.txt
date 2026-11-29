@@ -358,3 +358,4 @@
 349	Új videók: a követett csatornák legújabb videói a Feliratkozások alatt - amely fiók nélkül most sokkal gyorsabban töltődik.
 350	Shorts: saját oldal a sávban, és a youtube shorts keresés újra működik.
 351	A nagy teljesítményfrissítés: a TEE VP9 akár kétszer olyan gyorsan dekódol - az 1440p60-nak és a 4K30-nak most minden YouTube-videónál működnie kellene.
+352	Újdonság: 4K másodpercenként 60 képkockával, bétaként - válaszd a 2160p60-at a START > Minőség menüben. Még nem teljesen stabil, és gyakran visszavált 1440p60-ra.

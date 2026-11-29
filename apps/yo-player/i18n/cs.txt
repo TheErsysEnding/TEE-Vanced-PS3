@@ -358,3 +358,4 @@
 349	Nová videa: nejnovější videa kanálů, které sleduješ, v Odběrech - které se bez účtu teď načítají mnohem rychleji.
 350	Shorts: vlastní stránka v panelu a hledání youtube shorts zase funguje.
 351	Velká aktualizace výkonu: TEE VP9 dekóduje až dvakrát rychleji - 1440p60 a 4K30 by teď měly fungovat u každého videa z YouTube.
+352	Nové: 4K s 60 snímky za sekundu, jako beta - zvol 2160p60 v START > Kvalita. Ještě není úplně stabilní a často spadne na 1440p60.

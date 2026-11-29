@@ -45,6 +45,8 @@
 
 // one label each; translated, a point may pass a Label's 255 bytes (uiInitLongLabel)
 static const char *CHANGES[] = {
+   N_("New: 4K at 60 frames a second, a beta - choose 2160p60 in START > Quality. It is not fully stable yet and often "
+      "falls back to 1440p60."),
    N_("A new design: gold on black - the blue one stays in Settings > General > Design - and a new rail with Library and "
       "Quit; hold SELECT for the PS button."),
    N_("Shorts: a page of their own in the rail, and searching for youtube shorts works again."),

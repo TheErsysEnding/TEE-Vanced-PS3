@@ -82,7 +82,8 @@ player goes to 1440p60 within a second or so, and back to 4K where the video is
 lighter. Experiences with it are welcome at linktr.ee/theersysending.
 
 **22 languages (since v3.1.0).** The first start asks for the language, each with
-its flag; Settings > Language changes it later. English, German, Spanish, French,
+its flag - and since V4 a new version's first start too, before it shows what is new
+in that language, once; Settings > Language changes it later. English, German, Spanish, French,
 Italian, Portuguese (Brazil), Polish, Turkish, Dutch, Swedish, Czech, Romanian,
 Hungarian, Greek, Russian, Ukrainian, Vietnamese, Indonesian, Japanese, Korean,
 Simplified Chinese and Arabic - YouTube's view counts and dates included. Arabic

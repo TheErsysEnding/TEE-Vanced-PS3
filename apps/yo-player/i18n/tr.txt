@@ -358,3 +358,4 @@
 349	Yeni videolar: takip ettiğin kanalların en yeni videoları, Abonelikler altında - hesapsız artık çok daha hızlı yükleniyor.
 350	Shorts: kenar çubuğunda kendi sayfası ve youtube shorts araması yeniden çalışıyor.
 351	Büyük performans güncellemesi: TEE VP9 iki kata kadar hızlı çözüyor - 1440p60 ve 4K30 artık her YouTube videosunda çalışmalı.
+352	Yeni: saniyede 60 kare ile 4K, beta olarak - START > Kalite içinden 2160p60'ı seç. Henüz tam kararlı değil ve sık sık 1440p60'a düşer.

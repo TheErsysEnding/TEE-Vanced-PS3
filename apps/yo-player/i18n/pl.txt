@@ -358,3 +358,4 @@
 349	Nowe filmy: najnowsze filmy obserwowanych kanałów, w Subskrypcjach - które bez konta ładują się teraz dużo szybciej.
 350	Shorts: własna strona w pasku, a wyszukiwanie youtube shorts znów działa.
 351	Wielka aktualizacja wydajności: TEE VP9 dekoduje do dwóch razy szybciej - 1440p60 i 4K30 powinny teraz działać w każdym filmie z YouTube.
+352	Nowość: 4K w 60 klatkach na sekundę, jako beta - wybierz 2160p60 w START > Jakość. Nie jest jeszcze w pełni stabilne i często wraca do 1440p60.

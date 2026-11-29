@@ -352,3 +352,4 @@
 349	New videos: the newest videos of the channels you follow, under Subscriptions - which loads much faster without an account.
 350	Shorts: a page of their own in the rail, and searching for youtube shorts works again.
 351	The big performance update: TEE VP9 decodes up to twice as fast - 1440p60 and 4K30 should now work on every YouTube video.
+352	New: 4K at 60 frames a second, a beta - choose 2160p60 in START > Quality. It is not fully stable yet and often falls back to 1440p60.

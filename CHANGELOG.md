@@ -6,8 +6,9 @@ before it was tagged. Anything that had not been is said so plainly.
 ## V4 (v4.0.0) — 2026-11-29
 
 Played on TEE's console through the V3.1.1 test builds below (Test 3 to Test 39); the release package is Test 39 with
-its version string and the welcome page changed. The welcome page's new texts were measured in every language
-(Manrope's advances: each page ends well above the hint row), not seen on a console before the tag.
+its version string, the welcome page and the language question changed. TEE read the welcome page in German on his
+console (the first V4 build, without the 4K60 point on page 2 and the language question); the other languages were
+measured (Manrope's advances: each page ends above the hint row), not seen on a console before the tag.
 
 ### In short
 
@@ -21,6 +22,8 @@ its version string and the welcome page changed. The welcome page's new texts we
   and a good HDD; an SSD is best.
 - **4K60, a beta**: YouTube's 2160p60 in START > Quality (never by Auto). TEE VP9 makes about 59.4 of its 59.94 pictures
   a second, so it often falls back to 1440p60.
+- **What is new, in your language**: a new version's first start asks for the language - the 22 with their flags, the
+  cursor on the one in use - and then shows its changes in it, once (TEE). Before, only the very first start asked.
 - **A new design**: gold on a warm black, the blue one in Settings > General > Design; the XMB's pictures in gold too.
   A new rail - Search, For you, Trending, Live, Shorts; Subscriptions, Library, Downloads; the account, Settings, Quit -
   with the Library's tabs (Continue watching, Watch Later, Playlists, History) and the Downloads page's (All, In

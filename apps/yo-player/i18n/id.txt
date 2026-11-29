@@ -358,3 +358,4 @@
 349	Video baru: video terbaru dari channel yang kamu ikuti, di Subscription - kini dimuat jauh lebih cepat tanpa akun.
 350	Shorts: halaman sendiri di bilah, dan pencarian youtube shorts berfungsi lagi.
 351	Pembaruan performa besar: TEE VP9 mendekode hingga dua kali lebih cepat - 1440p60 dan 4K30 kini seharusnya berjalan di setiap video YouTube.
+352	Baru: 4K dengan 60 frame per detik, versi beta - pilih 2160p60 di START > Kualitas. Belum sepenuhnya stabil dan sering turun ke 1440p60.

@@ -358,3 +358,4 @@
 349	Nuovi video: gli ultimi video dei canali che segui, in Iscrizioni - che ora senza account si carica molto più in fretta.
 350	Shorts: una pagina tutta loro nella barra, e la ricerca di youtube shorts funziona di nuovo.
 351	Il grande aggiornamento delle prestazioni: TEE VP9 decodifica fino al doppio più veloce - 1440p60 e 4K30 dovrebbero ora funzionare con ogni video di YouTube.
+352	Novità: 4K a 60 fotogrammi al secondo, in beta - scegli 2160p60 in START > Qualità. Non è ancora del tutto stabile e spesso torna a 1440p60.

@@ -358,3 +358,4 @@
 349	Videoclipuri noi: cele mai noi videoclipuri ale canalelor pe care le urmărești, la Abonamente - care fără cont se încarcă acum mult mai repede.
 350	Shorts: o pagină proprie în bară, iar căutarea youtube shorts merge din nou.
 351	Marea actualizare de performanță: TEE VP9 decodează de până la două ori mai repede - 1440p60 și 4K30 ar trebui să meargă acum la orice videoclip YouTube.
+352	Nou: 4K la 60 de cadre pe secundă, în beta - alege 2160p60 din START > Calitate. Încă nu e complet stabil și revine des la 1440p60.
