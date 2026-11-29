@@ -3,7 +3,39 @@
 Every release listed here was installed and used on a real PS3 (EVILNAT 4.92 DEX)
 before it was tagged. Anything that had not been is said so plainly.
 
-## v3.1.1 — not released yet
+## V4 (v4.0.0) — 2026-11-29
+
+Played on TEE's console through the V3.1.1 test builds below (Test 3 to Test 39); the release package is Test 39 with
+its version string and the welcome page changed. The welcome page's new texts were measured in every language
+(Manrope's advances: each page ends well above the hint row), not seen on a console before the tag.
+
+### In short
+
+- **The big performance update.** TEE VP9 went from 0.3.2 to 0.4.11 - eleven releases of TEE's VP9 project, every
+  picture bit-exact. On TEE's console 4K decodes about twice as fast as in v3.1.0 (a 4K30 forest passage from 25.5 to
+  about 52 pictures a second) and 1440p60 about 1.6 times as fast (Elden Ring from 52 to about 82). The player copies
+  each 30 fps picture ahead, so the decoder keeps about 220 ms in hand at 4K30; TEE VP9 runs on the SPEs alone (its RSX
+  part is out of the build); and the limits for the lower stream are where the faster decoder holds - 1440p 45 / 38
+  Mbit/s (was 15 / 12), 4K 32 / 26 (was 16 / 13), 4K key frames up to 1.9 MB (was 1.2 MB). 1440p60 and 4K30 should now
+  play every YouTube video. High resolutions want a LAN cable - from 1440p on a must, the PS3's Wi-Fi is far too weak -
+  and a good HDD; an SSD is best.
+- **4K60, a beta**: YouTube's 2160p60 in START > Quality (never by Auto). TEE VP9 makes about 59.4 of its 59.94 pictures
+  a second, so it often falls back to 1440p60.
+- **A new design**: gold on a warm black, the blue one in Settings > General > Design; the XMB's pictures in gold too.
+  A new rail - Search, For you, Trending, Live, Shorts; Subscriptions, Library, Downloads; the account, Settings, Quit -
+  with the Library's tabs (Continue watching, Watch Later, Playlists, History) and the Downloads page's (All, In
+  progress, Finished). SELECT held presses the PS button in every screen.
+- **Shorts**: a page of their own in the rail. A search for words with "youtu" in them is a search again, not a link.
+- **New videos**: the newest videos of the channels you follow, under Subscriptions. Signed out, Subscriptions and New
+  videos ask four channels at a time and keep them for 15 minutes (GitHub issue #9: 20 - 30 s with 25 channels).
+- **Downloads**: in 2160p and 480p too. To the XMB: up to 1080p (a 60 fps video as 720p60) or 480p, in the album TEE
+  Vanced, shown on the Downloads page with their progress. They play to their end in the XMB now, Shorts too (GitHub
+  issue #10): the MP4's timestamps are on whole frames - the XMB's own player stopped with 80028801 on timestamps that
+  wobbled by a tick.
+- **A slow connection** pauses picture and sound with a spinner instead of stuttering, and Auto steps down for it and
+  back up later; H.264 keeps up to 16 MB ahead (about 18 s of 1080p60).
+- **Fixed**: a short stop right after a video started; about 34 KB of video memory left behind by every video; the
+  arrows in Settings (LEFT goes to the General card, LEFT again opens the rail).
 
 ### The test builds
 
@@ -605,6 +637,8 @@ a vblank sooner (the VP9 project's M4.2) - and no spinner right after a 4K start
   Back on it after 15 minutes, or after a channel was followed or left, it is fetched again.
 - The list view's rows said "2 days ago" and "52K watching" in English in every language; now in the language in
   use, as the details beside them already did.
+
+## v3.1.0 4K30 beta — 2026-11-22
 
 Released as a beta. The 4K30 playback and the faster fallbacks were played on TEE's console through the V3.1.0 test
 builds (Test 12 the last of them); the languages, the Arabic text and the 4K30 page were checked in RPCS3 only - this
