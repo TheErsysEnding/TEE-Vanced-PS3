@@ -64,6 +64,9 @@ void deleteInterruptedDownloads(void);    // throw them away, half-written files
 // (VP9 and 1080p60 do not play there). Once the XMB has it, the app's copy is deleted - the app does not see what the
 // system took. 0 when it was queued.
 int  moveDownloadToXmb(const char *videoId);
+// (V3.1.1 Test 36) the bench's xmb-export=: an MP4 with its H.264 and its AAC remuxed as the XMB's downloads are ("x" in
+// front of its name, in the staging folder), then handed to the XMB under title. Blocks while it remuxes. 0 when queued.
+int  remuxFileForXmb(const char *path, const char *title);
 
 void updateDownloadOverlay(void);         // refresh the "Downloading ..." label; call each frame in a screen update
 // draws it bottom-right, above the hint row (UI_HINTS_BOTTOM_Y), if a download is active; call in a screen draw

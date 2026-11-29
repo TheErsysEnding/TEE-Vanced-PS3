@@ -104,6 +104,7 @@
 #include "settings.h"           // the user's switches, back after every run
 #include "stream-select.h"      // (V3.1.1 Test 25) setStream4k60
 #include "video-export.h"       // (Test 36) xmb-export=: queueVideoExport, getVideoStagingDir
+#include "downloads.h"          // ... remuxFileForXmb
 #include "vfs.h"                // ... fileExists
 #include "app-paths.h"          // getAppDataDir, APP_VERSION
 #include "app.h"                // requestAppExit, appExitRequested
@@ -403,8 +404,9 @@ static void startXmbExports(void)
       char path[PATH_CAP];
       snprintf(path, sizeof path, "%s/%s", getVideoStagingDir(), xmbExports[i].name);
       if (!getVideoStagingDir()[0] || !fileExists(path)) { logWarn("[bench] xmb-export: %s is not there\n", path); continue; }
-      queueVideoExport(path, xmbExports[i].title);
-      logInfo("[bench] xmb-export: %s to the XMB as \"%s\"\n", xmbExports[i].name, xmbExports[i].title);
+      // through the XMB downloads' own remux: the export refused ffmpeg's MP4s as they came (0x8002ca03, bad parameter)
+      if (remuxFileForXmb(path, xmbExports[i].title) == 0)
+         logInfo("[bench] xmb-export: %s to the XMB as \"%s\"\n", xmbExports[i].name, xmbExports[i].title);
    }
    xmbExportCount = 0;
 }

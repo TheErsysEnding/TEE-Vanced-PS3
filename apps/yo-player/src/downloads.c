@@ -803,6 +803,21 @@ static int enqueueItem(const SearchResult *item, DownloadQuality quality, int fr
 
 void enqueueDownloadAs(const SearchResult *item, DownloadQuality quality) { enqueueItem(item, quality, 0, 0); }
 
+int remuxFileForXmb(const char *path, const char *title)   // (V3.1.1 Test 36)
+{
+   char finalPath[MAX_PATH_LEN], partPath[MAX_PATH_LEN];
+   const char *base = strrchr(path, '/');
+   base = base ? base + 1 : path;
+   snprintf(finalPath, sizeof finalPath, "%s/x%s", getVideoStagingDir(), base);
+   snprintf(partPath, sizeof partPath, "%s.part", finalPath);
+   // the file holds both tracks: the video demuxer takes its picture, the audio demuxer its sound
+   if (remux(path, path, partPath, 0) != 0) { deleteFile(partPath); logError("[dl] %s: the remux for the XMB failed\n", base); return -1; }
+   if (renamePath(partPath, finalPath) != 0) { deleteFile(partPath); logError("[dl] %s: rename failed\n", base); return -1; }
+   logInfo("[dl] %s remuxed for the XMB as %s\n", base, finalPath);
+   queueVideoExport(finalPath, title);
+   return 0;
+}
+
 int moveDownloadToXmb(const char *videoId)
 {
    DownloadInfo info;
