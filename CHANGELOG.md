@@ -30,6 +30,18 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   - YouTube's 480x854 Short with its SPS's level raised from 3.1 to 4.0;
   - the same Short as ffmpeg wrote it (no remux);
   - 854x480 at 30 fps, Main 3.1, as the XMB's 480p downloads are.
+- TEE with them: Test 9's file as ffmpeg wrote it plays to its end (picture 1799); the same file through the remux
+  stops at picture 1377 (22.95 s) with ffmpeg's AAC without its tools, with YouTube's AAC and at half the bitrate.
+  Through the remux, 1080p30 stops at 46.9 s and 480p30 landscape at 15.9 s. The Short stops at once through the
+  remux, with its level at 4.0 too, and plays to its end as ffmpeg wrote it. So the remux's MP4 is what the XMB's
+  player trips over, not the streams: the samples are the same bytes (same avcC, same NALs) and ffmpeg decodes both.
+- The remux's MP4 against ffmpeg's: the timestamps go through nanoseconds into 90 kHz (frame durations 1499/1500/1501,
+  composition offsets off by 1-2 ticks), the samples are interleaved with the sound ahead of the picture (ffmpeg: the
+  picture first, the sound behind), moov is at the end, the audio track has no edit list, and the video's mdhd
+  duration has the composition shift in it.
+- Eight files for a fourth round (21-28, registered 18:25): Test 2's Short and Test 9's 720p60 as the remux wrote them,
+  re-written by a script with one of those parts done as ffmpeg does it (whole-frame timestamps; decode-time order with
+  the picture first; moov in front; an audio edit list plus colr/pasp/btrt), and with all of them.
 
 **V3.1.1 Test 37 XMB-Sync** (2026-11-29): only IDR pictures are the XMB MP4's sync samples; a second round of XMB tests.
 - TEE with Test 36's six: the Short as itag 18 (360p Baseline) played to its end. YouTube's 480p Short and the same
