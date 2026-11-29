@@ -19,6 +19,9 @@
 //                    on, so the clock the picture keeps to is the one it always is. 0 = at the player's volume
 //   log=async        async | sync: how the log is written while the job runs. main.c reads it (peekBenchGlobal) before
 //                    the log writer starts; a job without it leaves settings.txt's log= in charge
+//   xmb-export=<file>|<title>   (V3.1.1 Test 36) a video put into the app's USRDIR beforehand (FTP), handed to the XMB's
+//                    Video column at the job's start, under <title> (the file's name without one) - test files for the
+//                    XMB's own player, in the album TEE Vanced. The file name: letters, digits, '-', '_' and '.' only
 // The seconds are whole ones, 0 to 3600 (timeout 1 to 3600). An unknown key, or a value its key does not take, is said
 // in the log and left at its default.
 //
@@ -100,6 +103,8 @@
 #include "screen-manager.h"     // popScreen
 #include "settings.h"           // the user's switches, back after every run
 #include "stream-select.h"      // (V3.1.1 Test 25) setStream4k60
+#include "video-export.h"       // (Test 36) xmb-export=: queueVideoExport, getVideoStagingDir
+#include "vfs.h"                // ... fileExists
 #include "app-paths.h"          // getAppDataDir, APP_VERSION
 #include "app.h"                // requestAppExit, appExitRequested
 #include "pad.h"
@@ -405,6 +410,23 @@ static void readGlobal(int number, const char *key, const char *value)
       bench.logAsync = strcmp(value, "sync") != 0;
       if (bench.logAsync && strcmp(value, "async") != 0)
          logWarn("[bench] line %d: log takes async or sync, not \"%.24s\" - async\n", number, value);
+   } else if (strcmp(key, "xmb-export") == 0) {   // (V3.1.1 Test 36) see the header
+      char name[96], title[128], path[PATH_CAP];
+      const char *bar = strchr(value, '|');
+      int nameLength = bar ? (int)(bar - value) : (int)strlen(value);
+      if (nameLength <= 0 || nameLength >= (int)sizeof name) { logWarn("[bench] line %d: xmb-export has no file name\n", number); return; }
+      memcpy(name, value, (size_t)nameLength);
+      name[nameLength] = 0;
+      for (const char *c = name; *c; c++)
+         if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '-' || *c == '_' || *c == '.')) {
+            logWarn("[bench] line %d: xmb-export takes letters, digits, '-', '_' and '.' in a file name, not \"%s\"\n", number, name);
+            return;
+         }
+      snprintf(title, sizeof title, "%s", bar && bar[1] ? bar + 1 : name);
+      snprintf(path, sizeof path, "%s/%s", getVideoStagingDir(), name);
+      if (!fileExists(path)) { logWarn("[bench] line %d: xmb-export: %s is not there\n", number, path); return; }
+      queueVideoExport(path, title);
+      logInfo("[bench] xmb-export: %s to the XMB as \"%s\"\n", name, title);
    } else {
       logWarn("[bench] line %d: \"%.24s\" is no key of a job - ignored\n", number, key);
    }
