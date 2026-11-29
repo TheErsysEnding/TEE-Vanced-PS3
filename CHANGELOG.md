@@ -29,6 +29,8 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   header): the video's length stands in (TEE: "die prozent anzeige links in der leiste fehlt"). The page kept its
   title on a running download no more (a hint change dropped it): fixed. A Short standing up is "480p", not "854p".
 - 9 new texts in all 21 translations.
+- TEE's console (252-9d461b7, installed 09:06): Elden Ring 1440p60 at 1021 s for 20 s, 1200 of 1200 shown, none late,
+  0 errors in the log. The Shorts in the XMB are TEE's test.
 
 **V3.1.1 Test 34 Shorts** (2026-11-29): a Shorts page, 2160p downloads, the settings' arrows, the XMB's MP4 for GitHub #10.
 - Shorts (TEE: "es wäre gut wenn wir auch eine extra youtube shorts kategorie haben"): a rail entry under Live with a
