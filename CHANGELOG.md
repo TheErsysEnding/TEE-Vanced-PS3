@@ -11,6 +11,25 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 35 XMB** (2026-11-29): Shorts in the XMB, the album TEE Vanced, 480p, the XMB's jobs on the Downloads page.
+- TEE on the console with Test 34: a 3:31 video moved into the XMB played to its end (the app's log: the 1080p60
+  copy went as 720p60, itag 298); Shorts stopped with 80028801 after about 1 to 5 seconds, the square Ronaldo one
+  (1080x1080, 720p60 in the XMB) after about 30.
+- Shorts: every one stopped at its second keyframe. The demuxer puts the stream's SPS/PPS in front of each keyframe
+  for the app's decoders, and mux-mp4 wrote them into the avc1 samples; the landscape videos that played have YouTube's
+  end-of-sequence NAL before each keyframe, the Shorts none. mux-mp4 now drops SPS, PPS and AUD NALs from the samples
+  (avcC carries the same pair). RPCS3: a moved Short's keyframes are SEI + IDR only, ffmpeg decodes it without an error.
+- The XMB's album is "TEE Vanced" (it was "Yo! Player Downloads"); videos exported before keep the old one.
+- The R3 page: 480p H.264 for the app and for the XMB (by the shorter side, up to 30 fps); the XMB's row is
+  "Up to 1080p" - 1080p, or 720p60 for a 60-fps video. Its warning no longer names 720p60 / 1080p30.
+- Downloads: Square on a 1440p / 2160p download only says the XMB plays up to 1080p and moves nothing (TEE); the
+  move's question no longer promises 720p60 / 1080p30, and a 1080p60 copy says it goes as 720p60.
+- Downloads: the XMB's jobs - a move, a download for the XMB - show on the page while they run or wait, with their
+  form ("480p30 · XMB") and bar; the remux's percent stayed at 0 (YouTube's fragmented MP4 names no duration in its
+  header): the video's length stands in (TEE: "die prozent anzeige links in der leiste fehlt"). The page kept its
+  title on a running download no more (a hint change dropped it): fixed. A Short standing up is "480p", not "854p".
+- 9 new texts in all 21 translations.
+
 **V3.1.1 Test 34 Shorts** (2026-11-29): a Shorts page, 2160p downloads, the settings' arrows, the XMB's MP4 for GitHub #10.
 - Shorts (TEE: "es wäre gut wenn wir auch eine extra youtube shorts kategorie haben"): a rail entry under Live with a
   drawn symbol; YouTube's search for #shorts with its Shorts filter, page by page. The parser reads shortsLockupViewModel,
