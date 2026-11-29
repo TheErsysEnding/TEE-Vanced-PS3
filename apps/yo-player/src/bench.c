@@ -391,6 +391,26 @@ static void readSeconds(int number, const char *key, const char *value, int *tar
                 GLOBAL_MAX_S, value, *target);
 }
 
+// (V3.1.1 Test 36) the job's xmb-export= lines: read when the job starts, which is before the export knows its folder
+// (main.c starts the bench first) - so handed to it on the job's first frame (startXmbExports)
+#define MAX_XMB_EXPORTS 16
+static struct { char name[96], title[128]; } xmbExports[MAX_XMB_EXPORTS];
+static int xmbExportCount;
+
+static void startXmbExports(void)
+{
+   for (int i = 0; i < xmbExportCount; i++) {
+      char path[PATH_CAP];
+      snprintf(path, sizeof path, "%s/%s", getVideoStagingDir(), xmbExports[i].name);
+      if (!getVideoStagingDir()[0] || !fileExists(path)) { logWarn("[bench] xmb-export: %s is not there
+", path); continue; }
+      queueVideoExport(path, xmbExports[i].title);
+      logInfo("[bench] xmb-export: %s to the XMB as \"%s\"
+", xmbExports[i].name, xmbExports[i].title);
+   }
+   xmbExportCount = 0;
+}
+
 static void readGlobal(int number, const char *key, const char *value)
 {
    if      (strcmp(key, "start-delay") == 0) readSeconds(number, key, value, &bench.startDelay, 0);
@@ -410,23 +430,25 @@ static void readGlobal(int number, const char *key, const char *value)
       bench.logAsync = strcmp(value, "sync") != 0;
       if (bench.logAsync && strcmp(value, "async") != 0)
          logWarn("[bench] line %d: log takes async or sync, not \"%.24s\" - async\n", number, value);
-   } else if (strcmp(key, "xmb-export") == 0) {   // (V3.1.1 Test 36) see the header
-      char name[96], title[128], path[PATH_CAP];
+   } else if (strcmp(key, "xmb-export") == 0) {   // (V3.1.1 Test 36) see the header: kept for the first frame
+      char name[96];
       const char *bar = strchr(value, '|');
       int nameLength = bar ? (int)(bar - value) : (int)strlen(value);
-      if (nameLength <= 0 || nameLength >= (int)sizeof name) { logWarn("[bench] line %d: xmb-export has no file name\n", number); return; }
+      if (nameLength <= 0 || nameLength >= (int)sizeof name) { logWarn("[bench] line %d: xmb-export has no file name
+", number); return; }
       memcpy(name, value, (size_t)nameLength);
       name[nameLength] = 0;
       for (const char *c = name; *c; c++)
          if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '-' || *c == '_' || *c == '.')) {
-            logWarn("[bench] line %d: xmb-export takes letters, digits, '-', '_' and '.' in a file name, not \"%s\"\n", number, name);
+            logWarn("[bench] line %d: xmb-export takes letters, digits, '-', '_' and '.' in a file name, not \"%s\"
+", number, name);
             return;
          }
-      snprintf(title, sizeof title, "%s", bar && bar[1] ? bar + 1 : name);
-      snprintf(path, sizeof path, "%s/%s", getVideoStagingDir(), name);
-      if (!fileExists(path)) { logWarn("[bench] line %d: xmb-export: %s is not there\n", number, path); return; }
-      queueVideoExport(path, title);
-      logInfo("[bench] xmb-export: %s to the XMB as \"%s\"\n", name, title);
+      if (xmbExportCount >= MAX_XMB_EXPORTS) { logWarn("[bench] line %d: more than %d xmb-export lines - left out
+", number, MAX_XMB_EXPORTS); return; }
+      snprintf(xmbExports[xmbExportCount].name, sizeof xmbExports[0].name, "%s", name);
+      snprintf(xmbExports[xmbExportCount].title, sizeof xmbExports[0].title, "%s", bar && bar[1] ? bar + 1 : name);
+      xmbExportCount++;
    } else {
       logWarn("[bench] line %d: \"%.24s\" is no key of a job - ignored\n", number, key);
    }
@@ -1042,6 +1064,7 @@ void updateBench(void)
    // the frame after a run: the textures its screen retired have gone back by now
    if (bench.memoryDue) { bench.memoryDue = 0; logMemory(bench.memoryRun); }
    if (!bench.jobStartUs) { bench.jobStartUs = now; bench.nextRunUs = now + (uint64_t)bench.startDelay * SECOND_US; }
+   if (xmbExportCount) startXmbExports();   // (Test 36) the export knows its folder by now
    // the XMB's Quit (or the console going off) in the middle of a job: not a crash, so no bench.crashed next start
    if (appExitRequested) { stopJob("stopped: the app is closing"); return; }
    if (bench.stage == BENCH_WAITING) updateWaiting(now);
