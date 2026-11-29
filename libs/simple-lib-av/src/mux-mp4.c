@@ -10,7 +10,8 @@
 #define AAC_FRAME_SAMPLES 1024   // audio samples per AAC frame; the audio track's per-frame duration
 #define NS_PER_SECOND 1000000000ull
 
-static uint32_t nsToTicks(uint64_t ns, uint32_t timescale) { return (uint32_t)(ns * timescale / NS_PER_SECOND); }
+// (V3.1.1 Test 39) rounded, no longer cut: a cut tick made 1499/1501 of 60 fps's 1500
+static uint32_t nsToTicks(uint64_t ns, uint32_t timescale) { return (uint32_t)((ns * timescale + NS_PER_SECOND / 2) / NS_PER_SECOND); }
 
 // ---- H.264 and AAC: what the container needs, built from what the demuxers hand out ----
 
@@ -297,6 +298,144 @@ static uint32_t buildDecodeTimes(const uint32_t *times, int count, uint32_t *dec
    return delay;
 }
 
+// (V3.1.1 Test 39) The XMB's own player stops with 80028801 on the remux's timestamps: they come through nanoseconds
+// into ticks, so frame durations wobble by a tick (1499/1500/1501 at 60 fps) and the composition offsets with them -
+// some 16 to 47 seconds in, a Short at once (XMB-Test 14-20). The same files with whole-frame times play to their end
+// (XMB-Test 21, 26, 25, 28). So a track whose samples sit on a steady grid is written on it: a video frame rate the
+// samples match to 0.1 % gets a timescale of its own (the N/1001 rates N Hz, the others 90 kHz) and whole frames, the
+// AAC frames whole frames of 1024 samples. A track that fits no grid (a variable frame rate, say) keeps its ticks.
+typedef struct {
+   uint32_t timescale;      // the track's media timescale
+   uint32_t delay;          // the composition delay, cut off again by the edit list (0: nothing reorders)
+   uint32_t lastDuration;   // the last sample's stts duration
+} TrackTiming;
+
+typedef struct { uint32_t num, den; } FrameRate;
+static const FrameRate kFrameRates[] = {
+   { 24000, 1001 }, { 24, 1 }, { 25, 1 }, { 30000, 1001 }, { 30, 1 }, { 48, 1 }, { 50, 1 }, { 60000, 1001 }, { 60, 1 },
+   { 120, 1 }, { 100, 1 }, { 90, 1 }, { 72, 1 }, { 20, 1 }, { 15, 1 }, { 12, 1 }, { 10, 1 },
+};
+
+// the frame a time (ticks from the first frame) falls on, -1 when it is more than a quarter frame off every frame;
+// frames / span is the frame rate in frames per tick
+static int64_t getFrameSlot(uint64_t time, uint64_t frames, uint64_t span)
+{
+   uint64_t scaled = time * frames;
+   uint64_t slot = (scaled * 2 + span) / (span * 2);
+   int64_t off = (int64_t)scaled - (int64_t)(slot * span);
+   if (off < 0) off = -off;
+   return (uint64_t)off * 4 > span ? -1 : (int64_t)slot;
+}
+
+// video on whole frames: decodeTimes and offsets (composition offsets) filled per sample in decode order. 1 if the
+// track fits a grid, 0 if not (then both are left for putTicksAsTheyAre).
+static int putVideoOnGrid(const Mp4Track *track, uint32_t *decodeTimes, uint32_t *offsets, TrackTiming *timing)
+{
+   int count = track->count;
+   if (count < 2) return 0;
+
+   // the presentation times in order, and their usual step
+   memcpy(decodeTimes, track->times, count * sizeof *decodeTimes);
+   qsort(decodeTimes, count, sizeof *decodeTimes, compareTicks);
+   uint32_t *steps = (uint32_t *)malloc((count - 1) * sizeof *steps);
+   if (!steps) return 0;
+   for (int i = 1; i < count; i++) steps[i - 1] = decodeTimes[i] - decodeTimes[i - 1];
+   qsort(steps, count - 1, sizeof *steps, compareTicks);
+   uint32_t usual = steps[(count - 1) / 2];
+   free(steps);
+   if (usual == 0) return 0;
+
+   // how many frames the track spans: each step in whole frames (a missing frame makes a step of two)
+   uint64_t frames = 0;
+   for (int i = 1; i < count; i++) {
+      uint32_t whole = (decodeTimes[i] - decodeTimes[i - 1] + usual / 2) / usual;
+      if (whole == 0) return 0;   // two pictures closer than half a frame: no steady rate
+      frames += whole;
+   }
+   uint32_t first = decodeTimes[0];
+   uint64_t span = decodeTimes[count - 1] - first;
+
+   // the frame rate: the known one closest to it, within 0.05 % (60 and 59.94 are 0.1 % apart), else a whole number of
+   // 90 kHz ticks a frame
+   uint32_t timescale = 0, duration = 0;
+   double closest = 0.0005;
+   for (int r = 0; r < (int)(sizeof kFrameRates / sizeof kFrameRates[0]); r++) {
+      double have = (double)VIDEO_TIMESCALE * (double)frames * kFrameRates[r].den, want = (double)kFrameRates[r].num * (double)span;
+      double apart = (have > want ? have - want : want - have) / want;
+      if (apart > closest) continue;
+      closest = apart;
+      timescale = kFrameRates[r].den == 1001 ? kFrameRates[r].num : VIDEO_TIMESCALE;
+      duration  = kFrameRates[r].den == 1001 ? 1001 : VIDEO_TIMESCALE / kFrameRates[r].num;
+   }
+   if (!timescale) {
+      uint64_t ticks = (span + frames / 2) / frames;
+      uint64_t total = ticks * frames, apart = total > span ? total - span : span - total;
+      if (ticks == 0 || apart * 2 > ticks) return 0;
+      timescale = VIDEO_TIMESCALE;
+      duration = (uint32_t)ticks;
+   }
+
+   // each sample's frame, and the frame it decodes in: the samples come in decode order, and the decode timeline is
+   // the presentation times in order (as buildDecodeTimes has it)
+   int64_t delay = 0, previous = -1;
+   for (int i = 0; i < count; i++) {
+      int64_t shown = getFrameSlot(track->times[i] - first, frames, span);
+      int64_t decoded = getFrameSlot(decodeTimes[i] - first, frames, span);
+      if (shown < 0 || decoded <= previous) return 0;
+      previous = decoded;
+      if (decoded - shown > delay) delay = decoded - shown;
+      offsets[i] = (uint32_t)shown;
+      decodeTimes[i] = (uint32_t)decoded;
+   }
+   for (int i = 0; i < count; i++) {
+      offsets[i] = (uint32_t)((offsets[i] + delay - decodeTimes[i]) * duration);
+      decodeTimes[i] *= duration;
+   }
+   timing->timescale = timescale;
+   timing->delay = (uint32_t)(delay * duration);
+   timing->lastDuration = duration;
+   return 1;
+}
+
+// AAC on whole frames of 1024 samples (2048 for a stream that steps so): 1 if every frame sits within 3 samples of
+// one, in order
+static int putAudioOnGrid(const Mp4Track *track, uint32_t rate, uint32_t *decodeTimes, uint32_t *offsets, TrackTiming *timing)
+{
+   int count = track->count;
+   if (count < 2 || rate == 0) return 0;
+   for (uint32_t frame = AAC_FRAME_SAMPLES; frame <= 2 * AAC_FRAME_SAMPLES; frame *= 2) {
+      uint32_t first = track->times[0], previous = 0;
+      int fits = 1;
+      for (int i = 0; i < count && fits; i++) {
+         if (track->times[i] < first) { fits = 0; break; }
+         uint32_t time = track->times[i] - first;
+         uint32_t slot = (time + frame / 2) / frame;
+         int64_t off = (int64_t)time - (int64_t)slot * frame;
+         if (off < -3 || off > 3 || (i > 0 && slot <= previous)) fits = 0;
+         previous = slot;
+         decodeTimes[i] = slot * frame;
+         offsets[i] = 0;
+      }
+      if (!fits) continue;
+      timing->timescale = rate;
+      timing->delay = 0;
+      timing->lastDuration = frame;
+      return 1;
+   }
+   return 0;
+}
+
+// the ticks as they came: decode times from the presentation times in order, the delay their largest reorder gap
+static void putTicksAsTheyAre(const Mp4Track *track, uint32_t timescale, uint32_t lastDuration, uint32_t *decodeTimes,
+                              uint32_t *offsets, TrackTiming *timing)
+{
+   uint32_t delay = buildDecodeTimes(track->times, track->count, decodeTimes);
+   for (int i = 0; i < track->count; i++) offsets[i] = track->times[i] + delay - decodeTimes[i];
+   timing->timescale = timescale;
+   timing->delay = delay;
+   timing->lastDuration = lastDuration;
+}
+
 // ---- sample table boxes ----
 
 // stts and ctts are both an entry count followed by run-length encoded (repeat, value) pairs.
@@ -357,14 +496,14 @@ static uint32_t putSttsBox(ByteBuffer *buffer, const uint32_t *decodeTimes, int 
    return total;
 }
 
-// ctts: how far each sample presents after it decodes. skipped when nothing reorders.
-static void putCttsBox(ByteBuffer *buffer, const uint32_t *times, const uint32_t *decodeTimes, int count, uint32_t delay)
+// ctts: how far each sample presents after it decodes (offsets, the delay in them). skipped when nothing reorders.
+static void putCttsBox(ByteBuffer *buffer, const uint32_t *offsets, int count, uint32_t delay)
 {
    if (!delay) return;
 
    RunEncoder runs;
    beginRuns(&runs, buffer, "ctts");
-   for (int i = 0; i < count; i++) putRun(&runs, times[i] + delay - decodeTimes[i]);
+   for (int i = 0; i < count; i++) putRun(&runs, offsets[i]);
    endRuns(&runs);
 }
 
@@ -571,13 +710,25 @@ static void putDinfBox(ByteBuffer *buffer)
 // one trak box: header, media header, and the sample tables. isVideo picks the video-specific children.
 static uint32_t putTrakBox(ByteBuffer *buffer, const Mp4Muxer *mux, const Mp4Track *track, int isVideo)
 {
-   uint32_t *decodeTimes = (uint32_t *)malloc(track->count * sizeof *decodeTimes);
-   if (!decodeTimes) { buffer->outOfMemory = 1; return 0; }
-   uint32_t delay = buildDecodeTimes(track->times, track->count, decodeTimes);
+   int slots = track->count ? track->count : 1;
+   uint32_t *decodeTimes = (uint32_t *)malloc(slots * sizeof *decodeTimes);
+   uint32_t *offsets = (uint32_t *)malloc(slots * sizeof *offsets);
+   if (!decodeTimes || !offsets) { free(decodeTimes); free(offsets); buffer->outOfMemory = 1; return 0; }
 
-   uint32_t timescale = isVideo ? VIDEO_TIMESCALE : (uint32_t)mux->audioRate;
+   uint32_t ticks = isVideo ? VIDEO_TIMESCALE : (uint32_t)mux->audioRate;
    uint32_t fallbackDuration = isVideo ? (mux->frameDurationTicks ? mux->frameDurationTicks : VIDEO_TIMESCALE / 30)
                                        : AAC_FRAME_SAMPLES;
+   // (V3.1.1 Test 39) whole frames where the samples allow it (see putVideoOnGrid)
+   TrackTiming timing;
+   int onGrid = isVideo ? putVideoOnGrid(track, decodeTimes, offsets, &timing)
+                        : putAudioOnGrid(track, ticks, decodeTimes, offsets, &timing);
+   if (!onGrid) putTicksAsTheyAre(track, ticks, fallbackDuration, decodeTimes, offsets, &timing);
+   if (track->count > 1) {
+      if (onGrid) logInfo("[mp4] %s: %d samples on whole frames of %u at %u Hz%s\n", isVideo ? "video" : "audio",
+                          track->count, timing.lastDuration, timing.timescale, timing.delay ? ", reordered" : "");
+      else logWarn("[mp4] %s: %d samples fit no steady grid - written as they came, at %u Hz\n", isVideo ? "video" : "audio",
+                   track->count, timing.timescale);
+   }
 
    // the sample tables have to be built before the headers, which need the duration they add up to
    ByteBuffer stbl = { 0 };
@@ -586,23 +737,23 @@ static uint32_t putTrakBox(ByteBuffer *buffer, const Mp4Muxer *mux, const Mp4Tra
    putU32(&stbl, 1);
    if (isVideo) putAvc1Box(&stbl, mux); else putMp4aBox(&stbl, mux);
    endBox(&stbl, stsd);
-   uint32_t mediaDuration = putSttsBox(&stbl, decodeTimes, track->count, fallbackDuration);
-   putCttsBox(&stbl, track->times, decodeTimes, track->count, delay);
+   uint32_t mediaDuration = putSttsBox(&stbl, decodeTimes, track->count, timing.lastDuration);
+   putCttsBox(&stbl, offsets, track->count, timing.delay);
    if (isVideo) putStssBox(&stbl, track);
    putChunkBoxes(&stbl, track);
    endBox(&stbl, stblStart);
    free(decodeTimes);
+   free(offsets);
 
    // (TEE Vanced, #10) the presented length is the stts total: with the delay cut off by the edit list, the picture
-   // runs from 0, as the sound does. The media timeline itself still holds the delay.
-   uint32_t movieDuration = (uint32_t)((uint64_t)mediaDuration * MOVIE_TIMESCALE / timescale);
-   mediaDuration += delay;
+   // runs from 0, as the sound does. (Test 39) mdhd holds that total too, as ISO and ffmpeg have it - not the delay.
+   uint32_t movieDuration = (uint32_t)((uint64_t)mediaDuration * MOVIE_TIMESCALE / timing.timescale);
 
    int trak = beginBox(buffer, "trak");
    putTkhdBox(buffer, mux, isVideo, movieDuration);
-   if (delay) putEdtsBox(buffer, movieDuration, delay);
+   if (timing.delay) putEdtsBox(buffer, movieDuration, timing.delay);
    int mdia = beginBox(buffer, "mdia");
-   putMdhdBox(buffer, timescale, mediaDuration);
+   putMdhdBox(buffer, timing.timescale, mediaDuration);
    putHdlrBox(buffer, isVideo ? "vide" : "soun", isVideo ? "VideoHandler" : "SoundHandler");
    int minf = beginBox(buffer, "minf");
    if (isVideo) {
