@@ -11,6 +11,26 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 38 XMB-Raw** (2026-11-29): the bench hands a file to the XMB as it is; a third round of XMB tests.
+- TEE with Test 37's six: the Ronaldo Short (720x720, 60 fps) now plays to its end (it stopped at about 30 s before).
+  The two Shorts cropped to 856 and 864 lines stop at their first picture as before, so the crop is not it. The three
+  sync tests stop with 80028801: 1080p60 at picture 1552 and 1551 (25.9 s), 720p60 at 1377 (23.0 s). The sound stops
+  first (1080p60 CAVLC: at about picture 1270). The XMB's time display stays at 0:00 in both 1080p60 files, as in
+  Test 36's; it runs in the 720p60 one and in the Ronaldo Short.
+- The three sync files have the same AAC (ffmpeg's encoder), byte for byte; the Short and the 3:31 video that play
+  have YouTube's. Their remuxed MP4s are whole (1800 pictures, 1293 AAC frames, 30 s each).
+- xmb-export-raw=<file>|<title>: the file goes to the XMB as a copy, without the remux. The XMB took ffmpeg's own MP4s
+  so: the 0x8002ca03 that made the bench remux everything was the /app_home folder (Test 36), not the files.
+- Eight more tests on TEE's console (album TEE Vanced, registered 16:25, 264-e2c5c9e):
+  - Test 9's 720p60 file as ffmpeg wrote it (no remux);
+  - its picture with AAC from ffmpeg's encoder without PNS, intensity stereo and TNS;
+  - its picture with YouTube's AAC;
+  - 720p60 at 2.5 Mbit/s with YouTube's AAC;
+  - 1080p30 at 5 Mbit/s (High 4.0, as YouTube's 1080p30), 56 s;
+  - YouTube's 480x854 Short with its SPS's level raised from 3.1 to 4.0;
+  - the same Short as ffmpeg wrote it (no remux);
+  - 854x480 at 30 fps, Main 3.1, as the XMB's 480p downloads are.
+
 **V3.1.1 Test 37 XMB-Sync** (2026-11-29): only IDR pictures are the XMB MP4's sync samples; a second round of XMB tests.
 - TEE with Test 36's six: the Short as itag 18 (360p Baseline) played to its end. YouTube's 480p Short and the same
   re-encoded without weighted prediction both stopped at their first picture (80028801), so weighted prediction is not
