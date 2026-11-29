@@ -25,3 +25,9 @@
 // Blocks the caller for PS_HOLD_MS. That is deliberate: the press has to be visible for a moment to count,
 // and this only ever runs from a button the user pressed on purpose.
 int pressPsButton(void);
+
+// (V3.1.1 Test 33) SELECT held SELECT_HOLD_MS presses the PS button, whatever screen is up; a shorter press reaches the
+// screens as a SELECT press on its release (they ask isPadButtonPressed, as before). Call once a frame, right after
+// updatePad and before the screens' update.
+#define SELECT_HOLD_MS 600
+void updatePsButtonHold(void);

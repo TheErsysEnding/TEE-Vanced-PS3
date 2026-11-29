@@ -398,7 +398,7 @@ static void onQueryEntered(const char *text)
 {
    if (!text || !text[0]) return;
    if (search.fieldFocused) setFieldFocused(0);   // the new results get the focus
-   if (strstr(text, "youtu")) { stopVideoGrid(&search.grid); playVideo(text); return; }
+   if (isYouTubeLink(text)) { stopVideoGrid(&search.grid); playVideo(text); return; }   // (Test 34) words search
    search.channelId[0] = 0;   // a search exits channel mode
    strCopy(search.query, sizeof search.query, text);
    search.sort = SORT_RELEVANCE;

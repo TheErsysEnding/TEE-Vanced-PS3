@@ -41,6 +41,33 @@ static inline s64 now_us(void)
 	return (s64)((double)tv9p_ticks() / tv9p_tick_mhz());
 }
 
+/* (0.4.0) v >= 0 as text with dec (0 - 3) decimals, integer formatting only: no %f, %e, %g in this file's log lines
+   (but the probe's, -DRSX_MC_BENCH, which the block is not built with). newlib takes the Bigints of a floating point
+   conversion from the heap for the calling thread, and PSL1GHT never gives them back when the thread ends (see
+   mib_text in tee_vp9.c) - the builder and worker threads end with every stream, and tvp9_close may come from a
+   thread that ends (TEE Vanced's decode thread) */
+static const char *fx(char buf[24], double v, int dec)
+{
+	static const double scale[4] = { 1.0, 10.0, 100.0, 1000.0 };
+	const unsigned long long t = v > 0 ? (unsigned long long)(v * scale[dec & 3] + 0.5) : 0;
+
+	switch (dec & 3) {
+	case 0:
+		snprintf(buf, 24, "%llu", t);
+		break;
+	case 1:
+		snprintf(buf, 24, "%llu.%llu", t / 10, t % 10);
+		break;
+	case 2:
+		snprintf(buf, 24, "%llu.%02llu", t / 100, t % 100);
+		break;
+	default:
+		snprintf(buf, 24, "%llu.%03llu", t / 1000, t % 1000);
+		break;
+	}
+	return buf;
+}
+
 
 #define LAB_CHUNK   200                     /* the draws done (labels 0-63 are the system's) */
 #define LAB_SYNC    201                     /* a row's middle passes are written before they are read */
@@ -909,7 +936,7 @@ static void test_stall_end(int now)
 		*(vu32 *)rxp_label(LAB_TEST) = 1;
 		__asm__ volatile("sync" ::: "memory");
 		test_stall_t = 0;
-		log_line("rsx_mc: TEST: the RSX goes on after %.0f ms", (double)(now_us() - t) / 1e3);
+		log_line("rsx_mc: TEST: the RSX goes on after %lld ms", (long long)((now_us() - t + 500) / 1000));   /* (fx) */
 	}
 }
 
@@ -1117,6 +1144,26 @@ void rsx_mc_drop_prealloc(void)
 	tv9p_free(pred_mem);
 	pred_mem = NULL;
 	pred_bytes = 0;
+}
+
+/* (0.4.0) for the decoder's memory line (tee_vp9.c): what is allocated in main memory now, and what rsx_mc_init adds.
+   Not counted: the rows' rectangle lists (rsxmc_lists, grown as the rows need them), the threads' stacks, the RSX
+   memory (the middle and store surfaces, indices, programs) */
+void rsx_mc_memory(size_t *surfaces, size_t *ring_bytes, size_t *rows, size_t *more)
+{
+	size_t r = 0;
+	int k;
+
+	for (k = 0; k < RSX_MC_SLOTS; k++)
+		r += slots[k].ring ? ROWS_BYTES : 0;
+	if (surfaces)
+		*surfaces = pred_mem ? pred_bytes : 0;
+	if (ring_bytes)
+		*ring_bytes = ring ? RING_BYTES : 0;
+	if (rows)
+		*rows = r;
+	if (more)
+		*more = (ring ? 0 : RING_BYTES) + (r ? 0 : (size_t)nslot * ROWS_BYTES);
 }
 
 void rsx_mc_compact(int on)
@@ -2287,17 +2334,21 @@ void rsx_mc_emit_selftest(void)
 void rsx_mc_report(const char *name)
 {
 	const double f = st_frames ? (double)st_frames : 1.0;
+	char x[11][24];                         /* (0.4.0: the numbers with decimals as text, integers only - see fx) */
 
-	log_line("%s: RSX prediction row by row: %u frames, %u rows, %.0f rectangles a frame (most in a row: %u), %u draws; PPU a "
-	         "frame: %.2f ms rectangles, %.2f ms vertices and commands (%.0f KB of %d-byte vertices, %.1f KB of commands); command buffer "
-	         "started over %u times (%.2f ms in all), vertex ring full %u times (%.2f ms in all); the worker idled %u times; a "
-	         "row's label %.0f us after its commands (max %.0f); the RSX's backlog at a row's start %.0f KB of vertices (max "
-	         "%.0f); row labels %s a target switch; blocks with two references: %s (%u rows had some)%s", name,
-	         (unsigned)st_frames, (unsigned)st_rows, st_rects / f, (unsigned)st_row_max, (unsigned)st_draws, st_us_build / 1e3 / f,
-	         st_us_emit / 1e3 / f, st_vtx_bytes / 1024.0 / f, compact ? 16 : 48, st_cmd_bytes / 1024.0 / f, (unsigned)st_restarts, st_us_cb / 1e3,
-	         (unsigned)st_ringwaits, st_us_ring / 1e3, (unsigned)st_idle, st_lat_n ? (double)st_lat_us / st_lat_n : 0.0,
-	         (double)st_lat_max, st_fly_n ? st_fly_bytes / 1024.0 / st_fly_n : 0.0, st_fly_max / 1024.0, row_marker ? "and markers, none after" : row_flush ? "after" : "WITHOUT",
-	         two ? "the RSX's" : "the pixel SPUs'", (unsigned)st_two_rows, failed ? "; FAILED" : "");
+	log_line("%s: RSX prediction row by row: %u frames, %u rows, %s rectangles a frame (most in a row: %u), %u draws; PPU a "
+	         "frame: %s ms rectangles, %s ms vertices and commands (%s KB of %d-byte vertices, %s KB of commands); command buffer "
+	         "started over %u times (%s ms in all), vertex ring full %u times (%s ms in all); the worker idled %u times; a "
+	         "row's label %s us after its commands (max %s); the RSX's backlog at a row's start %s KB of vertices (max "
+	         "%s); row labels %s a target switch; blocks with two references: %s (%u rows had some)%s", name,
+	         (unsigned)st_frames, (unsigned)st_rows, fx(x[0], st_rects / f, 0), (unsigned)st_row_max, (unsigned)st_draws,
+	         fx(x[1], st_us_build / 1e3 / f, 2), fx(x[2], st_us_emit / 1e3 / f, 2), fx(x[3], st_vtx_bytes / 1024.0 / f, 0),
+	         compact ? 16 : 48, fx(x[4], st_cmd_bytes / 1024.0 / f, 1), (unsigned)st_restarts, fx(x[5], st_us_cb / 1e3, 2),
+	         (unsigned)st_ringwaits, fx(x[6], st_us_ring / 1e3, 2), (unsigned)st_idle,
+	         fx(x[7], st_lat_n ? (double)st_lat_us / st_lat_n : 0.0, 0), fx(x[8], (double)st_lat_max, 0),
+	         fx(x[9], st_fly_n ? st_fly_bytes / 1024.0 / st_fly_n : 0.0, 0), fx(x[10], st_fly_max / 1024.0, 0),
+	         row_marker ? "and markers, none after" : row_flush ? "after" : "WITHOUT", two ? "the RSX's" : "the pixel SPUs'",
+	         (unsigned)st_two_rows, failed ? "; FAILED" : "");
 	log_line("%s: prediction surface: %s; the RSX %s for its back end before it reads what it drew", name,
 	         geom.strips ? "cells of 192 x 32 a superblock (a list of 32 elements)" : !geom.packed ? "frame-shaped" : ploc_use ? "PACKED (a superblock in one piece), drawn in RSX memory and copied a row at "
 	         "a time" : "PACKED (a superblock in one piece), drawn directly", sync_on ? "waits" : "does NOT wait");

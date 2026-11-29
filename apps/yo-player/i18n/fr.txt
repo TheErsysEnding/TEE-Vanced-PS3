@@ -320,3 +320,42 @@
 314	pour saisir
 315	lien ou ID non reconnu
 316	±1 min
+317	Chaînes
+318	Nouvelles vidéos
+319	Connexion lente : %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Tout
+321	Thème
+322	Terminés
+323	Général
+324	Or
+325	En cours
+326	Bibliothèque
+327	PERSO
+328	Quitter
+329	Quitter TEE Vanced ?
+330	Onglets
+331	L'appli se ferme et tu reviens au XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Se lit dans TEE Vanced (Téléchargements), avec le son Opus. Une vidéo sans 2160p est prise en 1440p.
+333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	« %s » est en %dp : le XMB lit les vidéos jusqu'en 1080p, celle-ci reste donc dans TEE Vanced.
+335	480p  ·  MP4 pour le XMB
+336	Un téléchargement 1080p60 y arrive en 720p60, ce que le lecteur du XMB suit.
+337	Pour le XMB, la vidéo va dans sa colonne Vidéo et le système prend le fichier : TEE Vanced ne l'affichera ni ne le lira plus.
+338	Va dans la colonne Vidéo du XMB : 1080p, ou 720p60 pour une vidéo à 60 i/s.
+339	Va dans la colonne Vidéo du XMB : 480p, jusqu'à 30 i/s.
+340	Déplacer « %s » dans la colonne Vidéo du XMB ? Le système prend le fichier : TEE Vanced ne l'affichera ni ne le lira plus.
+341	Se lit dans TEE Vanced (Téléchargements) : 480p jusqu'à 30 i/s, le plus petit fichier.
+342	Jusqu'à 1080p  ·  MP4 pour le XMB
+343	La 4K60 est nouvelle et pas encore tout à fait stable : elle repasse souvent en 1440p60. Choisis-la dans START > Qualité.
+344	Un nouveau design : de l'or sur du noir - le bleu reste dans Paramètres > Général > Thème - et une nouvelle barre avec Bibliothèque et Quitter ; maintiens SELECT pour la touche PS.
+345	Une connexion lente met en pause avec un indicateur de chargement au lieu de saccader, et Auto baisse la qualité puis la remonte plus tard.
+346	Téléchargements en 2160p et 480p. Les téléchargements vers le XMB vont maintenant jusqu'au bout, les Shorts aussi (les vidéos à 60 i/s y arrivent en 720p60).
+347	Corrigé : un bref arrêt juste après le début d'une vidéo, un peu de mémoire vidéo perdue à chaque vidéo, et les flèches dans Paramètres.
+348	Les hautes résolutions demandent un câble LAN - dès 1440p il est indispensable, le Wi-Fi de la PS3 est bien trop faible. Un bon disque dur devrait suffire, un SSD est l'idéal.
+349	Nouvelles vidéos : les dernières vidéos des chaînes que tu suis, dans Abonnements - qui se charge bien plus vite sans compte.
+350	Shorts : une page à eux dans la barre, et la recherche youtube shorts fonctionne à nouveau.
+351	La grande mise à jour des performances : TEE VP9 décode jusqu'à deux fois plus vite - la 1440p60 et la 4K30 devraient maintenant marcher sur chaque vidéo YouTube.
+352	Nouveau : la 4K à 60 images par seconde, en bêta - choisis 2160p60 dans START > Qualité. Elle n'est pas encore tout à fait stable et repasse souvent en 1440p60.

@@ -320,3 +320,42 @@
 314	để nhập
 315	liên kết hoặc ID không nhận ra
 316	±1 phút
+317	Kênh
+318	Video mới
+319	Kết nối chậm: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Tất cả
+321	Chủ đề
+322	Đã xong
+323	Chung
+324	Vàng
+325	Đang tải
+326	Thư viện
+327	CỦA TÔI
+328	Thoát
+329	Thoát TEE Vanced?
+330	Thẻ
+331	Ứng dụng sẽ đóng và bạn quay lại XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Phát trong TEE Vanced (Nội dung tải xuống), với âm thanh Opus. Video không có 2160p sẽ lấy 1440p.
+333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	"%s" ở %dp: XMB chỉ phát video đến 1080p, nên video này ở lại TEE Vanced.
+335	480p  ·  MP4 cho XMB
+336	Bản tải 1080p60 sẽ chuyển sang đó ở 720p60, mức mà trình phát của XMB theo kịp.
+337	Với XMB, video vào cột Video của nó và hệ thống lấy tệp: TEE Vanced sẽ không còn hiển thị hay phát nó.
+338	Vào cột Video của XMB: 1080p, hoặc 720p60 với video 60 fps.
+339	Vào cột Video của XMB: 480p, tối đa 30 fps.
+340	Chuyển "%s" vào cột Video của XMB? Hệ thống sẽ lấy tệp: TEE Vanced sẽ không còn hiển thị hay phát nó.
+341	Phát trong TEE Vanced (Nội dung tải xuống): 480p, tối đa 30 fps, tệp nhỏ nhất.
+342	Tối đa 1080p  ·  MP4 cho XMB
+343	4K60 là tính năng mới và chưa hoàn toàn ổn định: thường quay về 1440p60. Chọn nó trong START > Chất lượng.
+344	Giao diện mới: vàng trên nền đen - giao diện xanh vẫn ở Cài đặt > Chung > Chủ đề - và thanh bên mới có Thư viện và Thoát; giữ SELECT để bấm nút PS.
+345	Khi kết nối chậm, video tạm dừng với biểu tượng tải thay vì giật, và Auto giảm chất lượng rồi sau đó tăng lại.
+346	Tải xuống ở 2160p và 480p. Video tải vào XMB giờ phát đến hết, cả Shorts (video 60 fps được lưu ở đó dưới dạng 720p60).
+347	Đã sửa: một lần dừng ngắn ngay sau khi video bắt đầu, một ít bộ nhớ video bị mất sau mỗi video và các phím mũi tên trong Cài đặt.
+348	Độ phân giải cao cần cáp LAN - từ 1440p trở lên là bắt buộc, Wi-Fi của PS3 quá yếu. Một ổ HDD tốt là đủ, SSD là tốt nhất.
+349	Video mới: các video mới nhất của những kênh bạn theo dõi, trong Kênh đăng ký - giờ tải nhanh hơn nhiều khi không có tài khoản.
+350	Shorts: một trang riêng trong thanh bên, và tìm kiếm youtube shorts hoạt động trở lại.
+351	Bản cập nhật hiệu năng lớn: TEE VP9 giải mã nhanh gấp tới hai lần - 1440p60 và 4K30 giờ sẽ chạy được với mọi video YouTube.
+352	Mới: 4K 60 khung hình/giây, bản beta - chọn 2160p60 trong START > Chất lượng. Chưa hoàn toàn ổn định và thường quay về 1440p60.

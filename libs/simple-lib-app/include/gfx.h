@@ -62,6 +62,10 @@ int  createGfxRenderTarget(GfxRenderTarget *rt, int w, int h);
 void beginGfxRenderTarget(GfxRenderTarget *rt);
 void endGfxRenderTarget(void);
 void freeGfxRenderTarget(GfxRenderTarget *rt);
+// (TEE Vanced V3.1.1 Test 7) the PPU's view of a texture or target in VRAM - its first byte, rows tex->pitch apart, pixels
+// A8R8G8B8 - for reading a few back once the RSX is through with it (a flip after the draw). Local memory is readable on the
+// PS3; RPCS3 mirrors a target's pixels only with its "Write Color Buffers" option. NULL when gfx is not up
+const uint8_t *getGfxTexturePixels(const GfxTexture *tex);
 
 // Screenshot: returns a CPU-readable pointer to the FRONT (currently displayed) framebuffer in local
 // memory -- the last fully-rendered+flipped frame -- and writes the screen width/height + row pitch

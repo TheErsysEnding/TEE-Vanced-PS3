@@ -43,6 +43,7 @@
 #include "ui/console-glyphs.h" // the Triangle glyph on the skip prompt
 #include "dbg.h"                // logInfo/logError (bridge)
 #include "bench.h"              // (V3.1.0 Test 3) a bench run's own settings, and what the bench reads of the screen
+#include "http.h"               // (V3.1.1 Test 4) the streams' rings and how they keep up (updateNetwork)
 
 #include <string.h>
 #include <stdlib.h>
@@ -315,6 +316,15 @@ static struct {
    VideoPlayer     *player;
    int              screenW, screenH;
    int              firstFrameSeen;   // a real frame has been presented (loading status ends, save is safe)
+   uint64_t         firstFrameUs;     // (V3.1.1 Test 7) ... when (the network check's grace after it)
+   // (V3.1.1 Test 4) the network (updateNetwork): paused while a stream catches up - since when, and whether the
+   // viewer had paused (X while it waits changes that) - the last two stalls, Auto's last step, and since when the
+   // download has been too slow for the quality playing / fast enough for the next one up (0: it is not)
+   int              netBuffering, netUserPaused;
+   uint64_t         netBufferingSinceUs;
+   uint64_t         netStallUs[2];
+   uint64_t         netLastStepUs, netSlowSinceUs, netFastSinceUs;
+   uint64_t         netLoadingSinceUs;   // the player has been up this long without its first picture
    int              showStats;        // R3 toggles a debug overlay
    char             title[256];        // resolved video title (worker sets, UI reads after adoption)
    char             description[2048]; // resolved video description (worker sets, UI reads after adoption)
@@ -463,7 +473,7 @@ static struct {
    LegendPlace      legendPlace;
 } state;
 
-#define STAT_LINES 5   // video, frame rate and decoder, audio, time - and how to put the panel away
+#define STAT_LINES 6   // video, frame rate and decoder, audio, time, (V3.1.1 Test 4) the network - and how to put it away
 // R3's stats panel: in body text, on a panel under the title block and clear of the volume plate below it
 #define STATS_TEXT_SIZE    UI_BODY_SIZE
 #define STATS_TEXT_WEIGHT  UI_BODY_WEIGHT
@@ -622,6 +632,15 @@ static int trackAudioItag(int i, int vp9)
 }
 
 // (Test 14) a player for these streams: with the 1080p VP9 stream beside a 1440p one that has it
+// (V3.1.1 Test 4) the most Auto plays for the rest of the session, since the network was too slow for more (0: no
+// such limit) - kept across videos, so the next one does not start where this one could not keep up (updateNetwork)
+static int netCapHeight;
+
+// (V3.1.1 Test 4) the most an H.264 stream's ring may take (http.h setHttpStreamRingMax): 20 s of a 1080p60 stream ahead
+// of the picture instead of 2.7. With the TEE Decoder open at 1080p some 44 MB stay free; VP9 and 4K, whose memory is
+// spoken for, keep their 4 MB rings.
+#define PLAY_H264_RING_MAX (16ull * 1024 * 1024)
+
 static VideoPlayer *openPlayer(const char *videoUrl, const char *audioUrl)
 {
    const char *low = NULL;
@@ -632,8 +651,16 @@ static VideoPlayer *openPlayer(const char *videoUrl, const char *audioUrl)
          state.vp9LowW = state.vp9Pairs[i].lowW;
          state.vp9LowH = state.vp9Pairs[i].lowH;
       }
-   return createVideoPlayerVp9(videoUrl, low, audioUrl, allocGfxVideoBuffer, freeGfxVideoBuffer);
+   // (V3.1.1 Test 4) googlevideo names the container: H.264 comes as mp4, VP9 as webm
+   setHttpStreamRingMax(!low && strstr(videoUrl, "mime=video%2Fmp4") ? PLAY_H264_RING_MAX : 0);
+   VideoPlayer *player = createVideoPlayerVp9(videoUrl, low, audioUrl, allocGfxVideoBuffer, freeGfxVideoBuffer);
+   setHttpStreamRingMax(0);
+   return player;
 }
+
+// (V3.1.1 Test 4) whether the viewer has the video paused - not the player, which also stands while the network catches
+// up (updateNetwork): the hints, the controls and an audio switch go by this
+static int viewerPaused(void) { return state.netBuffering ? state.netUserPaused : isVideoPaused(state.player); }
 
 static VideoPlayer *createPlayerFor(const StreamFormat *video, const StreamFormat *audio, long playSq)
 {
@@ -693,7 +720,13 @@ static void worker(uint64_t arg)
    if (strncmp(requestedInput, LOCAL_INPUT_PREFIX, strlen(LOCAL_INPUT_PREFIX)) == 0) {
       for (int i = 0; i < info->formatCount && !video; i++) if (info->formats[i].hasVideo) video = &info->formats[i];
    } else {
-      video = pickVideoForPlayback(info, teeUsable, benchRun ? bench.qualityCap : getQualityCap());   // (V3.1.0 Test 3)
+      // (V3.1.1 Test 4) with Auto, not above what the network kept up with earlier in the session (netCapHeight)
+      int cap = benchRun ? bench.qualityCap : getQualityCap();
+      if (!benchRun && !cap && netCapHeight) {
+         cap = netCapHeight;
+         logInfo("[net] Auto starts at most at %dp: the connection was too slow for more earlier\n", cap);
+      }
+      video = pickVideoForPlayback(info, teeUsable, cap);   // (V3.1.0 Test 3)
    }
    if (!video) { fail(tr("no playable mp4 video")); goto done; }
 
@@ -1200,7 +1233,7 @@ static void switchAudioTrack(int target)
    state.switchTarget = target;
    state.switchPending = 1;
    state.switchReverting = 0;
-   state.switchWasPaused = isVideoPaused(state.player);
+   state.switchWasPaused = viewerPaused();
    state.switchStartSec = state.seeking ? state.seekTarget : getVideoPositionSeconds(state.player);
    state.seeking = 0;   // the rebuilt player starts at the scrub target; there is nothing left to apply
 
@@ -1536,7 +1569,9 @@ static void handlePlaybackInput(void)
       showControls();
       // Replay rebuilds the player (seekTo): there is no player left for the rest of this frame's input
       if (isVideoEnded(state.player)) { seekTo(0.0f, 0); return; }
-      setVideoPaused(state.player, !isVideoPaused(state.player));
+      // (V3.1.1 Test 4) while the network catches up the player stands either way: X says what happens after
+      if (state.netBuffering) state.netUserPaused = !state.netUserPaused;
+      else setVideoPaused(state.player, !isVideoPaused(state.player));
    }
 
    // Triangle belongs to the skip offer while that panel is up (see findSkipOffer); subtitles get it back
@@ -1906,6 +1941,7 @@ static void chooseQuality(int choice)
    if (state.qualityCount == 0) return;
    int index = choice < 0 ? autoQualityIndex() : choice;   // Auto plays the best one that is not VP9 (sorted best first)
    setQualityCap(choice < 0 ? 0 : state.qualities[index].height);
+   if (choice < 0) netCapHeight = 0;   // (V3.1.1 Test 4) Auto picked again: from the top, the network decides anew
    if (index == state.qualityPick) { showControls(); return; }
    if (state.threadActive || !state.player || state.stage != STAGE_PLAYING) { showToast(tr("Busy - try again")); return; }
 
@@ -2176,7 +2212,7 @@ static void layoutLegend(void)
 // as having none), so it stays only as Skip, while an offer stands, the one thing it does there.
 static void updateHintCaptions(void)
 {
-   const char *cross = isVideoEnded(state.player) ? tr("Replay") : isVideoPaused(state.player) ? tr("Play") : tr("Pause");
+   const char *cross = isVideoEnded(state.player) ? tr("Replay") : viewerPaused() ? tr("Play") : tr("Pause");
    uiSetHintCaption(&hudHints, HINT_CROSS, cross);
    uiSetHintCaption(&hudHints, HINT_SQUARE, tr("Audio track"));
    uiSetHintShown(&hudHints, HINT_SQUARE, state.audioTrackCount > 1);   // autoplay is in the options menu now
@@ -2201,15 +2237,227 @@ static void updateHud(void)
    layoutLegend();
 }
 
-static void updatePlay(void)
+// ---- (V3.1.1 Test 4) the network: a pause while it catches up, and Auto's step when it is too slow ----
+//
+// TEE on WLAN (2026-11-22): 700 - 800 KB/s came in, at times 377, for a 1080p60 stream that needs more, and the player
+// went on - the sound played, the picture showed 8 - 40 of its 60 pictures a second - so it looked like the app's
+// fault, not the connection's, and Auto never left 1080p. Now, the way YouTube does it:
+//   - a stream's reader that has waited NET_STALL_MS for bytes pauses picture and sound together, a spinner on the
+//     picture, until NET_RESUME_MS of every stream is in (or what its full buffer holds, or all of it) - then it plays
+//     on as the viewer had it: X meanwhile says pause or play for afterwards;
+//   - with Auto (quality=auto) a stall of NET_STEP_STALL_MS, a second stall within NET_STALL_WINDOW_US, or a download
+//     below NET_SLOW_PERCENT of the media's rate for NET_SLOW_US with less than NET_SLOW_AHEAD_MS in, steps down to the
+//     next quality at the position, with a word on screen. The step holds for the session (netCapHeight: the next
+//     video starts there too), until the download is NET_UP_PERCENT of the next quality up's rate for NET_UP_US
+//     without a stall for NET_UP_QUIET_US. A quality picked by hand is never changed: only the pause applies to it.
+// A live stream comes in segments (live-source.c), not through these streams: none of this applies to it.
+#define NET_STALL_MS        350
+#define NET_DRY_MS          250   // ... or this little media left in a stream: on a line slower than the media the reader
+                                  // waits only 30 - 90 ms for each access unit, never NET_STALL_MS, and the picture
+                                  // stuttered on (RPCS3 at 1.5 Mbit/s for 4.8)
+#define NET_RESUME_MS       3000
+#define NET_RESEEK_MS       1500  // a pause this long ends with a seek to where it stood: the TEE Decoder, its pictures
+                                  // not taken meanwhile, says "no SPE answered" after 2 s and goes on from the NEXT key
+                                  // frame - ahead of the sound, so the player waits, takes none of its pictures, and it
+                                  // stops again: RPCS3 stood on one picture for good, and TEE's console did on WLAN
+#define NET_STEP_STALL_MS   1500
+// (V3.1.1 Test 7) ... and no pause for a dry stream this soon after the first picture, as long as no reader waits: an
+// H.264 start on TEE's console paused for 50 - 400 ms right after its first picture (0 ms in, the ring just begun)
+#define NET_START_GRACE_US  (1000ull * 1000ull)
+#define NET_STALL_WINDOW_US (60ull * 1000000ull)
+#define NET_SLOW_PERCENT    95
+#define NET_SLOW_US         (8ull * 1000000ull)
+#define NET_SLOW_AHEAD_MS   6000
+#define NET_STEP_GAP_US     (15ull * 1000000ull)
+#define NET_UP_PERCENT      160
+#define NET_UP_US           (30ull * 1000000ull)
+#define NET_UP_QUIET_US     (90ull * 1000000ull)
+
+// a numeric parameter of a googlevideo url ("clen", "dur" - its whole seconds), 0 when it has none
+static unsigned long long urlNumber(const char *url, const char *name)
 {
-   // (V3.1.0 Test 4) TEE VP9's RSX part did not start (the player said so after 30 pictures and turned it off for the run):
-   // the same video again where it was, on the SPEs alone - before the fall-back below takes it for a decoder that stopped
-   if (state.stage == STAGE_PLAYING && state.player && state.videoIsVp9 && !state.threadActive &&
-       hasVideoPlayerFailed(state.player) && didVideoPlayerFailOnRsx(state.player)) {
-      reopenAt(getVideoPositionSeconds(state.player));
+   size_t length = strlen(name);
+   for (const char *at = strchr(url, '?'); at; at = strchr(at + 1, '&'))
+      if (strncmp(at + 1, name, length) == 0 && at[1 + length] == '=') return strtoull(at + 2 + length, NULL, 10);
+   return 0;
+}
+
+// the media rate of quality `index`'s stream, kbit/s, from its url (0: not known)
+static int qualityKbps(int index)
+{
+   unsigned long long bytes = urlNumber(state.qualities[index].url, "clen"), seconds = urlNumber(state.qualities[index].url, "dur");
+   return bytes && seconds ? (int)(bytes * 8ull / seconds / 1000ull) : 0;
+}
+
+// the next quality below the one playing that Auto may take (no VP9: it would bring a second stream), -1 for none
+static int lowerQualityIndex(void)
+{
+   if (state.qualityPick < 0) return -1;
+   const QualityChoice *now = &state.qualities[state.qualityPick];
+   for (int i = state.qualityPick + 1; i < state.qualityCount; i++) {
+      const QualityChoice *q = &state.qualities[i];
+      if (!q->isVp9 && (q->height < now->height || (q->height == now->height && q->fps < now->fps))) return i;
+   }
+   return -1;
+}
+
+// the nearest quality above the one playing, up to what Auto plays (autoQualityIndex), -1 for none
+static int higherQualityIndex(void)
+{
+   if (state.qualityPick < 0) return -1;
+   const QualityChoice *now = &state.qualities[state.qualityPick];
+   for (int i = state.qualityPick - 1; i >= autoQualityIndex(); i--) {
+      const QualityChoice *q = &state.qualities[i];
+      if (!q->isVp9 && (q->height > now->height || (q->height == now->height && q->fps > now->fps))) return i;
+   }
+   return -1;
+}
+
+// the word for a step down - said once the new quality's picture is there, as an audio switch's is: the rebuild's
+// "Loading..." outlasts a toast
+static void netSayStep(int height)
+{
+   snprintf(state.audioNotice, sizeof state.audioNotice, tr("Slow connection: %dp"), height);
+   state.audioNoticePending = 1;
+}
+
+// quality `index` at the position, as a pick in the list does - but not saved: Auto stays Auto
+static void netSwitchQuality(int index, const HttpStreamHealth *health, const char *why)
+{
+   const QualityChoice *quality = &state.qualities[index];
+   float at = state.seeking ? state.seekTarget : getVideoPositionSeconds(state.player);
+   if (!state.firstFrameSeen && !state.isLive) {   // no picture yet: where the start went to, the saved position
+      int saved = getWatchedPosition(requestedInput);
+      if (saved > 3 && (float)saved > at) at = (float)saved;
+   }
+   if (state.firstFrameSeen && !state.isLive && !isBenchPlay()) setWatchedPosition(requestedInput, (int)at);
+   logInfo("[net] Auto: %dp%d -> %dp%d at %d s (%s; the download %d kbit/s for %d kbit/s of media, %d ms in)\n",
+           state.vidH, state.vidFps, quality->height, quality->fps, (int)at, why, health->linkKbps, health->mediaKbps,
+           health->aheadMs);
+   state.netLastStepUs = sys_time_get_system_time();
+   state.netSlowSinceUs = state.netFastSinceUs = 0;
+   state.netStallUs[0] = state.netStallUs[1] = 0;   // the stalls were the old quality's
+   state.netBuffering = 0;
+   setPlayingQuality(index);
+   reopenAt(at);
+}
+
+// a step down for a start the network cannot carry: with Auto, a player without its first picture after NET_START_US
+// whose download is slower than its media (or after twice that whatever the speed). The TEE Decoder needs its input
+// faster than it plays to begin: in RPCS3 at 3.5 Mbit/s for a 4.8 Mbit/s 1080p60 stream it never did - "no SPE
+// answered for 2000 ms (0 pictures done)", flushed, again, the screen on "Loading..." for good - and TEE's console
+// stopped it the same way on WLAN.
+#define NET_START_US (8ull * 1000000ull)
+
+static void updateNetwork(void)
+{
+   if (state.stage != STAGE_PLAYING || !state.player || state.isLive || state.threadActive) return;
+   uint64_t nowUs = sys_time_get_system_time();
+   int automatic = getQualityCap() == 0 && !isBenchPlay();
+   if (!state.firstFrameSeen) {   // a pre-roll is loading: Auto's step for a start that does not come
+      if (state.netBuffering) { state.netBuffering = 0; setVideoPaused(state.player, state.netUserPaused); }
+      if (!state.netLoadingSinceUs) state.netLoadingSinceUs = nowUs;
+      uint64_t loadingUs = nowUs - state.netLoadingSinceUs;
+      int lower = automatic ? lowerQualityIndex() : -1;
+      if (lower < 0 || loadingUs < NET_START_US || nowUs - state.netLastStepUs < NET_STEP_GAP_US) return;
+      HttpStreamHealth health;
+      getHttpStreamHealth(&health);
+      int slow = health.speedPercent > 0 && health.speedPercent < 100;
+      if (!slow && loadingUs < 2 * NET_START_US) return;
+      netCapHeight = state.qualities[lower].height;
+      netSayStep(state.qualities[lower].height);
+      state.netLoadingSinceUs = 0;
+      netSwitchQuality(lower, &health, slow ? "no first picture, the download slower than the media"
+                                            : "no first picture for long");
       return;
    }
+   state.netLoadingSinceUs = 0;
+   if (state.seeking || isVideoEnded(state.player)) {   // a seek's pre-roll is loading anyway
+      if (state.netBuffering) { state.netBuffering = 0; setVideoPaused(state.player, state.netUserPaused); }
+      return;
+   }
+   HttpStreamHealth health;
+   getHttpStreamHealth(&health);
+   if (health.streams == 0) return;
+   // (V3.1.1 Test 5) VP9's cushion is the decoder's input, not the http ring: the feeder empties the ring into it as the
+   // bytes come (a 4K ring of 4 MB holds 1 s), so a dry ring or a feeder waiting for bytes there is no stall. In RPCS3 every
+   // 4K start paused for it, and each long pause's seek threw the decoder's input away - paused again, for good. VP9 waits
+   // for bytes when what the decoder has in hand ahead of the clock runs low, and plays on with NET_RESUME_MS of it, or
+   // with its input full (52 Mbit/s fireworks: 10 MB is 1.6 s). While its seek is under way (or before its clock runs) there
+   // is nothing to go by - not the ring either: on TEE's console that paused again at once, for good
+   int vp9 = isVideoVp9(state.player), vp9Full = 0, vp9AheadMs = vp9 ? getVideoInputAheadMs(state.player, &vp9Full) : -1;
+   if (vp9 && vp9AheadMs < 0) return;
+   int inMs = vp9 ? vp9AheadMs : health.aheadMs;
+
+   // the pause while the network catches up
+   if (!state.netBuffering) {
+      int dry = inMs >= 0 && inMs < NET_DRY_MS;
+      if (dry && !vp9 && health.waitingMs < NET_STALL_MS && nowUs - state.firstFrameUs < NET_START_GRACE_US) dry = 0;
+      if ((dry || (!vp9 && health.waitingMs >= NET_STALL_MS)) && !health.complete) {
+         state.netBuffering = 1;
+         state.netUserPaused = isVideoPaused(state.player);
+         state.netBufferingSinceUs = nowUs;
+         state.netStallUs[1] = state.netStallUs[0];
+         state.netStallUs[0] = nowUs;
+         setVideoPaused(state.player, 1);
+         logInfo("[net] a stream waits for bytes: paused (%d ms in%s, the download %d kbit/s for %d kbit/s of media)\n",
+                 inMs, vp9 ? " the decoder" : "", health.linkKbps, health.mediaKbps);
+      }
+   } else {
+      int target = health.aheadFullMs > 0 && health.aheadFullMs < NET_RESUME_MS ? health.aheadFullMs : NET_RESUME_MS;
+      int stalledMs = (int)((nowUs - state.netBufferingSinceUs) / 1000);
+      int ready = vp9 ? inMs >= NET_RESUME_MS || vp9Full : health.waitingMs == 0 && health.aheadMs >= target;
+      if (health.complete || ready) {
+         state.netBuffering = 0;
+         // after a long pause from where it stood, the TEE Decoder from the key frame before it (NET_RESEEK_MS). TEE VP9
+         // waits for its pictures to be taken without a stop, and the seek would throw its input away (isVideoOnTeeDecoder
+         // is true for VP9 too: the H.264 one only)
+         int reseek = stalledMs >= NET_RESEEK_MS && !vp9 && isVideoOnTeeDecoder(state.player);
+         if (reseek) seekVideoPlayer(state.player, getVideoPositionSeconds(state.player));
+         setVideoPaused(state.player, state.netUserPaused);
+         logInfo("[net] %d ms in%s after %d ms: plays on%s\n", inMs, vp9 ? " the decoder" : "", stalledMs,
+                 reseek ? ", from where it stood" : "");
+      } else if (automatic && stalledMs >= NET_STEP_STALL_MS && lowerQualityIndex() >= 0 &&
+                 nowUs - state.netLastStepUs >= NET_STEP_GAP_US) {
+         int lower = lowerQualityIndex();
+         netCapHeight = state.qualities[lower].height;
+         netSayStep(state.qualities[lower].height);
+         netSwitchQuality(lower, &health, "a stall that went on");
+         return;
+      }
+      return;
+   }
+
+   if (!automatic) return;
+
+   // a second stall within the minute, or a download slower than the media with little in: one step down
+   int lower = lowerQualityIndex();
+   int slow = health.speedPercent > 0 && health.speedPercent < NET_SLOW_PERCENT && inMs >= 0 && inMs < NET_SLOW_AHEAD_MS;
+   if (slow) { if (!state.netSlowSinceUs) state.netSlowSinceUs = nowUs; } else state.netSlowSinceUs = 0;
+   int twice = state.netStallUs[1] && nowUs - state.netStallUs[1] < NET_STALL_WINDOW_US;
+   if (lower >= 0 && nowUs - state.netLastStepUs >= NET_STEP_GAP_US &&
+       (twice || (state.netSlowSinceUs && nowUs - state.netSlowSinceUs >= NET_SLOW_US))) {
+      netCapHeight = state.qualities[lower].height;
+      netSayStep(state.qualities[lower].height);
+      state.netStallUs[0] = state.netStallUs[1] = 0;
+      netSwitchQuality(lower, &health, twice ? "two stalls within a minute" : "a download slower than the media");
+      return;
+   }
+
+   // fast enough again for the quality above, long enough and without a stall: one step up
+   int higher = netCapHeight ? higherQualityIndex() : -1;
+   int upKbps = higher >= 0 ? qualityKbps(higher) : 0;
+   int fast = upKbps > 0 && health.linkKbps * 100 >= upKbps * NET_UP_PERCENT &&
+              (!state.netStallUs[0] || nowUs - state.netStallUs[0] >= NET_UP_QUIET_US);
+   if (fast) { if (!state.netFastSinceUs) state.netFastSinceUs = nowUs; } else state.netFastSinceUs = 0;
+   if (fast && nowUs - state.netFastSinceUs >= NET_UP_US && nowUs - state.netLastStepUs >= NET_UP_QUIET_US) {
+      netCapHeight = higher == autoQualityIndex() ? 0 : state.qualities[higher].height;   // at the top: no cap any more
+      netSwitchQuality(higher, &health, "the download is fast enough again");
+   }
+}
+
+static void updatePlay(void)
+{
    // (V3.0.4) a VP9 stream whose decoder stopped for good goes on in 1080p60 H.264 (fallBackFromVp9) - before the
    // autoplay below takes the stopped player for a finished video
    if (state.stage == STAGE_PLAYING && state.player && state.videoIsVp9 && !state.threadActive &&
@@ -2268,6 +2516,8 @@ static void updatePlay(void)
       if (state.pendingPlayer) {
          state.player = state.pendingPlayer;
          state.pendingPlayer = NULL;
+         state.netBuffering = 0;                // (V3.1.1 Test 4) a new player has not waited for anything yet
+         state.netLoadingSinceUs = 0;
          setAudioPcmFeedVolume(feedVolume());   // (V3.1.0 Test 3) none in a bench run with mute=1
          BenchPlay benchPlay;                   // ... and R3's panel on in one with r3
          if (getBenchPlay(&benchPlay) && benchPlay.showStats) state.showStats = 1;
@@ -2434,6 +2684,7 @@ static void updatePlay(void)
       handlePlaybackInput();
    if (state.sbReady && state.stage == STAGE_PLAYING && state.player && !isVideoPaused(state.player) && !state.seeking)
       autoSkipSponsor();
+   updateNetwork();   // (V3.1.1 Test 4) a pause while the network catches up, Auto's step when it is too slow
 
    // after the input, so the hint captions already say what the buttons do after this frame's presses
    updateHud();
@@ -2493,8 +2744,28 @@ static void updateStatLabels(void)
       snprintf(line, sizeof line, "Time  %s / %s", now, length);
    }
    setLabelText(&statLabels[3], line);
+   // (V3.1.1 Test 4) the network: how much is in ahead, how fast it comes against the media's rate, Auto's cap. Whole
+   // tenths by hand: the app's printf has no floating point
+   HttpStreamHealth health;
+   getHttpStreamHealth(&health);
+   // (V3.1.1 Test 7) VP9: what the decoder has in hand ahead of the clock - its input is VP9's cushion, the http ring beside
+   // it the feeder empties as the bytes come (getVideoInputAheadMs)
+   int vp9Full = 0, vp9InMs = state.player ? getVideoInputAheadMs(state.player, &vp9Full) : -1;
+   if (health.streams == 0) strCopy(line, sizeof line, "Net  -");
+   else {
+      int inMs = vp9InMs >= 0 ? vp9InMs : health.aheadMs;
+      int ahead = inMs < 0 ? 0 : inMs / 100;
+      if (inMs < 0 || health.complete) strCopy(line, sizeof line, "Net  all in");
+      else snprintf(line, sizeof line, "Net  %d.%d s in%s", ahead / 10, ahead % 10, vp9InMs >= 0 && vp9Full ? " (full)" : "");
+      size_t n = strlen(line);
+      snprintf(line + n, sizeof line - n, "   %d.%d / %d.%d Mbit/s%s", health.linkKbps / 1000, health.linkKbps % 1000 / 100,
+               health.mediaKbps / 1000, health.mediaKbps % 1000 / 100, state.netBuffering ? "   waits" : "");
+      n = strlen(line);
+      if (netCapHeight) snprintf(line + n, sizeof line - n, "   Auto %dp", netCapHeight);
+   }
+   setLabelText(&statLabels[4], line);
    // so a panel opened by a stray R3 says how it goes away again
-   setLabelText(&statLabels[4], tr("Press R3 to hide"));
+   setLabelText(&statLabels[5], tr("Press R3 to hide"));
 }
 
 // the stats panel sits under the title block, so the two never overlap while the controls are up, and
@@ -2762,7 +3033,7 @@ static void drawHud(void)
 static int controlsVisible(void)
 {
    if (state.controlsHidden) return 0;   // put away with O until the next activity (showControls)
-   if (isVideoPaused(state.player) || isVideoEnded(state.player) || state.seeking) return 1;
+   if (viewerPaused() || isVideoEnded(state.player) || state.seeking) return 1;
    return state.controlsShownUs != 0 && sys_time_get_system_time() - state.controlsShownUs < CONTROLS_VISIBLE_US;
 }
 
@@ -3076,16 +3347,242 @@ static void drawVolume(void)
    drawIconInkCentered(speaker, centerX, VOLUME_ICON_CY, activeTheme->textPrimary);
 }
 
+// (V3.1.1 Test 4) the spinner while the network catches up (updateNetwork): eight dots round the middle of the picture on
+// a dark disc, the brightest one a step on every NET_SPIN_STEP_US, the ones behind it fading
+#define NET_SPIN_STEP_US 110000ull
+#define NET_SPIN_DOT     14
+#define NET_SPIN_DISC    120
+static void drawNetSpinner(void)
+{
+   static const int OFFSETS[8][2] = { { 0, -36 }, { 25, -25 }, { 36, 0 }, { 25, 25 }, { 0, 36 }, { -25, 25 }, { -36, 0 },
+                                      { -25, -25 } };
+   static const uint8_t ALPHAS[8] = { 0xFF, 0xC8, 0x96, 0x6E, 0x50, 0x3C, 0x30, 0x28 };
+   int cx = state.screenW / 2, cy = state.screenH / 2;
+   int head = (int)((sys_time_get_system_time() / NET_SPIN_STEP_US) % 8);
+   uiFillCircleAt(cx, cy, NET_SPIN_DISC, 0x8C000000u);
+   for (int i = 0; i < 8; i++) {
+      int dot = (head - i + 8) % 8;
+      uiFillCircleAt(cx + OFFSETS[dot][0], cy + OFFSETS[dot][1], NET_SPIN_DOT, ((uint32_t)ALPHAS[i] << 24) | 0x00FFFFFFu);
+   }
+}
+
+// ---- (V3.1.1 Test 7) copy mode, the VP9 project's M4.2 ----
+// A 30 fps VP9 picture is drawn from the decoder's buffer once, in the frame that shows it first, and beside that into a
+// surface of our own; the presents after it draw the surface, and the player gives the buffer back once that frame has
+// flipped (video-player.h isVideoFrameCopyWanted / markVideoFrameCopied). (V3.1.1 Test 9) Copy ahead (vp9-display=ahead):
+// a picture is copied at the first present after it came, while it is still to come - when it is due its surface is
+// drawn -, into one of COPY_SURFACES_AHEAD surfaces instead of two. A copy goes into a surface no picture of the player's
+// ring is in (getVideoCopySurfacesHeld: ready, on screen, leaving it) and that every frame which drew it has flipped past.
+// The surfaces are made once for the screen's stay, at the first copy's letterbox, and drawn into the letterbox of the
+// moment (another stream of the video may round to a pixel more or less). The first copies of every player, and every
+// COPY_CHECK_EVERY-th after them, are checked: points of the picture read on the PPU at the copy and converted as the
+// shader does, against the surface once that frame has flipped - the copy is what is on screen, and nobody watches the
+// screen during a bench. Never with the display shared with TEE VP9's RSX part (gfx-share): its rules are its own.
+#define COPY_SURFACES_COPY  2
+#define COPY_SURFACES_AHEAD 6   // 8100 KB each at 1080p: 47 MB of the 220 MB of VRAM free while a 4K video plays
+#define COPY_SURFACES_MAX   6
+#define COPY_CHECK_FIRST  3
+#define COPY_CHECK_EVERY  600
+#define COPY_CHECK_POINTS 9
+#define COPY_CHECK_SLACK  8   // a channel may differ this much: the RSX filters with 8-bit weights, the PPU in floats
+static struct {
+   GfxRenderTarget surface[COPY_SURFACES_MAX];
+   int      made;              // how many there are (COPY_SURFACES_COPY or _AHEAD), 0: none yet
+   int      w, h;              // the size they were made for (the first copy's letterbox)
+   uint32_t lastFlip[COPY_SURFACES_MAX];   // the flip of the last frame that drew or wrote each one
+   uint32_t writes[COPY_SURFACES_MAX];     // the copies made into each one (the check's guard)
+   uint64_t surfacePts[COPY_SURFACES_MAX]; // (V3.1.1 Test 9) the time stamp of the picture copied into each one last
+   uint32_t stayCopies, drawnFromCopy, wrongCopy;   // ... in the screen's stay: copies, presents that drew one, and of
+                                                    // them those whose surface held another picture (the log's check)
+   int      failed;            // they could not be made: the picture is drawn from the planes for the rest of the stay
+   const VideoPlayer *player;  // the player the copies belong to
+   uint32_t copies;            // ... and how many it made
+   int      checkArmed, checkSurface;
+   uint32_t checkFlip, checkCopy, checkWrites;
+   int      checkX[COPY_CHECK_POINTS], checkY[COPY_CHECK_POINTS];
+   uint8_t  checkRgb[COPY_CHECK_POINTS][3];
+   int      checksDone, checksFailed;
+} copyView;
+
+// a plane's value (0 - 1) at a normalised point, bilinear as the RSX filters: texel centres at .5, the edges clamped
+static float copyPlaneSample(const uint8_t *plane, int pitch, int w, int h, float u, float v)
+{
+   float s = u * (float)w - 0.5f, t = v * (float)h - 0.5f;
+   int i0 = (int)(s + 1.0f) - 1, j0 = (int)(t + 1.0f) - 1;   // floor, for s, t > -1
+   float fs = s - (float)i0, ft = t - (float)j0;
+   int i1 = i0 + 1, j1 = j0 + 1;
+   if (i0 < 0) i0 = 0;
+   if (j0 < 0) j0 = 0;
+   if (i1 > w - 1) i1 = w - 1;
+   if (j1 > h - 1) j1 = h - 1;
+   if (i0 > w - 1) i0 = w - 1;
+   if (j0 > h - 1) j0 = h - 1;
+   float a = plane[j0 * pitch + i0], b = plane[j0 * pitch + i1], c = plane[j1 * pitch + i0], d = plane[j1 * pitch + i1];
+   return ((a * (1.0f - fs) + b * fs) * (1.0f - ft) + (c * (1.0f - fs) + d * fs) * ft) / 255.0f;
+}
+
+// what the shader (fpshader-yuv.cg) writes for pixel (px, py) of a w x h surface the picture fills
+static void copyCheckExpect(const GfxYuvPlanes *p, int w, int h, int px, int py, uint8_t rgb[3])
+{
+   float fx = ((float)px + 0.5f) / (float)w, fy = ((float)py + 0.5f) / (float)h;
+   float u = ((float)p->left + fx * (float)p->width) / (float)p->planeW;
+   float v = ((float)p->top + fy * (float)p->height) / (float)p->planeH;
+   float uc = u * (float)p->planeW / (2.0f * (float)p->planeWC) + ((float)p->leftC - (float)p->left * 0.5f) / (float)p->planeWC;
+   float vc = v * (float)p->planeH / (2.0f * (float)p->planeHC) + ((float)p->topC - (float)p->top * 0.5f) / (float)p->planeHC;
+   float y = (copyPlaneSample(p->y, p->pitchY, p->planeW, p->planeH, u, v) - 0.0625f) * 1.1644f;
+   float cu = copyPlaneSample(p->u, p->pitchC, p->planeWC, p->planeHC, uc, vc) - 0.5f;
+   float cv = copyPlaneSample(p->v, p->pitchC, p->planeWC, p->planeHC, uc, vc) - 0.5f;
+   float c[3] = { y + 1.7928f * cv, y - 0.2132f * cu - 0.5329f * cv, y + 2.1124f * cu };
+   for (int k = 0; k < 3; k++) {
+      float x = c[k] < 0.0f ? 0.0f : c[k] > 1.0f ? 1.0f : c[k];
+      rgb[k] = (uint8_t)(x * 255.0f + 0.5f);
+   }
+}
+
+// the points of the copy just made into surface k, and what they should hold, for copyCheckRun after its flip
+static void copyCheckArm(const GfxYuvPlanes *p, int k)
+{
+   static const int AT[3] = { 17, 50, 83 };   // percent across and down
+   int n = 0;
+   for (int a = 0; a < 3; a++)
+      for (int b = 0; b < 3; b++, n++) {
+         copyView.checkX[n] = copyView.w * AT[a] / 100;
+         copyView.checkY[n] = copyView.h * AT[b] / 100;
+         copyCheckExpect(p, copyView.w, copyView.h, copyView.checkX[n], copyView.checkY[n], copyView.checkRgb[n]);
+      }
+   copyView.checkArmed = 1;
+   copyView.checkSurface = k;
+   copyView.checkFlip = getGfxNextFlipId();
+   copyView.checkCopy = copyView.copies;
+   copyView.checkWrites = copyView.writes[k];
+}
+
+// at a present after the copy's frame has flipped: the surface's pixels against the picture's, to the log
+static void copyCheckRun(void)
+{
+   if (!copyView.checkArmed || (int32_t)(getGfxFlipsDone() - copyView.checkFlip) < 0) return;
+   copyView.checkArmed = 0;
+   if (copyView.writes[copyView.checkSurface] != copyView.checkWrites) return;   // written again since: nothing to compare
+   const GfxTexture *tex = &copyView.surface[copyView.checkSurface].tex;
+   const uint8_t *base = getGfxTexturePixels(tex);
+   if (!base) return;
+   int within = 0, worst = 0, worstPoint = -1;
+   uint32_t worstWord = 0;
+   for (int n = 0; n < COPY_CHECK_POINTS; n++) {
+      const uint8_t *px = base + (size_t)copyView.checkY[n] * (size_t)tex->pitch + (size_t)copyView.checkX[n] * 4;
+      int diff = 0;
+      for (int k = 0; k < 3; k++) {   // A8R8G8B8: alpha, red, green, blue in memory
+         int d = (int)px[1 + k] - (int)copyView.checkRgb[n][k];
+         if (d < 0) d = -d;
+         if (d > diff) diff = d;
+      }
+      if (diff <= COPY_CHECK_SLACK) within++;
+      if (diff > worst) {
+         worst = diff;
+         worstPoint = n;
+         worstWord = ((uint32_t)px[0] << 24) | ((uint32_t)px[1] << 16) | ((uint32_t)px[2] << 8) | px[3];
+      }
+   }
+   copyView.checksDone++;
+   if (within < COPY_CHECK_POINTS) copyView.checksFailed++;
+   if (within == COPY_CHECK_POINTS)
+      logInfo("[play] copy check, copy %u: %d of %d points as the picture (largest difference %d) - checks %d, failed %d\n",
+              copyView.checkCopy, within, COPY_CHECK_POINTS, worst, copyView.checksDone, copyView.checksFailed);
+   else
+      logWarn("[play] copy check, copy %u: %d of %d points as the picture - at (%d, %d) the surface holds %08x, the picture "
+              "%02x%02x%02x (difference %d) - checks %d, failed %d\n", copyView.checkCopy, within, COPY_CHECK_POINTS,
+              copyView.checkX[worstPoint], copyView.checkY[worstPoint], (unsigned)worstWord, copyView.checkRgb[worstPoint][0],
+              copyView.checkRgb[worstPoint][1], copyView.checkRgb[worstPoint][2], worst, copyView.checksDone,
+              copyView.checksFailed);
+}
+
+// the surfaces, made at the first copy of the screen's stay for a picture drawn w x h: COPY_SURFACES_AHEAD of them to copy
+// ahead, else COPY_SURFACES_COPY. 0: none - the picture is drawn from its planes
+static int copySurfacesFor(int w, int h, int ahead)
+{
+   if (copyView.failed) return 0;
+   if (copyView.made) return 1;
+   int want = ahead ? COPY_SURFACES_AHEAD : COPY_SURFACES_COPY;
+   for (int k = 0; k < want; k++) {
+      if (createGfxRenderTarget(&copyView.surface[k], w, h) == 0) continue;
+      for (int j = 0; j < k; j++) freeGfxRenderTarget(&copyView.surface[j]);   // (made just now: nothing reads them)
+      copyView.failed = 1;
+      logWarn("[play] copy mode: no VRAM for %d %dx%d surfaces - the picture is drawn from the decoder's buffer\n", want, w,
+              h);
+      return 0;
+   }
+   copyView.made = want;
+   copyView.w = w;
+   copyView.h = h;
+   for (int k = 0; k < want; k++) { copyView.lastFlip[k] = getGfxFlipsDone(); copyView.writes[k] = 0; }
+   logInfo("[play] copy mode%s: %d %dx%d surfaces, %d KB of VRAM each\n", ahead ? " ahead" : "", want, w, h,
+           copyView.surface[0].tex.pitch * h / 1024);
+   return 1;
+}
+
+// (V3.1.1 Test 9) a surface a copy may go into: no picture of the player's is in it, and every frame that drew it has
+// flipped. -1: none
+static int copyFreeSurface(VideoPlayer *player)
+{
+   uint32_t held = getVideoCopySurfacesHeld(player), done = getGfxFlipsDone();
+   for (int k = 0; k < copyView.made; k++)
+      if (!(held & (1u << k)) && (int32_t)(done - copyView.lastFlip[k]) >= 0) return k;
+   return -1;
+}
+
+// the picture of these planes (time stamp pts) into a free surface, in the frame being drawn: the surface's number, -1
+// when not copied
+static int copyIntoSurface(VideoPlayer *player, const GfxYuvPlanes *planes, uint64_t pts, int w, int h, int ahead)
+{
+   if (isGfxShared() || !copySurfacesFor(w, h, ahead)) return -1;
+   int k = copyFreeSurface(player);
+   if (k < 0) return -1;
+   beginGfxRenderTarget(&copyView.surface[k]);
+   drawGfxYuvPlanes(0, 0, copyView.w, copyView.h, planes);
+   endGfxRenderTarget();
+   copyView.lastFlip[k] = getGfxNextFlipId();
+   copyView.writes[k]++;
+   copyView.surfacePts[k] = pts;
+   copyView.copies++;
+   copyView.stayCopies++;
+   if (copyView.copies <= COPY_CHECK_FIRST || copyView.copies % COPY_CHECK_EVERY == 0) copyCheckArm(planes, k);
+   return k;
+}
+
+// the screen is done with the surfaces (termPlay, after finishGfx)
+static void freeCopySurfaces(void)
+{
+   if (copyView.stayCopies)   // (V3.1.1 Test 9)
+      logInfo("[play] copy mode: %u copies, %u presents drew a copy, %u of them another picture's - checks %d, failed %d\n",
+              copyView.stayCopies, copyView.drawnFromCopy, copyView.wrongCopy, copyView.checksDone, copyView.checksFailed);
+   copyView.stayCopies = copyView.drawnFromCopy = copyView.wrongCopy = 0;
+   copyView.checksDone = copyView.checksFailed = 0;
+   for (int k = 0; k < COPY_SURFACES_MAX; k++)
+      if (copyView.surface[k].tex.offset) freeGfxRenderTarget(&copyView.surface[k]);
+   copyView.made = 0;
+   copyView.failed = 0;
+   copyView.checkArmed = 0;
+   copyView.player = NULL;
+}
+
 static void drawPlay(void)
 {
    fillGfxRectangle(0, 0, state.screenW, state.screenH, activeTheme->letterbox);   // letterbox bars read as black, not the app background
 
    const uint8_t *frame = NULL;
    if (state.player) {
+      // (V3.1.1 Test 7) copy mode: a new player's pictures are not in the surfaces; a check under way is looked at
+      if (copyView.player != state.player) {
+         copyView.player = state.player;
+         copyView.copies = 0;
+         copyView.checkArmed = 0;
+      }
+      copyCheckRun();
       int w, h;
       frame = getVideoFrame(state.player, &w, &h);
       if (frame) {
          if (!state.firstFrameSeen) showControls();   // bring up the HUD as playback starts; it auto-hides as usual
+         if (!state.firstFrameSeen) state.firstFrameUs = sys_time_get_system_time();   // (V3.1.1 Test 7)
          state.firstFrameSeen = 1;
          // a live player's first picture: its pts is where the segment it began with starts (livePositionSq);
          // opened at the edge, how far behind the newest moment it plays is what counts as live from now on
@@ -3104,17 +3601,48 @@ static void drawPlay(void)
          getGfxLetterboxRect(w, h, &dx, &dy, &dw, &dh);
          // drawn where the decoder put it: a packed H.264 frame, or a VP9 picture in the decoder's own buffer
          VideoFrameLayout layout;
-         if (getVideoFrameLayout(state.player, &layout)) {
+         int drawable = getVideoFrameLayout(state.player, &layout);
+         int copyMode = isVideoFrameCopyWanted(state.player);   // (V3.1.1 Test 7) 1 copy, (Test 9) 2 copy ahead
+         if (drawable == 1) {
             GfxYuvPlanes planes = { layout.y, layout.u, layout.v, layout.pitchY, layout.pitchC, layout.planeW, layout.planeH,
                                     layout.planeWC, layout.planeHC, layout.left, layout.top, layout.width, layout.height,
                                     layout.leftC, layout.topC };
             drawGfxYuvPlanes(dx, dy, dw, dh, &planes);
+            // (V3.1.1 Test 7) copy mode: and into a surface of our own - the presents after this one draw that, and the
+            // decoder has the buffer back once this frame has flipped
+            if (copyMode) {
+               int k = copyIntoSurface(state.player, &planes, layout.pts, dw, dh, copyMode == 2);
+               if (k >= 0) markVideoFrameCopied(state.player, layout.pts, k);
+            }
+         } else if (drawable == 2 && layout.surface >= 0 && layout.surface < copyView.made) {   // the picture, from its copy
+            drawGfxTexture(dx, dy, dw, dh, copyView.surface[layout.surface].tex, 0.0f, 0.0f, 1.0f, 1.0f, 0xFFFFFFFFu,
+                           GFX_FILTER_NEAREST);
+            copyView.lastFlip[layout.surface] = getGfxNextFlipId();
+            // (V3.1.1 Test 9) the surface holds the picture the player shows - copied ahead, pictures and surfaces are many
+            copyView.drawnFromCopy++;
+            if (copyView.surfacePts[layout.surface] != layout.pts && ++copyView.wrongCopy <= 5)
+               logWarn("[play] copy mode: surface %d holds the picture of %u ms, the player shows the one of %u ms\n",
+                       layout.surface, (unsigned)(copyView.surfacePts[layout.surface] / 1000000ull),
+                       (unsigned)(layout.pts / 1000000ull));
+         }
+         // (V3.1.1 Test 9) copy ahead: the next picture to come into a free surface now - its buffer goes back after this
+         // frame's flip, long before it is due
+         if (copyMode == 2) {
+            VideoFrameLayout next;
+            if (getVideoFrameToCopy(state.player, &next)) {
+               GfxYuvPlanes nextPlanes = { next.y, next.u, next.v, next.pitchY, next.pitchC, next.planeW, next.planeH,
+                                           next.planeWC, next.planeHC, next.left, next.top, next.width, next.height,
+                                           next.leftC, next.topC };
+               int k = copyIntoSurface(state.player, &nextPlanes, next.pts, dw, dh, 1);
+               if (k >= 0) markVideoFrameCopied(state.player, next.pts, k);
+            }
          }
       }
       measureFps(frame);
       int overlayUp = state.chaptersVisible || state.descriptionVisible || state.optionsVisible ||   // a full-screen overlay
                       state.audioPickerVisible;                                                     // hides the HUD noise
       int hudUp = state.stage == STAGE_PLAYING && controlsVisible() && !overlayUp;   // live too: title, chips, LIVE
+      if (state.netBuffering && state.stage == STAGE_PLAYING && !overlayUp) drawNetSpinner();   // (V3.1.1 Test 4)
       if (hudUp) drawHud();
       if (state.showStats && frame) { updateStatLabels(); drawStatsOverlay(); }   // over the HUD's gradient
       if (state.stage == STAGE_PLAYING && !overlayUp) { drawSubtitle(hudUp); drawSkipPrompt(); drawToast(); drawVolume(); }
@@ -3150,6 +3678,7 @@ static void termPlay(void)
    if (state.player && state.firstFrameSeen && (!state.isLive || state.liveEnded) && !isBenchPlay())
       setWatchedPosition(requestedInput, isVideoEnded(state.player) ? 0 : (int)timelinePosition());
    if (state.player || state.pendingPlayer) finishGfx();   // RSX may still be sampling a frame buffer
+   freeCopySurfaces();   // (V3.1.1 Test 7) ... or a copy of one: after finishGfx nothing reads them
    if (state.player) { destroyVideoPlayer(state.player); state.player = NULL; }
    if (state.pendingPlayer) { destroyVideoPlayer(state.pendingPlayer); state.pendingPlayer = NULL; }
    freeLabel(&statusLabel);
@@ -3193,6 +3722,9 @@ static void termPlay(void)
    uiTermHints(&audioPickerHints);
    uiTermHints(&descriptionHints);
    uiTermHints(&chapterHints);
+   // (V3.1.1 Test 11) the options menu's row too: initPlay makes its captions anew for every video (uiInitHints clears
+   // the row), and since V1.1 their textures stayed - about 34 KB of VRAM a video on TEE's console
+   uiTermHints(&optionHints);
    freeVolumeMeter(&volumeMeter);
    freeTextTexture(&descriptionTexture);
    // no closeFont: the fonts are the app's shared ones, and closing one would blank every label on every

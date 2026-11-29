@@ -33,7 +33,8 @@ static const char *DEFAULT_SETTINGS =
    "\n"
    "theme=tee\n"
    "# which colour theme to start in - one of the [Name] blocks in themes.txt (lower case,\n"
-   "# spaces become hyphens). the shipped one is tee; youtube-classic is the old palette.\n"
+   "# spaces become hyphens). tee is the gold one, tee-blue the blue one\n"
+   "# (Settings > Design switches them); youtube-classic is the old palette.\n"
    "\n"
    "region=US\n"
    "# the country whose YouTube the lists come from: Trending and Live follow it, Search and Sports only\n"
@@ -67,6 +68,10 @@ static const char *DEFAULT_SETTINGS =
    "# on = at every start, read the newest release's version from the app's GitHub page and say when a newer\n"
    "# one is out (nothing is downloaded); off = never ask GitHub.\n"
    "\n"
+   "subscriptions-view=channels\n"
+   "# what Subscriptions opens with: channels = a tile for every channel you follow, videos = their newest videos\n"
+   "# together, newest first. The app sets it too: L1/R1 between the two, the one you were on last is kept.\n"
+   "\n"
    SUBTITLE_SETTING_BLOCK
    "\n"
    "subtitle-color=white\n"
@@ -86,12 +91,16 @@ static int downloadQuality = 0;   // download-quality=: the R3 page's last choic
 static int qualityCap = 0;   // quality=: the highest video height to play, 0 = auto
 static char subtitleLanguage[12] = "auto";   // (V3.0.0) subtitle-language=: off, auto or a code (V3.0.3: auto)
 static int updateCheck = 1;                  // (V3.0.0 Test 12) update-check=: on / off
+static int subscriptionsVideos = 0;          // (V3.1.1) subscriptions-view=: channels (0) / videos (1)
+static int netThrottleKbps, netThrottleSeconds, netThrottleAfter;   // (V3.1.1 Test 4) net-throttle=: a test line (not in the file)
 static int displaySyncByFlips = 1;           // (V3.1.0 Test 3) display-sync=: flips / wall
 static int logAsync = 1;                     // ... log=: async / sync
 static int vp9ReleaseEarly = 1;              // ... vp9-release=: early / late (not in the file: the bench's A/B)
-static int gfxShare = 0;                     // (V3.1.0 Test 4) gfx-share=: off / on (not in the file: experimental)
-static int vp9Rsx = 0;                       // ... vp9-rsx=: off / 1440 / on
-static char rsxTest[16];                     // ... rsx-test=: a test's word, "" for none
+// (V3.1.1 Test 7) vp9-display=: copy / direct, (Test 9) 2 ahead - the default since TEE's console showed 4K30 without a
+// missing picture with it (not in the file)
+static int vp9Copy = 2;
+static int vp9Nine = 0;                      // ... vp9-4k-buffers=: 9 / 8 (not in the file)
+static int vp9HighThreads = 0;               // ... vp9-threads=: top / high / default, 2 / 1 / 0 (not in the file)
 static char languageSetting[16];             // (V3.1.0) language=: the menu's language, "" before the first choice
 
 // ---- content region ----
@@ -342,6 +351,8 @@ void loadSettings(void)
       if      (settingValueEquals(dlq, "1440")) downloadQuality = 0;
       else if (settingValueEquals(dlq, "1080")) downloadQuality = 1;
       else if (settingValueEquals(dlq, "xmb"))  downloadQuality = 2;
+      else if (settingValueEquals(dlq, "2160")) downloadQuality = 3;   // (V3.1.1 Test 34) DOWNLOAD_2160P
+      else if (settingValueEquals(dlq, "480"))  downloadQuality = 4;   // (Test 35) DOWNLOAD_480P
    }
    // (V3.0.0) subtitle-language=: a code is letters and dashes ("cs", "pt-BR"), anything else is left at auto
    const char *subtitles = findSettingValue(text, "subtitle-language");
@@ -358,6 +369,28 @@ void loadSettings(void)
       else logWarn("[settings] subtitle-language takes off, auto or a code such as cs, using auto\n");
    }
    loadSubtitleStyle(text);   // (V3.0.3)
+   const char *throttle = findSettingValue(text, "net-throttle");   // (V3.1.1 Test 4) "4000", "4000,90" or "1500,40,70"
+   if (throttle) {
+      char word[32];
+      copySettingWord(throttle, word, sizeof word);
+      int numbers[3] = { 0, 0, 0 }, count = 0;
+      for (const char *at = word; *at && count < 3; at++) {
+         if (*at >= '0' && *at <= '9') numbers[count] = numbers[count] * 10 + (*at - '0');
+         else if (*at == ',') count++;
+         else break;
+      }
+      netThrottleKbps = numbers[0];
+      netThrottleSeconds = numbers[1];
+      netThrottleAfter = numbers[2];
+      if (netThrottleKbps) logInfo("[settings] net-throttle %d kbit/s, %d s, from %d s\n", netThrottleKbps, netThrottleSeconds,
+                                   netThrottleAfter);
+   }
+   const char *view = findSettingValue(text, "subscriptions-view");   // (V3.1.1)
+   if (view) {
+      if      (settingValueEquals(view, "channels")) subscriptionsVideos = 0;
+      else if (settingValueEquals(view, "videos"))   subscriptionsVideos = 1;
+      else logWarn("[settings] subscriptions-view takes channels or videos, using channels\n");
+   }
    const char *update = findSettingValue(text, "update-check");
    if (update) {
       if      (settingValueEquals(update, "on"))  updateCheck = 1;
@@ -389,28 +422,35 @@ void loadSettings(void)
       else if (settingValueEquals(release, "late"))  vp9ReleaseEarly = 0;
       else logWarn("[settings] vp9-release takes early or late, using early\n");
    }
-   // (V3.1.0 Test 4) TEE VP9's RSX part: main.c has read gfx-share= already (readEarlySetting) - this is for the line below
-   const char *share = findSettingValue(text, "gfx-share");
-   if (share) {
-      if      (settingValueEquals(share, "off")) gfxShare = 0;
-      else if (settingValueEquals(share, "on"))  gfxShare = 1;
-      else logWarn("[settings] gfx-share takes off or on, using off\n");
+   const char *threads = findSettingValue(text, "vp9-threads");   // (V3.1.1 Test 7)
+   if (threads) {
+      if      (settingValueEquals(threads, "top"))     vp9HighThreads = 2;
+      else if (settingValueEquals(threads, "high"))    vp9HighThreads = 1;
+      else if (settingValueEquals(threads, "default")) vp9HighThreads = 0;
+      else logWarn("[settings] vp9-threads takes top, high or default, using default\n");
    }
-   const char *rsx = findSettingValue(text, "vp9-rsx");
-   if (rsx) {
-      if      (settingValueEquals(rsx, "off"))  vp9Rsx = 0;
-      else if (settingValueEquals(rsx, "1440")) vp9Rsx = 1;
-      else if (settingValueEquals(rsx, "on"))   vp9Rsx = 2;
-      else logWarn("[settings] vp9-rsx takes off, 1440 or on, using off\n");
+   const char *nine = findSettingValue(text, "vp9-4k-buffers");   // (V3.1.1 Test 7)
+   if (nine) {
+      if      (settingValueEquals(nine, "9")) vp9Nine = 1;
+      else if (settingValueEquals(nine, "8")) vp9Nine = 0;
+      else logWarn("[settings] vp9-4k-buffers takes 9 or 8, using 8\n");
    }
-   const char *test = findSettingValue(text, "rsx-test");
-   if (test) copySettingWord(test, rsxTest, sizeof rsxTest);
+   const char *display = findSettingValue(text, "vp9-display");   // (V3.1.1 Test 7)
+   if (display) {
+      if      (settingValueEquals(display, "copy"))   vp9Copy = 1;
+      else if (settingValueEquals(display, "ahead"))  vp9Copy = 2;   // (V3.1.1 Test 9)
+      else if (settingValueEquals(display, "direct")) vp9Copy = 0;
+      else logWarn("[settings] vp9-display takes ahead, copy or direct, using ahead\n");
+   }
+   // (V3.1.1 Test 19) gfx-share=, vp9-rsx= and rsx-test= went with TEE VP9's RSX part: an old settings.txt keeps them, ignored
+   if (findSettingValue(text, "gfx-share") || findSettingValue(text, "vp9-rsx") || findSettingValue(text, "rsx-test"))
+      logInfo("[settings] gfx-share, vp9-rsx and rsx-test are gone with TEE VP9's RSX part - ignored\n");
    const char *language = findSettingValue(text, "language");   // (V3.1.0) the menu's language: i18n.c asks for it
    if (language) copySettingWord(language, languageSetting, sizeof languageSetting);
-   logInfo("[settings] video-decoder %s, tee-decoder-spes %d, vp9-spes %d, display-sync %s, log %s, vp9-release %s, gfx-share %s, "
-           "vp9-rsx %s%s%s\n", videoDecoder == VIDEO_DECODER_SONY ? "sony" : "auto", teeDecoderSpes, vp9Spes,
+   logInfo("[settings] video-decoder %s, tee-decoder-spes %d, vp9-spes %d, display-sync %s, log %s, vp9-release %s, "
+           "vp9-display %s\n", videoDecoder == VIDEO_DECODER_SONY ? "sony" : "auto", teeDecoderSpes, vp9Spes,
            displaySyncByFlips ? "flips" : "wall", logAsync ? "async" : "sync", vp9ReleaseEarly ? "early" : "late",
-           gfxShare ? "on" : "off", vp9Rsx == 2 ? "on" : vp9Rsx == 1 ? "1440" : "off", rsxTest[0] ? ", rsx-test " : "", rsxTest);
+           vp9Copy == 2 ? "ahead" : vp9Copy ? "copy" : "direct");
    const char *quality = findSettingValue(text, "quality");
    if (quality && !settingValueEquals(quality, "auto")) {
       int height = 0;
@@ -494,6 +534,12 @@ int getLanguageSetting(char *code, int cap)
    return languageSetting[0] != 0;
 }
 
+int saveThemeSetting(const char *slug)   // (V3.1.1 Test 33)
+{
+   if (!slug || !slug[0]) return -1;
+   return saveSetting("theme", slug);
+}
+
 int saveLanguageSetting(const char *code)
 {
    if (!code || !code[0]) return -1;
@@ -503,6 +549,21 @@ int saveLanguageSetting(const char *code)
 
 int getQualityCap(void) { return qualityCap; }
 int getUpdateCheck(void) { return updateCheck; }
+
+int getSubscriptionsVideos(void) { return subscriptionsVideos; }
+int getNetThrottle(int *seconds, int *after)
+{
+   if (seconds) *seconds = netThrottleSeconds;
+   if (after) *after = netThrottleAfter;
+   return netThrottleKbps;
+}
+int setSubscriptionsVideos(int videos)
+{
+   videos = videos != 0;
+   if (videos == subscriptionsVideos) return 0;
+   subscriptionsVideos = videos;
+   return saveSetting("subscriptions-view", videos ? "videos" : "channels");
+}
 
 int setQualityCap(int height)
 {
@@ -542,9 +603,9 @@ int getVp9Spes(void) { return vp9Spes; }
 int getDisplaySyncByFlips(void) { return displaySyncByFlips; }   // (V3.1.0 Test 3)
 int getLogAsync(void) { return logAsync; }
 int getVp9ReleaseEarly(void) { return vp9ReleaseEarly; }
-int getGfxShare(void) { return gfxShare; }   // (V3.1.0 Test 4)
-int getVp9Rsx(void) { return vp9Rsx; }
-const char *getRsxTest(void) { return rsxTest; }
+int getVp9Copy(void) { return vp9Copy; }
+int getVp9Nine(void) { return vp9Nine; }
+int getVp9HighThreads(void) { return vp9HighThreads; }
 
 int getDownloadQuality(void) { return downloadQuality; }
 
@@ -558,8 +619,8 @@ const char *getSubtitleLanguage(void)
 
 int setDownloadQuality(int quality)
 {
-   static const char *values[3] = { "1440", "1080", "xmb" };
-   if (quality < 0 || quality > 2) return -1;
+   static const char *values[6] = { "1440", "1080", "xmb", "2160", "480", "xmb480" };   // DownloadQuality's numbers
+   if (quality < 0 || quality > 5) return -1;
    if (quality == downloadQuality) return 0;
    downloadQuality = quality;
    return saveSetting("download-quality", values[quality]);

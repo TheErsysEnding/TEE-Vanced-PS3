@@ -29,20 +29,27 @@ int getVp9Spes(void);
 int getDisplaySyncByFlips(void);
 int getLogAsync(void);
 int getVp9ReleaseEarly(void);
+// (V3.1.1 Test 7) settings.txt vp9-display=copy|ahead|direct (1 / 2 / 0, setVideoVp9Copy): a 30 fps VP9 picture drawn
+// once into a surface of the UI's own and its decoder buffer back after that frame (the VP9 project's M4.2), (Test 9)
+// copied ahead, at the first present after it came (the default), or drawn from the decoder's buffer at every present.
+// Not in the file
+int getVp9Copy(void);
+// (V3.1.1 Test 7) settings.txt vp9-4k-buffers=9|8 (1 / 0, setVideoVp9Nine): 4K opened with 9 picture buffers first. Not
+// in the file
+int getVp9Nine(void);
+// (V3.1.1 Test 7) settings.txt vp9-threads=top|high|default (2 / 1 / 0, setVideoVp9HighThreads). Not in the file
+int getVp9HighThreads(void);
 // (V3.1.0 Test 4) experimental - may freeze the console, so not in the file it writes; only with someone at the console:
-// gfx-share=off|on (0 / 1): the RSX's command buffer shared with TEE VP9's RSX part (gfx.h setGfxShareMode - main.c reads it
-// with readEarlySetting before initGfx, a bench job's global gfx-share= winning); vp9-rsx=off|1440|on (0 / 1 / 2): TEE VP9
-// predicts on the RSX, up to 1440p or 4K too (needs gfx-share=on); rsx-test=<word>: a test of its failure paths ("" none)
-int getGfxShare(void);
-int getVp9Rsx(void);
-const char *getRsxTest(void);
+// (V3.1.1 Test 19) gfx-share=, vp9-rsx= and rsx-test= went with TEE VP9's RSX part (loadSettings ignores them)
 // key= from settings.txt before loadSettings has run: 1 with its first word in value (cut to cap - 1 bytes), 0 without it
 int readEarlySetting(const char *key, char *value, int cap);
 // (V3.1.0) settings.txt language=<code>: the menu's language (i18n.h). 1 with the code when one was chosen, 0 at the
 // first start (the picker asks). saveLanguageSetting writes it: 0 saved, -1 not (UI thread).
 int getLanguageSetting(char *code, int cap);
 int saveLanguageSetting(const char *code);
-// settings.txt download-quality=1440|1080|xmb: the R3 page's last choice (0, 1, 2 - downloads.h DownloadQuality)
+// (V3.1.1 Test 33) Settings > Design: theme= in settings.txt ("tee" the gold, "tee-blue" the blue); 0 when saved
+int saveThemeSetting(const char *slug);
+// settings.txt download-quality=2160|1440|1080|480|xmb: the R3 page's last choice (downloads.h DownloadQuality: 3, 0, 1, 4, 2)
 int getDownloadQuality(void);
 int setDownloadQuality(int quality);
 
@@ -50,6 +57,14 @@ int setDownloadQuality(int quality);
 // setQualityCap changes it and saves it (0 saved, -1 not saved - the cap still applies for this run).
 int getQualityCap(void);
 int getUpdateCheck(void);   // (V3.0.0 Test 12) settings.txt update-check=: 1 on (the default), 0 off (update-check.h)
+// (V3.1.1) settings.txt subscriptions-view=channels|videos: what Subscriptions opens with - a tile per channel (0, the
+// default) or the channels' newest videos together (1). The set saves it, once it changed.
+int getSubscriptionsVideos(void);
+int setSubscriptionsVideos(int videos);
+// (V3.1.1 Test 4) settings.txt net-throttle=<kbps>[,<seconds>[,<after>]]: a slow line to test with (http.h
+// setHttpStreamThrottle) - kbit/s (0: none), for how long (0: for good), from how many seconds after the start. Not in
+// the file.
+int getNetThrottle(int *seconds, int *after);
 int setQualityCap(int height);
 
 // ---- content region ----

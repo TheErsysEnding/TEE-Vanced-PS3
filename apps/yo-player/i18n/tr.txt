@@ -320,3 +320,42 @@
 314	tuşuna bas
 315	tanınmayan bağlantı veya kimlik
 316	±1 dk
+317	Kanallar
+318	Yeni videolar
+319	Yavaş bağlantı: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Tümü
+321	Tema
+322	Tamamlanan
+323	Genel
+324	Altın
+325	Sürüyor
+326	Kitaplık
+327	BENİM
+328	Çıkış
+329	TEE Vanced'den çıkılsın mı?
+330	Sekmeler
+331	Uygulama kapanır ve XMB'ye dönersin.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	TEE Vanced'de (İndirilenler), Opus sesiyle oynatılır. 2160p'si olmayan bir video 1440p alır.
+333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	"%s" %dp: XMB en fazla 1080p videoları oynatır, bu yüzden bu video TEE Vanced'de kalır.
+335	480p  ·  XMB için MP4
+336	1080p60 bir indirme oraya 720p60 olarak gider; XMB oynatıcısı bunu kaldırır.
+337	XMB için video onun Video sütununa gider ve dosyayı sistem alır: TEE Vanced onu artık listelemez ve oynatmaz.
+338	XMB'nin Video sütununa gider: 1080p, 60 fps bir videoda 720p60.
+339	XMB'nin Video sütununa gider: 480p, en fazla 30 fps.
+340	"%s" XMB'nin Video sütununa taşınsın mı? Dosyayı sistem alır: TEE Vanced onu artık listelemez ve oynatmaz.
+341	TEE Vanced'de (İndirilenler) oynatılır: 480p, en fazla 30 fps, en küçük dosya.
+342	1080p'ye kadar  ·  XMB için MP4
+343	4K60 yeni ve henüz tam kararlı değil: sık sık 1440p60'a düşer. START > Kalite içinden seçebilirsin.
+344	Yeni bir tasarım: siyah üzerine altın - mavi olan Ayarlar > Genel > Tema'da duruyor - ve Kitaplık ile Çıkış içeren yeni bir kenar çubuğu; PS tuşu için SELECT'i basılı tut.
+345	Yavaş bir bağlantı takılmak yerine bir yükleme simgesiyle duraklar ve Auto kaliteyi düşürür, sonra yeniden yükseltir.
+346	2160p ve 480p indirme. XMB'ye indirilenler artık sonuna kadar oynuyor, Shorts da (60 fps videolar oraya 720p60 olarak gider).
+347	Düzeltildi: bir video başladıktan hemen sonraki kısa duraklama, her videoda kaybolan biraz video belleği ve Ayarlar'daki ok tuşları.
+348	Yüksek çözünürlükler LAN kablosu ister - 1440p'den itibaren şart, PS3'ün Wi-Fi'ı çok zayıf. İyi bir HDD yeterli olmalı, en iyisi SSD.
+349	Yeni videolar: takip ettiğin kanalların en yeni videoları, Abonelikler altında - hesapsız artık çok daha hızlı yükleniyor.
+350	Shorts: kenar çubuğunda kendi sayfası ve youtube shorts araması yeniden çalışıyor.
+351	Büyük performans güncellemesi: TEE VP9 iki kata kadar hızlı çözüyor - 1440p60 ve 4K30 artık her YouTube videosunda çalışmalı.
+352	Yeni: saniyede 60 kare ile 4K, beta olarak - START > Kalite içinden 2160p60'ı seç. Henüz tam kararlı değil ve sık sık 1440p60'a düşer.

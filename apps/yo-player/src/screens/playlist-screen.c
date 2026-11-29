@@ -80,6 +80,7 @@ static UiHints     closeHints, confirmHints;   // the notice's answers: X Close,
 static ButtonRepeat navigateRepeat;
 
 static PlaylistMode  mode;
+static int asTab, pendingTab;   // (Test 33) Browse as the Library's Playlists tab
 static SearchResult  pendingItem;                 // MODE_CHOOSE: what is being filed
 static void        (*openCallback)(int playlist);
 static void        (*openAccountCallback)(const char *id, const char *title);
@@ -230,6 +231,7 @@ static void initPlaylistScreen(void)
                                       (float)(activeTheme->hintFill >> 24) / 255.0f);
 
    mode = pendingMode;
+   asTab = mode == MODE_BROWSE && pendingTab;   // (Test 33)
    pendingItem = pendingItemIn;
    openCallback = pendingCallback;
    openAccountCallback = pendingAccountCallback;
@@ -282,6 +284,10 @@ static void initPlaylistScreen(void)
       uiAddHint(&hints, GLYPH_START,  tr("New"));
       uiAddHint(&hints, GLYPH_SQUARE, tr("Delete"));
       uiAddHint(&hints, GLYPH_DPAD_LEFT, tr("Menu"));   // opened from the rail, the rail opens here as on Home
+      if (asTab) {   // (Test 33) the Library's tabs either side
+         uiAddHint(&hints, GLYPH_L1, "");
+         uiAddHint(&hints, GLYPH_R1, tr("Tabs"));
+      }
    }
 
    memset(&navigateRepeat, 0, sizeof navigateRepeat);
@@ -316,12 +322,18 @@ static void updatePlaylistScreen(void)
    // so it just closes, and a direction still held then waits out the normal delay. The "add to playlist"
    // chooser is a step inside another page and has no rail: LEFT does nothing there, as before.
    if (mode == MODE_BROWSE) {
-      int rail = updateRailOverScreen(SIDE_PLAYLISTS);
+      int rail = updateRailOverScreen(SIDE_LIBRARY);   // (Test 33) the playlists are the Library's
       if (rail == RAIL_GONE) return;   // Home is back on top: this screen is gone, touch nothing of it
       if (rail != RAIL_NOT_OPEN) {
          if (!isSidebarFocused()) { navigateRepeat.timer = sys_time_get_system_time(); navigateRepeat.repeats = 0; }
          return;
       }
+   }
+
+   // (Test 33) the Library's Playlists tab: L1/R1 go to the tabs either side of it, on Home
+   if (asTab && (isPadButtonPressed(PAD_BTN_L1) || isPadButtonPressed(PAD_BTN_R1))) {
+      stepLibraryTab(isPadButtonPressed(PAD_BTN_R1) ? 1 : -1);
+      return;
    }
 
    if (isPadButtonPressed(PAD_BTN_CIRCLE)) { popScreen(); return; }
@@ -438,7 +450,7 @@ static void drawPlaylistScreen(void)
    fillGfxRectangle(0, 0, state.screenW, state.screenH, activeTheme->appBg);
    // From the rail the screen is one of its pages, and the rail says so. As the chooser (L3 on a video) it is
    // a step inside the page it came from, which the rail cannot mark.
-   if (mode == MODE_BROWSE && !isSidebarFocused()) drawSidebarPassive(state.screenH, SIDE_PLAYLISTS);
+   if (mode == MODE_BROWSE && !isSidebarFocused()) drawSidebarPassive(state.screenH, SIDE_LIBRARY);
 
    int rows = rowCount(), end = state.top + state.visible;
    if (end > rows) end = rows;
@@ -452,8 +464,11 @@ static void drawPlaylistScreen(void)
 
    // the title after the list: the first row's glow reaches up under it, and text drawn before the glow
    // would come out tinted orange
-   uiPlaceLabelCentered(&titleLabel, CONTENT_X, HEADER_Y, HEADER_H);
-   drawLabel(&titleLabel);
+   if (asTab) drawLibraryTabsHeader();   // (Test 33) the Library's title and tabs, as on Home
+   else {
+      uiPlaceLabelCentered(&titleLabel, CONTENT_X, HEADER_Y, HEADER_H);
+      drawLabel(&titleLabel);
+   }
 
    uiDrawHints(&hints, UI_SAFE_RIGHT, UI_HINTS_BOTTOM_Y, UI_ALIGN_RIGHT);
    // the rail, open, over everything - the hints included, dimmed by its scrim with the rest
@@ -485,6 +500,17 @@ static Screen playlistScreen = { initPlaylistScreen, NULL, updatePlaylistScreen,
 void openPlaylists(void (*onOpen)(int playlist), void (*onOpenAccount)(const char *id, const char *title))
 {
    pendingMode = MODE_BROWSE;
+   pendingTab = 0;
+   pendingCallback = onOpen;
+   pendingAccountCallback = onOpenAccount;
+   memset(&pendingItemIn, 0, sizeof pendingItemIn);
+   pushScreen(&playlistScreen);
+}
+
+void openPlaylistsTab(void (*onOpen)(int playlist), void (*onOpenAccount)(const char *id, const char *title))
+{
+   pendingMode = MODE_BROWSE;
+   pendingTab = 1;   // (Test 33) as the Library's Playlists tab
    pendingCallback = onOpen;
    pendingAccountCallback = onOpenAccount;
    memset(&pendingItemIn, 0, sizeof pendingItemIn);
@@ -494,6 +520,7 @@ void openPlaylists(void (*onOpen)(int playlist), void (*onOpenAccount)(const cha
 void openPlaylistChooser(const SearchResult *item)
 {
    pendingMode = MODE_CHOOSE;
+   pendingTab = 0;
    pendingCallback = NULL;
    pendingAccountCallback = NULL;
    pendingItemIn = *item;

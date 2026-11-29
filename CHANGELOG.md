@@ -3,6 +3,645 @@
 Every release listed here was installed and used on a real PS3 (EVILNAT 4.92 DEX)
 before it was tagged. Anything that had not been is said so plainly.
 
+## V4 (v4.0.0) — 2026-11-29
+
+Played on TEE's console through the V3.1.1 test builds below (Test 3 to Test 39); the release package is Test 39 with
+its version string, the welcome page and the language question changed. TEE went through the release package's
+language question and welcome page in German on his console ("sieht gut aus"), and it played 1440p60 there (1201 of
+1201 pictures); the other languages were measured (Manrope's advances: each page ends above the hint row), not seen on
+a console before the tag.
+
+### In short
+
+- **The big performance update.** TEE VP9 went from 0.3.2 to 0.4.11 - eleven releases of TEE's VP9 project, every
+  picture bit-exact. On TEE's console 4K decodes about twice as fast as in v3.1.0 (a 4K30 forest passage from 25.5 to
+  about 52 pictures a second) and 1440p60 about 1.6 times as fast (Elden Ring from 52 to about 82). The player copies
+  each 30 fps picture ahead, so the decoder keeps about 220 ms in hand at 4K30; TEE VP9 runs on the SPEs alone (its RSX
+  part is out of the build); and the limits for the lower stream are where the faster decoder holds - 1440p 45 / 38
+  Mbit/s (was 15 / 12), 4K 32 / 26 (was 16 / 13), 4K key frames up to 1.9 MB (was 1.2 MB). 1440p60 and 4K30 should now
+  play every YouTube video. High resolutions want a LAN cable - from 1440p on a must, the PS3's Wi-Fi is far too weak -
+  and a good HDD; an SSD is best.
+- **4K60, a beta**: YouTube's 2160p60 in START > Quality (never by Auto). TEE VP9 makes about 59.4 of its 59.94 pictures
+  a second, so it often falls back to 1440p60.
+- **What is new, in your language**: a new version's first start asks for the language - the 22 with their flags, the
+  cursor on the one in use - and then shows its changes in it, once (TEE). Before, only the very first start asked.
+- **A new design**: gold on a warm black, the blue one in Settings > General > Design; the XMB's pictures in gold too.
+  A new rail - Search, For you, Trending, Live, Shorts; Subscriptions, Library, Downloads; the account, Settings, Quit -
+  with the Library's tabs (Continue watching, Watch Later, Playlists, History) and the Downloads page's (All, In
+  progress, Finished). SELECT held presses the PS button in every screen.
+- **Shorts**: a page of their own in the rail. A search for words with "youtu" in them is a search again, not a link.
+- **New videos**: the newest videos of the channels you follow, under Subscriptions. Signed out, Subscriptions and New
+  videos ask four channels at a time and keep them for 15 minutes (GitHub issue #9: 20 - 30 s with 25 channels).
+- **Downloads**: in 2160p and 480p too. To the XMB: up to 1080p (a 60 fps video as 720p60) or 480p, in the album TEE
+  Vanced, shown on the Downloads page with their progress. They play to their end in the XMB now, Shorts too (GitHub
+  issue #10): the MP4's timestamps are on whole frames - the XMB's own player stopped with 80028801 on timestamps that
+  wobbled by a tick.
+- **A slow connection** pauses picture and sound with a spinner instead of stuttering, and Auto steps down for it and
+  back up later; H.264 keeps up to 16 MB ahead (about 18 s of 1080p60).
+- **Fixed**: a short stop right after a video started; about 34 KB of video memory left behind by every video; the
+  arrows in Settings (LEFT goes to the General card, LEFT again opens the rail).
+
+### The test builds
+
+V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, for a user in Russia whose provider
+blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
+pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
+
+**V3.1.1 Test 39 XMB-Grid** (2026-11-29): the XMB's MP4s on whole frames (GitHub #10, the Shorts in the XMB).
+- TEE with Test 38's fourth round: the files re-written with whole-frame times play to their end (the Short; Test 9's
+  720p60, in sync with its sound), with the times as the remux wrote them and only the order, moov or the edit lists
+  done as ffmpeg does it they stop as before (the Short at once, 720p60 at picture 1377). So the XMB's player stops on
+  the remux's timestamps.
+- mux-mp4: a video track whose presentation times fit a steady frame rate (within 0.05 % of 23.976, 24, 25, 29.97,
+  30, 48, 50, 59.94, 60 and a few more, or a whole number of 90 kHz ticks) is written on whole frames: one stts
+  duration, composition offsets and the edit list in whole frames, 59.94/29.97/23.976 at 60000/30000/24000 Hz with
+  1001 a frame, the others at 90 kHz. AAC is written on whole frames of 1024 samples. A track that fits no grid keeps its
+  ticks, now rounded instead of cut. mdhd holds the stts total, without the composition delay. The log says which.
+- TEE's console (267-504f93c): the remux of Test 9's file is byte for byte the re-written file that played (XMB-Test
+  26); the Short's differs from XMB-Test 21's only in stss (the IDR alone). Six files through the new remux for TEE
+  (29-34, 19:02): 720p60 sync, the Short, 1080p30, 480p30 landscape, the Ronaldo Short, 1080p60 sync.
+- TEE with them: 720p60, the Short, 1080p30, 480p30 and the Ronaldo Short play to their end with the time display
+  running; the 720p60 one and the Short in sync with their sound. 1080p60 plays to its end now too, but its time display
+  stands and its sound falls behind and drops out (about picture 1270, after a seek to there about 1600): more than the
+  XMB's player keeps up with, as before. The XMB's downloads already send a 60-fps video as 720p60.
+
+**V3.1.1 Test 38 XMB-Raw** (2026-11-29): the bench hands a file to the XMB as it is; a third round of XMB tests.
+- TEE with Test 37's six: the Ronaldo Short (720x720, 60 fps) now plays to its end (it stopped at about 30 s before).
+  The two Shorts cropped to 856 and 864 lines stop at their first picture as before, so the crop is not it. The three
+  sync tests stop with 80028801: 1080p60 at picture 1552 and 1551 (25.9 s), 720p60 at 1377 (23.0 s). The sound stops
+  first (1080p60 CAVLC: at about picture 1270). The XMB's time display stays at 0:00 in both 1080p60 files, as in
+  Test 36's; it runs in the 720p60 one and in the Ronaldo Short.
+- The three sync files have the same AAC (ffmpeg's encoder), byte for byte; the Short and the 3:31 video that play
+  have YouTube's. Their remuxed MP4s are whole (1800 pictures, 1293 AAC frames, 30 s each).
+- xmb-export-raw=<file>|<title>: the file goes to the XMB as a copy, without the remux. The XMB took ffmpeg's own MP4s
+  so: the 0x8002ca03 that made the bench remux everything was the /app_home folder (Test 36), not the files.
+- Eight more tests on TEE's console (album TEE Vanced, registered 16:25, 264-e2c5c9e):
+  - Test 9's 720p60 file as ffmpeg wrote it (no remux);
+  - its picture with AAC from ffmpeg's encoder without PNS, intensity stereo and TNS;
+  - its picture with YouTube's AAC;
+  - 720p60 at 2.5 Mbit/s with YouTube's AAC;
+  - 1080p30 at 5 Mbit/s (High 4.0, as YouTube's 1080p30), 56 s;
+  - YouTube's 480x854 Short with its SPS's level raised from 3.1 to 4.0;
+  - the same Short as ffmpeg wrote it (no remux);
+  - 854x480 at 30 fps, Main 3.1, as the XMB's 480p downloads are.
+- TEE with them: Test 9's file as ffmpeg wrote it plays to its end (picture 1799); the same file through the remux
+  stops at picture 1377 (22.95 s) with ffmpeg's AAC without its tools, with YouTube's AAC and at half the bitrate.
+  Through the remux, 1080p30 stops at 46.9 s and 480p30 landscape at 15.9 s. The Short stops at once through the
+  remux, with its level at 4.0 too, and plays to its end as ffmpeg wrote it. So the remux's MP4 is what the XMB's
+  player trips over, not the streams: the samples are the same bytes (same avcC, same NALs) and ffmpeg decodes both.
+- The remux's MP4 against ffmpeg's: the timestamps go through nanoseconds into 90 kHz (frame durations 1499/1500/1501,
+  composition offsets off by 1-2 ticks), the samples are interleaved with the sound ahead of the picture (ffmpeg: the
+  picture first, the sound behind), moov is at the end, the audio track has no edit list, and the video's mdhd
+  duration has the composition shift in it.
+- Eight files for a fourth round (21-28, registered 18:25): Test 2's Short and Test 9's 720p60 as the remux wrote them,
+  re-written by a script with one of those parts done as ffmpeg does it (whole-frame timestamps; decode-time order with
+  the picture first; moov in front; an audio edit list plus colr/pasp/btrt), and with all of them.
+
+**V3.1.1 Test 37 XMB-Sync** (2026-11-29): only IDR pictures are the XMB MP4's sync samples; a second round of XMB tests.
+- TEE with Test 36's six: the Short as itag 18 (360p Baseline) played to its end. YouTube's 480p Short and the same
+  re-encoded without weighted prediction both stopped at their first picture (80028801), so weighted prediction is not
+  it. The three 1080p60 files (CAVLC, CABAC, YouTube's) played, but the XMB's time display stayed at 0:00 until a pause
+  or a speed change. Their sound is silence made for the test (AAC at 2 kbit/s). The 3:31 video the app moved shows
+  its time as it plays.
+- YouTube's Shorts mark recovery-point pictures (SEI 6, I but not IDR) as keyframes, and mux-mp4 listed them in stss.
+  A player that resyncs to one starts without the pictures they refer to. stss now lists IDR pictures only: each
+  sample's NALs are looked at.
+- Six more tests on TEE's console (album TEE Vanced, registered 15:47, 262-188f05e):
+  - 1080p60, 30 s, with a frame counter and a flash and a beep at each full second, once in CABAC and once in CAVLC;
+  - the same in 720p60;
+  - YouTube's 480p Short cropped to 856 lines and to 864. It is 854: its SPS crops the last 10 of 864 coded lines;
+  - the square Ronaldo Short in the XMB's form (720x720, 60 fps) with the new stss.
+
+**V3.1.1 Test 36 XMB-Test** (2026-11-29): test files in the XMB's own player; XMB exports after a start through webMAN.
+- TEE with Test 35: the Shorts still stop in the XMB. Their H.264 (YouTube's Shorts encodes, Main 4D401F) uses weighted
+  prediction (PPS weighted_pred 1, weighted_bipred 2); every landscape file that plays there has none (High, 1080p60 too).
+- The bench's xmb-export=<file>|<title>: a video put into USRDIR (FTP) goes through the XMB downloads' remux into the
+  XMB's Video column at the job's first frame. Six tests are there on TEE's console (album TEE Vanced): a Short as
+  itag 18 (360p Baseline), the same Short as YouTube encodes it, re-encoded without weighting, and 1080p60 25 s as
+  CAVLC, as CABAC and as YouTube's.
+- Started through webMAN (its list, /play.ps3), cellGameContentPermit hands out /app_home/PS3_GAME/USRDIR, which the
+  export refuses (0x8002ca03, bad parameter): every bench export failed so, and so would an XMB download. The staging
+  folder is then /dev_hdd0/game/<dir>/USRDIR, as a start from the XMB has it.
+- TEE's console (260-23b8c63): the six registered with the XMB, 11:01.
+
+**V3.1.1 Test 35 XMB** (2026-11-29): Shorts in the XMB, the album TEE Vanced, 480p, the XMB's jobs on the Downloads page.
+- TEE on the console with Test 34: a 3:31 video moved into the XMB played to its end (the app's log: the 1080p60
+  copy went as 720p60, itag 298); Shorts stopped with 80028801 after about 1 to 5 seconds, the square Ronaldo one
+  (1080x1080, 720p60 in the XMB) after about 30.
+- Shorts: every one stopped at its second keyframe. The demuxer puts the stream's SPS/PPS in front of each keyframe
+  for the app's decoders, and mux-mp4 wrote them into the avc1 samples; the landscape videos that played have YouTube's
+  end-of-sequence NAL before each keyframe, the Shorts none. mux-mp4 now drops SPS, PPS and AUD NALs from the samples
+  (avcC carries the same pair). RPCS3: a moved Short's keyframes are SEI + IDR only, ffmpeg decodes it without an error.
+- The XMB's album is "TEE Vanced" (it was "Yo! Player Downloads"); videos exported before keep the old one.
+- The R3 page: 480p H.264 for the app and for the XMB (by the shorter side, up to 30 fps); the XMB's row is
+  "Up to 1080p" - 1080p, or 720p60 for a 60-fps video. Its warning no longer names 720p60 / 1080p30.
+- Downloads: Square on a 1440p / 2160p download only says the XMB plays up to 1080p and moves nothing (TEE); the
+  move's question no longer promises 720p60 / 1080p30, and a 1080p60 copy says it goes as 720p60.
+- Downloads: the XMB's jobs - a move, a download for the XMB - show on the page while they run or wait, with their
+  form ("480p30 · XMB") and bar; the remux's percent stayed at 0 (YouTube's fragmented MP4 names no duration in its
+  header): the video's length stands in (TEE: "die prozent anzeige links in der leiste fehlt"). The page kept its
+  title on a running download no more (a hint change dropped it): fixed. A Short standing up is "480p", not "854p".
+- 9 new texts in all 21 translations.
+- TEE's console (252-9d461b7, installed 09:06): Elden Ring 1440p60 at 1021 s for 20 s, 1200 of 1200 shown, none late,
+  0 errors in the log. The Shorts in the XMB are TEE's test.
+
+**V3.1.1 Test 34 Shorts** (2026-11-29): a Shorts page, 2160p downloads, the settings' arrows, the XMB's MP4 for GitHub #10.
+- Shorts (TEE: "es wäre gut wenn wir auch eine extra youtube shorts kategorie haben"): a rail entry under Live with a
+  drawn symbol; YouTube's search for #shorts with its Shorts filter, page by page. The parser reads shortsLockupViewModel,
+  so Shorts show wherever a feed has them. In RPCS3 the page filled (6+ pages) and Shorts played standing up, in VP9
+  (itag 247 720x1280, 248 1080x1920) with Opus.
+- Search: typing the words "youtube shorts" said "Auflösen fehlgeschlagen" - any text with "youtu" in it was taken for
+  a link. A link is now one word with a youtube.com / youtu.be address; the words search (checked in RPCS3).
+- Settings: LEFT from the panel goes to the General card at the bottom left, LEFT there opens the rail, RIGHT goes back
+  to the row it came from (TEE's wish; checked in RPCS3).
+- Downloads: 2160p VP9 as the R3 page's first row; a video without it gets 1440p, then 1080p60 H.264.
+- GitHub #10 (XMB downloads stop with 80028801 a few seconds before their end, Shorts always): the MP4 is now written as
+  common muxers write theirs - a 32-bit mdat behind a free box (the 64-bit form only past 4 GB; it was always the
+  64-bit form), an edit list cutting the video's composition delay (the picture started 33 ms after the sound), and the
+  AAC config's real buffer size and bitrates (all 0 before). RPCS3: the Short HW3MNulCvpE for the XMB (itag 135
+  480x854 + 140) came out as ftyp, free, mdat, moov, elst media_time 3001, both tracks from 0.000 s, esds 533 B /
+  132 / 128 kbit/s, decoded by ffmpeg without an error. Not yet played in the console's XMB - that is TEE's test.
+- TEE's console (248-f37fa6e, installed 01:55): Elden Ring 1440p60 at 1021 s for 20 s, 1200 of 1200 shown, none late,
+  no flip missed, 0 errors in the log.
+
+**V3.1.1 Test 33 Design** (2026-11-29): gold as the app's design, the rail of mockup B, Quit, SELECT held for the PS button.
+- Gold on a warm black is the shipped design (TEE, after the mockups and RPCS3 pictures: "füg das ein aber als standard
+  design blau soll optional auswählbar sein"): accent #E8C060, a yellow gold (hue about 43 degrees, never orange), ivory
+  text, gold hairlines. The blue of V3.0.0 - Test 32 is Settings > General > Design's other choice, switched at once
+  (theme=tee-blue; themes.txt gets a [TEE Blue] block and the marker gold-1, the old file kept as themes.txt.bak).
+- The rail of mockup B: Search, For you, Trending, Live | MINE: Subscriptions, Library, Downloads | at the foot the
+  account, Settings and Quit (a drawn power symbol). Quit asks "Quit TEE Vanced?" (X Quit, O Cancel) and then leaves
+  the way the XMB's Quit Game does.
+- The Library page: Continue watching, Watch Later, Playlists and History as its tabs (Playlists is the playlist
+  list, with the page's header). L1/R1 walk the tabs of the page on screen - Trending's, Live's, Subscriptions', the
+  Library's, the Downloads page's - instead of one ring through every page ("Tabs" in the hint row; For you has none).
+  Where the tabs need the title's room, all of them show without it.
+- Downloads: All / In progress / Finished tabs, each with its count.
+- SELECT held 600 ms presses the PS button in every screen; a short press does what it did there, now on its release.
+- 12 new texts in all 21 translations.
+- RPCS3 (243-5443a8b, German): the rail, the Library and its Playlists tab, Downloads' tabs, the Quit question and its
+  Cancel, gold -> blue -> gold in Settings (the page and Home anew at once, theme= saved), SELECT held (the virtual
+  PS press opened RPCS3's own home menu) and short (Home's PS button, as before). The Library's tabs left History out
+  after the title: fixed in 244-19163cb.
+- TEE's console (244-19163cb, installed 01:01): Elden Ring 1440p60 at 1021 s for 20 s, 1200 of 1200 shown, none late,
+  no flip missed; themes.txt became the gold-1 file there too (the old one kept as themes.txt.bak), 0 errors in the log.
+
+**V3.1.1 Test 32 Gold** (2026-11-28): the XMB pictures in gold and black.
+- ICON0 and PIC1 in gold and black instead of blue and black (TEE's word), the layout as before: the icon with less on
+  it - "4K60 BETA" above "TEE VANCED" -, every word gold with a black outline; PIC1's feature pill says 4K60 BETA.
+  Manrope (OFL), as in the app. The app itself is Test 31's.
+
+**V3.1.1 Test 31 Keys** (2026-11-28): the 1.9 MB only with 4 or 5 tasks.
+- The VP9 project on TEE's console with 0.4.11 (Test 30 was not installed): the Blackmagic stream's 2019064 B key frame,
+  15658608 bytes of records, stops TEE VP9 with 3 tasks (the last 4K setup, 6 / 3 / 6: a task pool of 14 MiB); with 4
+  tasks (16.5 MiB) it is bit-exact, at most 138 ms late. So 1945600 bytes with 4 or 5 tasks (every 4K setup but the
+  last), 1536000 with 3, 900 KB with the app's pools.
+- On TEE's console (240-4b714c9, 23:08 - 23:21, with the lower stream): Gemini Man's chase 150 s in 4K, The Odyssey's
+  IMAX trailer and DREAMER to their ends (111 and 80 s - the bench calls a run whose video ends "stuck") none late and
+  none not ready in time, none of their key frames above 1 MB; the Blackmagic film from 1:40 to 2:50 none late, its
+  1472, 1460 and 1322 KB key frames in 4K, its 2079 KB one at 156.2 s above the 1.9 MB and in 1440p, 4K again at 168.2 s.
+  No key frame of a real YouTube video between 1.5 and 1.9 MB has turned up yet (the VP9 project's streams neither).
+
+**V3.1.1 Test 30 Keys** (2026-11-28): 4K key frames up to 1.9 MB.
+- TEE (to the VP9 project): "Grenze auf 1,9 MB". 4K's key frames go to TEE VP9 up to 1945600 bytes now (1536000
+  before) with the decoder's own pools; 900 KB with the app's pools (vp9-4k-buffers=9) stays. The VP9 project, from
+  its reference streams: large 4K key frames have 7.2 - 7.75 bytes of records a byte, 1.9 MB x 8.3 fit the tasks'
+  16.5 MB, and the Blackmagic stream's 2.02 MB key frame is bit-exact with those pools. TEE VP9 stays 0.4.11.
+
+**V3.1.1 Test 29 Subs** (2026-11-28): Subscriptions without an account load faster (GitHub issue #9).
+- Signed out, with 25 channels Subscriptions took 20 - 30 s to open: each channel's page (a reply of up to 700 KB) was
+  asked for after the other, and a subscribe threw the whole list away, so all of them came again. Signed in it is
+  one request for the account's list, which is why TEE's 25+ channels came at once.
+- Now four threads ask for the channel pages at the same time, and a channel's tile is kept for 15 minutes: a subscribe
+  or an unsubscribe asks for the channel that changed alone. New videos (every channel's uploads) asks four at a time
+  too. A new language drops the kept tiles, as their "Latest: ..." is in its words.
+- In RPCS3, signed out with 9 channels (237-69b31e5): Subscriptions 1989 ms instead of 4.4 s (Test 21, one after the
+  other); after an unsubscribe and a subscribe on a channel's page and back, 0 ms - none asked for, all 9 from the last
+  15 minutes; New videos 9 of 9 channels in 1795 ms, 262 videos, newest first. 25 channels on the console, at about a
+  second a page, should take about 7 s instead of 25 the first time.
+
+**V3.1.1 Test 28 4K60** (2026-11-28): 4K60 in the app, higher thresholds for 1440p and 4K30.
+- TEE (to the VP9 project): "baut erstmal die tee vanced app mit 4k60fps und hebt ggf für 1440p60 fps und 4k30 fps die
+  hemschwelle an bezüglich dem fallback".
+- 2160p60 (itag 315, VP9 profile 0 - not HDR) is picked like every VP9 stream now: from the quality list or a saved cap,
+  never by Auto. TEE VP9 opens it with 8 pictures, 5 tasks and 6 MB of input; 1440p60 goes beside it, and the safety net
+  changes to it when the picture falls behind (Tests 25 - 27: on its own Costa Rica's 2160p60 stays about 100 ms behind).
+  The bench's 4k60 changes nothing any more.
+- The changes to the lower stream go by higher thresholds (the VP9 project's projection with 15 % headroom): 1440p
+  T_down / T_up 36 / 30 -> 45 / 38 Mbit/s, 4K with copy ahead (and 4K60) 28 / 23 -> 32 / 26.
+- On TEE's console (235-769422f, 20:20 - 20:29, with the lower stream as users play):
+  - Elden Ring 1440p60 at 17:01 for a minute: 3600 of 3600 in 1440p - its 40.2 Mbit/s section, which went 1080p at 36,
+    stays and holds.
+  - Costa Rica 1440p60 from the start for a minute: 3597 of 3597, no change.
+  - The forest in 4K30 for 5 minutes from 0:30: 9000 of 9000; one change to 1440p for its 2785 KB key frame at 233.3 s
+    (the key frame limit, not the threshold), 4K again at 246.7 s.
+  - Costa Rica in 2160p60 from 2:30 for a minute: the safety net changed to 1440p60 at 150.8 s, under a second in, and
+    it stayed there (its lowered thresholds 23.7 / 19.0); 3596 of 3598 shown, 1 late, the sound waited once 333 ms.
+
+**V3.1.1 Test 27 4K60** (2026-11-28): copy ahead at 4K60, in the bench only.
+- Test 26: with TEE VP9 0.4.11 Costa Rica's 2160p60 is decoded at 59.4 pictures a second of the 59.94 - on average less
+  than 1 % short, but without a cushion every slow frame is a picture again (194 not ready in time in 18 s).
+- The bench's run option ahead60 lets copy ahead work at 4K above 40 frames a second as well: its 6 surfaces and the
+  player's 8 slots hold about 100 ms at 60. Without the option copies go up to 40 frames a second, as before.
+- On TEE's console (233-924e33e, 19:31 - 19:35, Costa Rica from 2:30, 2160p60 alone): copy ahead makes it worse, not
+  better - 947 and 940 shown of about 1200 presents with 132 and 139 late (without it 1008 shown, 71 late), the
+  decoder 59.8 instead of 58.8 pictures a second. Of about 945 copies only 147 - 193 were made ahead: the decoder never
+  gets ahead of the clock, so no cushion builds up, and each copy costs the RSX a 4K draw. The forest in 4K30 after it:
+  900 of 900, copy ahead as before.
+- So 4K60 needs a TEE VP9 clearly faster than 60 pictures a second in the player before a cushion can help; both bench
+  options stay for that measurement.
+
+**V3.1.1 Test 26 VP9** (2026-11-28): TEE VP9 0.4.11.
+- 0.4.11 (the VP9 project's tag vp9-0.4.11, 7282321, taken byte for byte, its sha256 list checked) is the pixel round for
+  4K60: about 3 % fewer pixel cycles a 4K frame in the SPU emulator, half of it on the console; the entropy program,
+  tee_vp9.c, the interface and the memory are as in 0.4.10. The VP9 project's module test on TEE's console against
+  0.4.10: Costa Rica 4K + 1.5 %, London + 1.1 %, the forest + 0.6 %, 1440p + 0.9 to + 1.3 %; Costa Rica 4K60 in the
+  video's own time with 8 / 5 59.9 shown a second, at most 109 ms late (0.4.10: 59.8, 135 ms); every picture bit-exact.
+- On TEE's console (231-506d438, 19:21 - 19:26, the SPEs alone): Test 24's six none late and none not ready in time, the
+  pixel stage 1.6 - 2.1 % less a frame. Costa Rica in 2160p60 alone (4k60): the decoder 59.4 pictures a second of the
+  59.94 (Test 25: 58.5), still about 100 ms behind - 218 - 259 of each 5 s window's 300 on screen, 78 late and 194 not
+  ready in time, the sound waiting 14 times (2.2 s). With 1440p60 beside it the safety net went to 1440p60 at 154.3 s
+  (Test 25: 150.8 s) and back to 4K at 167.4 s: 1068 shown, 11 late, 30 not ready in time.
+
+**V3.1.1 Test 25 4K60** (2026-11-28): a first try of 4K at 60 frames a second, in the bench only.
+- TEE: "können wir nicht sogar mittlerweile TEE Vanced auf 4k 60 fps mal ausprobieren?" The VP9 project measured Costa
+  Rica 4K60 (LXb3EKWsInQ from 2:30, 59.94 fps, 24.9 Mbit/s) with TEE VP9 0.4.10 on the SPEs alone in the video's own
+  time: 8 pictures and 5 tasks 59.8 shown a second, at most 135 ms late; 8 / 4 59.4 and 249 ms, 7 / 4 59.2 and 284 ms.
+- The bench's run option 4k60 keeps YouTube's 2160p60 (itag 315, VP9 profile 0 - not the HDR one) and plays it for that
+  run, with 1440p60 (308) beside it; TEE VP9 is opened for 4K above 40 frames a second with 8 / 5 / 6 first, then 8 / 4 /
+  6 and 7 / 4 / 6. Without the option 4K stays at up to 30 frames a second, as before.
+- No copy ahead at 60 frames a second (it copies up to 40).
+- On TEE's console (228-40b00bb, 17:00 - 17:03, Costa Rica from 2:30 for 18 s, TEE VP9 0.4.10 with 8 / 5 / 6): 2160p60
+  alone does not hold. The decoder was busy all the time and made 58.5 pictures a second of the 59.94 (pixel stage
+  61.0 ms a frame, entropy 11.3 ms): the picture stayed about 100 ms behind, the sound waited 14 times (2.4 s in all),
+  and of each 5 s window's 300 pictures 220 - 260 reached the screen (71 late, 205 not ready in time) - twice the same.
+  With 1440p60 beside it the safety net went to 1440p60 at once (150.8 s) and back to 4K at 167.4 s: 1079 shown, none
+  late, 9 not ready in time. 1440p60 there alone: 1079 of 1079. The network kept up (24 - 25 Mbit/s fed).
+- So 4K60 stays off: on average the decoder is a few per cent short in the player, and copy ahead (a cushion of a few
+  pictures) cannot make up an average deficit. The bench's 4k60 stays for measuring it again with a faster TEE VP9.
+
+**V3.1.1 Test 24 VP9** (2026-11-28): TEE VP9 0.4.10.
+- 0.4.10 (the VP9 project's tag vp9-0.4.10, 40305cf, taken byte for byte, its sha256 list checked) has the third round of
+  the entropy program (find_mv_refs without reloading, the inter context without jumps, the partition table a tile);
+  the pixel program and tee_vp9.c are as in 0.4.9, the interface and the memory too. The VP9 project's module test on
+  TEE's console against 0.4.9: Elden Ring + 3.7 % (its entropy stage - 3.9 %), the forest in 4K + 2.6 %, the fireworks
+  + 2.0 %, London + 1.4 %, every picture bit-exact. (As text "0.4.10" sorts before "0.4.9"; the app only logs it.)
+- On TEE's console (226-8e524ef, 13:23 - 13:28, the SPEs alone, Test 23's list): the Blackmagic film from 1:40, the
+  forest at 1:00, the first Norway film and London in 4K, Elden Ring 1440p60 at 17:01 and nNBsYTzPxbc at 92 s none late
+  and none not ready in time. The entropy stage's time a frame against Test 23 4.4 - 5.8 % less (Norway 15.1 -> 14.2 ms,
+  Elden Ring 3.23 -> 3.07 ms); the pixel stage and the free memory as in Test 23.
+
+**V3.1.1 Test 23 VP9** (2026-11-28): TEE VP9 0.4.9.
+- 0.4.9 (the VP9 project's tag vp9-0.4.9, 1a4405c, taken byte for byte, its sha256 list checked) has a new entropy program
+  (fewer jumps in the token tree, DC_PRED without a call, the motion vector trees); the pixel program and tee_vp9.c are
+  as in 0.4.8, the interface and the memory too. The VP9 project's module test on TEE's console against 0.4.8: Elden
+  Ring + 2.1 %, the fireworks in 4K + 2.6 %, London + 1.3 %, the forest + 1.0 %, every picture bit-exact.
+- On TEE's console (223-0da50d5, 11:27 - 11:31, the SPEs alone, Test 22's list): the Blackmagic film from 1:40, the
+  forest at 1:00, the first Norway film and London in 4K, Elden Ring 1440p60 at 17:01 and nNBsYTzPxbc at 92 s none late
+  and none not ready in time. The entropy stage's time a frame against Test 22 1.1 - 2.3 % less (London 13.9 -> 13.6 ms,
+  Elden Ring 3.28 -> 3.23 ms); the pixel stage, the waits for the halves and the free memory as in Test 22.
+
+**V3.1.1 Test 22 VP9** (2026-11-28): TEE VP9 0.4.8.
+- 0.4.8 (the VP9 project's tag vp9-0.4.8, 01679af, taken byte for byte, its sha256 list checked): a new pixel SPU (motion
+  compensation, loop filter, its bookkeeping), an entropy prototype for transform blocks, and tee_vp9.c hands a shown
+  inter frame to the pixel stage as one job when there are as many tasks as pixel SPEs or more (halves as in 0.4.7
+  below that). The interface and the memory are as in 0.4.7. The VP9 project's module test on TEE's console against
+  0.4.7: Blizzard + 19.6 %, Costa Rica 4K + 13.5 %, the forest in 4K + 8.7 %, London 4K + 6.1 %, Elden Ring + 3.8 %;
+  with 3 tasks + 7.5 to + 9.5 %; every picture bit-exact.
+- On TEE's console (220-7803f3a, 09:50 - 09:54, the SPEs alone, Test 21's list): the Blackmagic film from 1:40, the
+  forest at 1:00, the first Norway film and London in 4K, Elden Ring 1440p60 at 17:01 and nNBsYTzPxbc at 92 s none late
+  and none not ready in time. The pixel stage's time a frame against Test 21: the Blackmagic film 48.0 -> 40.1 ms
+  (- 16.5 %), the forest 68.8 -> 55.8 (- 18.9 %), Norway 75.6 -> 61.5 (- 18.7 %), London 62.3 -> 49.6 (- 20.3 %),
+  Elden Ring 21.7 -> 18.0 (- 16.7 %), nNBsYTzPxbc 17.7 -> 14.4 (- 18.8 %); the entropy stage 2 - 4 % less; the waits for
+  the halves a fifth to a tenth. Free memory as in Test 21.
+
+**V3.1.1 Test 21 SPE** (2026-11-28): the player's code for the RSX part goes too.
+- Test 19 took TEE VP9's RSX part out of the build and its switches away; the player's code for it could no longer run:
+  its setups, the latch that trusted it, the fail-over that built a player anew without it, the screen's pause and the
+  RSX's drain around tvp9_close, its thresholds, the display hooks it asked (rsxAllowed, isMapped, pause, resume, brake,
+  rsxActive), setVideoVp9Rsx, setVideoVp9RsxTest and didVideoPlayerFailOnRsx. The bench's line has no "rsx" count any
+  more, the player's 10 s line no rsx_frames.
+- Left for a clean-up with TEE: the display's shared command buffer (gfx-share, gfx.c) and the nine tv9h_ functions of
+  tv9_rsx_host.h - nothing turns them on any more, but they are the display's core.
+- RPCS3 (03:05): London in 1440p with the lower stream 450 of 450, in 4K with a seek in the warmup 442 shown and 8 late -
+  RPCS3's own speed at 4K -, no stop.
+- On TEE's console (217-d8b0474, 08:58 - 09:03, the SPEs alone, Test 20's list): the Blackmagic film from 1:40, the
+  forest at 1:00, the first Norway film and London in 4K, Elden Ring 1440p60 at 17:01 and nNBsYTzPxbc at 92 s none late
+  and none not ready in time; the pixel stage's time a frame and the free memory as in Test 20.
+
+**V3.1.1 Test 20 VP9** (2026-11-27): TEE VP9 0.4.7.
+- 0.4.7 (the VP9 project's tag vp9-0.4.7, c524db1, taken byte for byte, its sha256 list checked) has a faster pixel
+  program on the SPEs alone (M9): the pixel SPU fetches the reference windows of up to 8 blocks together - one DMA list
+  a group, one rectangle a reference and plane, 19 - 33 % fewer list elements. tee_vp9.c, the interface and the memory
+  are as in 0.4.6. The VP9 project's module test on TEE's console: the forest in 4K 44.3 -> 46.2 pictures a second,
+  Costa Rica 4K + 3.0 %, London 4K + 1.2 %, Elden Ring the same (its pixel SPEs wait for each other), every picture
+  bit-exact.
+- On TEE's console (215-38b9522, 22:20 - 22:24, the SPEs alone, Test 19's list and London): the Blackmagic film from
+  1:40 719 of 719, the forest at 1:00 900 of 900, the first Norway film 900 of 900, London at 2:00 899 of 899 (all in
+  4K), Elden Ring 1440p60 at 17:01 1800 of 1800, nNBsYTzPxbc at 92 s 1200 of 1200 - none late and none not ready in
+  time. The pixel stage's time a frame against Test 19: the forest 70.6 -> 68.9 ms (- 2.4 %), Norway 76.9 -> 75.5 ms
+  (- 1.7 %), the Blackmagic film, Elden Ring and nNBsYTzPxbc the same. Free memory 32 MB after the first run, 4 MB
+  after the films in 3840x2160, as in Test 19.
+
+**V3.1.1 Test 19 SPE** (2026-11-27): TEE VP9 on the SPEs alone - its RSX part is out.
+- TEE's word after Tests 16 - 18, and the VP9 project's: nothing to win with the RSX part any more. The SPEs alone are as
+  fast at 1440p (Elden Ring 73.8 pictures a second in the VP9 project's test) and keep copy ahead at 4K; the RSX part has
+  none, takes 17 - 36 MB of surfaces, fits a 3840x2160 film only into a fresh start and was not bit-exact in RPCS3.
+  What the VP9 project does next (M9) works without it.
+- TEE VP9 is built without -DTV9_RSX and without rsx_mc.c, vp9_rsxmc.c, vp9_tables.c and tv9_rsx_programs.c; the
+  vendored block stays byte for byte as it is (its manifest checks every file).
+- The settings gfx-share=, vp9-rsx= and rsx-test= are gone (an old settings.txt keeps them, ignored with one log line),
+  as are a bench job's gfx-share= and vp9-rsx=.
+- Left for a clean-up: the player's and the display's code for the RSX part, which nothing turns on any more.
+- On TEE's console (212-a214fa7, 20:36 - 20:39, the SPEs alone, as Test 16): the Blackmagic film from 1:40 in 4K
+  719 of 719, the forest at 1:00 in 4K 900 of 900 (the decoder 34.9 frames a second while busy, as in Test 16), the
+  first Norway film in 4K 900 of 900, Elden Ring 1440p60 at 17:01 1800 of 1800, nNBsYTzPxbc at 92 s 1200 of 1200 - none
+  late and none not ready in time. Free memory after the first run 32 MB (Test 16: 16 MB), after the forest in 4K 4 MB
+  (Test 16: 5 MB).
+
+**V3.1.1 Test 18 RSX** (2026-11-27): after a refused block's flush the feeder runs on to the next key frame.
+- Test 17 on TEE's console (with TEE there, 19:46 - 19:49, gfx-share=on, vp9-rsx=on): the Blackmagic film from 1:40 in
+  4K with the RSX part and 4 MB of input took its 1592 KB alt-ref block at 110.2 s, no stop (the RSX predicted 778
+  frames; its key frames of 1472 and 1460 KB went to 1440p, above the 900 KB of the RSX part's pools of 6 / 12 MB): none
+  late, 13 not ready in time at the changes - the RSX part has no copy ahead. With input=3 the block was refused and
+  flushed, but the sound waited for the picture, so the clock stood, and the feeder held the blocks after the refused
+  one back (more than 2 s ahead of the clock): "no picture and no input for 5000 ms", and the app went on in H.264
+  1080p. After that the RSX part no longer fitted (4 MB free): the forest, the first Norway film and Elden Ring ran on
+  the SPEs alone, without copy ahead (gfx-share=on) - Norway 3 late and 22 not ready in time, the others none.
+- Now the feeder skips its 2 s rule from the refused block to the next key frame (either stream's): TEE VP9 drops those
+  blocks, the key frame comes at once, and the picture holds only until its time.
+- On TEE's console (210-06a6568, 19:54 - 20:00, with TEE there):
+  - The Blackmagic film with input=3: the block refused at 110.2 s and flushed; the picture held up to the key frame at
+    114.1 s (it went to 1440p there, above the 900 KB of the RSX part's pools), the sound waited once for 1.1 s, no
+    stop, 4K again at 126.1 s.
+  - The forest, the first Norway film and Elden Ring after it ran on the SPEs alone: the RSX part no longer fitted
+    (3 MB free).
+  - A fresh start, everything with the RSX part: the first Norway film in 4K (14 MB free, just what it takes) fell
+    behind - 12 late, 150 not ready in time, 1440p from 9.0 s by the safety net. London in 4K: 899 of 899. Elden Ring
+    after them on the SPEs alone (the RSX part did not fit): 1800 of 1800.
+  - The RSX part stays off by default: it has no copy ahead, and at 4K it fits only into a fresh start.
+
+**V3.1.1 Test 17 RSX** (2026-11-27): TEE VP9's RSX part at 4K with 0.4.6, a refused block flushed.
+- The RSX part's 4K setups have 4 MB of input instead of 3 (1 MB more each). TEE VP9 takes a block of at most half its
+  input, and the Blackmagic film's hidden alt-ref comes with the picture after it in a block of 1631207 bytes - 3 MB
+  took 1572864 at most. Its 4K key frames go up to 1536000 bytes, as on the SPEs alone (0.4.6's sums: the RSX part
+  keeps the decoder's own pools of records).
+- A block TEE VP9 refuses anyway (more than half its input) is followed by a flush, as for a seek. TEE VP9 does not
+  notice the gap, and a missing hidden alt-ref would leave the pictures wrong up to the next key frame; now the picture
+  holds until there (the VP9 project's way: after tvp9_flush, tvp9_feed drops everything up to the next key frame).
+  Before, the block was dropped and the decoder fed on.
+- The bench's run option input=N: TEE VP9's input N MB for one run, to provoke such a refusal.
+
+**V3.1.1 Test 16 VP9** (2026-11-27): TEE VP9 0.4.6.
+- 0.4.6 (the VP9 project's tag vp9-0.4.6, a583e40, taken byte for byte, its sha256 list checked) gives every frame above
+  776 KB at 4K, 699 KB below - a key frame or not - 6.75 times its size of records on each entropy SPE, at most the
+  whole pool. 0.4.5 did so for key frames only: the Blackmagic film's hidden alt-ref of 1579296 bytes (11.6 MB of
+  records) stopped it at about 1:56 (Test 15). And a large frame no longer waits for every frame before it, only until
+  its need is free; one that needs the whole pool (4K from 1553428 bytes, 1440p from 2097134) waits as before. The
+  interface and the memory are the same.
+- The log line for frames above 600 KB covers inter frames too and says 0.4.6's rule.
+- The bench's run option keys=all: 1440p's 2 MB key frames without copy ahead too (60 frames a second), to measure
+  whether 0.4.6's shorter wait keeps 1440p60 in time. Without it the Test 15 rule stays: 600 KB without copy ahead.
+- With the RSX part (off by default) 4K keeps 1200 KB: its setups have 3 MB of input, and a block may be at most half
+  of it (1572864 bytes). Not measured on the console - the RSX part only with TEE.
+- On TEE's console (207-0144e93, 17:45 - 17:50, 20 - 30 s each, with the lower stream):
+  - nNBsYTzPxbc in 1440p60 with the Test 15 rule (1080p from its 1563 KB key frame at 94.3 s to 106.3 s): 1200 of 1200.
+    With keys=all (the 1563 KB key frame at 94.3 s and one of 998 KB at 100.3 s in 1440p): 1 late and 1 not ready in
+    time, the picture at worst 8 ms behind the clock - 0.4.5 had 4 and 4 there (Test 14). So the Test 15 rule stays:
+    600 KB without copy ahead. DJbxiP6hDMs and LHGughAkidk with keys=all none late (their key frames in the counted time
+    below 699 KB).
+  - The Blackmagic film from 1:40 in 4K: 719 of 719, no stop. Its 1592 KB block with the hidden alt-ref at 110.2 s and a
+    1460 KB key frame at 114.1 s went to TEE VP9 in 4K; the least lead in their 5 s windows 194 and 143 ms (copy ahead,
+    270 ms otherwise).
+  - The forest at 1:00 in 4K: 900 of 900 (key frames up to 1247 KB, inter blocks up to 1192 KB), the decoder 34.9
+    frames a second while busy, its waits for the pools as with 0.4.4. Elden Ring 1440p60 at 17:01: 1800 of 1800.
+  - Free memory 16 MB, 5 MB after the forest in 4K that came after the 1440p runs - as in Test 14 in that order -, then
+    the same.
+
+**V3.1.1 Test 15 VP9** (2026-11-27): 1440p's 2 MB key frames only with copy ahead.
+- Test 14 played nNBsYTzPxbc (1440p60) through its 998 KB key frame at 100.3 s in 1440p, but 0.4.5's wait for the empty
+  pool left the picture 53 ms behind the clock: 4 of 1200 late and not ready in time. At 60 frames a second there is no
+  copy ahead and about 30 ms of lead. 1440p's 2 MB now only with copy ahead (up to 40 frames a second, about 220 ms of
+  lead); without it 600 KB as before - below 0.4.5's 699 KB, where nothing waits.
+- Every key frame above 600 KB that goes to TEE VP9 gets a log line with its size, its time and the limit.
+- The packaging stops on an empty .pkg: pkg_custom crashed (exit 139) on an EBOOT.BIN of exactly 1466304 bytes and left
+  a 0-byte package the script took for one (Test 14's content padded to that size crashed it too). A longer log line gave
+  Test 15 another size.
+- On TEE's console (202-c97f2ba, 20 - 30 s each): DJbxiP6hDMs, nNBsYTzPxbc and LHGughAkidk in 1440p60 go 1080p at their
+  key frames above 600 KB again (644, 1563, 911 and 664 KB), none late and none not ready in time, as in Test 13; the
+  forest at 1:00 in 1440p30 keeps its 710 KB key frame at 66.7 s in 1440p (it waits for the empty pool): 900 of 900, the
+  least lead in its 5 s window 213 ms; Elden Ring 1440p60 at 17:01 and the first Norway film in 4K as before.
+- A long run with the lower stream (13:20 - 13:31): the forest in 4K for 5 minutes 9009 of 9009 (key frames up to 1250 KB
+  in 4K, one of 2785 KB at 233.3 s in 1440p), Elden Ring 1440p60 for 3 minutes 10812 of 10812, the first Norway film for
+  2 minutes 3603 of 3603; memory and VRAM the same after each.
+- 4K24 from the VP9 project's candidates, a minute each with the lower stream: Gemini Man's chase (24 fps version), The
+  Odyssey's IMAX trailer and DREAMER (16 Mbit/s, a 1472 KB key frame in 4K) none late and none not ready in time. The
+  Blackmagic Production Camera's film grain (C3VFHgxrkTU, 3840x1634, 23.976) stopped TEE VP9 in 4K on an inter frame at
+  about 1:54 ("its records do not fit" - the whole pool is for key frames only): about 1 s of still picture with the sound
+  running on, then 1440p, 4K again at 2:06. For the VP9 project.
+
+**V3.1.1 Test 14 VP9** (2026-11-27): TEE VP9 0.4.5, and 1440p key frames up to 2 MB.
+- From TEE's codecs repository (tag vp9-0.4.5), unchanged: a key frame above 699 KB up to 2560 x 1472 gets its entropy
+  SPE's whole pool (13.5 MB instead of 4.5) and waits for the frames before it. 4K and the pixel SPU as 0.4.4.
+- 1440p's key-frame limit 2048000 bytes (was 600 KB) with the decoder's own pools, with and without the RSX part (the VP9
+  project's sum: at most 9 bytes of records a byte, at most 3/4 on one SPE, a block at most half the input).
+- On TEE's console (199-5c8b6b6, against Test 13 on the same list at the same hour): DJbxiP6hDMs (644 KB at 60.0 s) and
+  LHGughAkidk (911 and 664 KB) stay 1440p60 with none late; nNBsYTzPxbc stays 1440p60 through 1563 KB at 94.3 s and 998 KB
+  at 100.3 s, but 4 of 1200 late and not ready in time at the second (Test 15 takes it back). Test 13 went 1080p at each,
+  12 - 21 s, with none late.
+
+**V3.1.1 Test 13 VP9** (2026-11-27): TEE VP9 0.4.4, and 4K key frames up to 1.5 MB.
+- From TEE's codecs repository (tag vp9-0.4.4), unchanged: a 4K key frame above 776 KB gets its entropy SPE's whole
+  pool of records (10 MB instead of 5) and waits for the frames before it; smaller ones run as in 0.4.3. The pixel SPU
+  takes another 2 - 3 % less time. Interface, numbers, log lines and memory as 0.4.3.
+- 4K's key-frame limit by the setup TEE VP9 opened with, from the VP9 project's sum (at most 9 bytes of records a
+  byte, at most 3/4 of them on one SPE, a block at most half the input): 1536000 bytes with the decoder's own pools on
+  the SPEs alone (was 1200 KB), 1200 KB with the RSX part, 900 KB with pools the app sets itself (vp9-4k-buffers=9 and
+  the RSX part's first setup, where 1200 KB were not safe). 1440p keeps 600 KB.
+- The 5 s window line also gives the least a picture stood ahead of the clock as it came.
+- On TEE's console (196-350e669, 30 s each, against Test 12 on the same list at the same hour): none late and none not
+  ready in time anywhere. The first Norway film 35.6 frames a second while busy (35.2), the pixel SPEs 76.9 ms a frame
+  (79.2); the forest at 1:00 35.0 (34.7), 71.2 ms (73.6). With the lower stream the forest's 1247 KB key frame at 66.7 s
+  stays 4K now (Test 12: 1440p from there to 93.3 s), 34.9 frames a second; the least lead in its 5 s window 121 ms,
+  94 - 213 ms in all 4K30 windows. Elden Ring 1440p60 from 17:01 3606 of 3606, 98.3 frames a second while busy (97.2).
+
+**V3.1.1 Test 12 VP9** (2026-11-27): 4K goes down to 1440p above 28 Mbit/s in the next 10 s and back up below 23 (was
+18 / 15), with copy ahead on the SPEs alone (TEE: raise the threshold, build it in).
+- With copy ahead and TEE VP9 0.4.3 the forest at 1:00 (23.9 Mbit/s ahead) and at 1:00:00 played 4K30 without a late
+  or missing picture (Test 10), yet with the lower stream it went 1440p at once. 28 keeps 15 % beside the forest; the
+  fireworks (44.6 Mbit/s ahead) still start in 1440p. With TEE VP9's RSX part (vp9-rsx=on: no copy there) or without
+  copy ahead 4K keeps 18 / 15.
+- On TEE's console (193-ca30257, with the lower stream, 30 s each): none late and none not ready in time anywhere. The
+  Norway films and London in 4K as before; the fireworks start in 1440p and go 4K at 74.7 s, where the next 10 s are
+  light; the forest plays 4K now and goes 1440p only for a key frame larger than 4K's limit (1247 KB, the limit
+  1200 KB, at 66.7 s - back at 93.3 s) and for a section of 28.2 Mbit/s (166.7 s; 3603 of 3603 pictures in 2 minutes).
+
+**V3.1.1 Test 11 VP9** (2026-11-27): the options menu's hint row freed when the player closes; otherwise Test 10.
+- Since V1.1 every video left the captions of the options menu's hint row ("Select", "Back", "Move") in VRAM:
+  initPlay makes them anew for each one, and termPlay never freed them - about 34 KB a video on TEE's console, in every
+  bench since Test 5. On TEE's console (191-081554f) VRAM in use stays at 34798 KB after each of five videos in a row.
+- Copy ahead over a longer time (Test 10, 189-5c41ddb, as users play): London in 4K for 10 minutes 17982 of 17982
+  pictures, the second Norway film for 5 minutes 8991 of 8991, no flip missed, 47 copy checks as the picture, the
+  picture 5 - 9 ms ahead of the sound throughout. A 4K60 video asked for 2160p plays its 1440p60 (1800 of 1800).
+
+**V3.1.1 Test 10 VP9** (2026-11-27): TEE VP9 0.4.3, with copy ahead.
+- From TEE's codecs repository (tag vp9-0.4.3), unchanged: the pixel SPU predicts per case, ends its rows without
+  loops, transposes only the filter blocks it reads and does DC blocks without branches - 4 - 5 % less pixel time a
+  frame in the VP9 project's test app, every picture bit-exact with and without the RSX part. Interface, numbers, log
+  lines and memory as 0.4.2.
+- On TEE's console (189-5c41ddb, 30 s each): the first Norway film and the forest at 1:00 in 4K without the lower
+  stream none late and none not ready in time, 35.2 and 34.7 frames a second while busy (0.4.2: 34.4 and 34.3 - 34.4),
+  the pixel SPEs 79.1 and 73.7 ms a frame (84.4 and 79.0); the Norway film with the lower stream in 4K none; the forest
+  with it goes 1440p at once (23.9 Mbit/s ahead, 4K's T_down 18) and plays none there; the forest at 1:00:00 none;
+  Elden Ring 1440p60 from 17:01 3606 of 3606, 97.1 frames a second while busy (92.5). The newest picture 210 - 224 ms
+  ahead of the clock at 4K30.
+- 24 fps with copy ahead: Blender's CHARGE in 4K (3840x1608) 720 of 720 with and without the lower stream, the copies
+  as the picture.
+
+**V3.1.1 Test 9 Ahead** (2026-11-27): a 30 fps VP9 picture copied ahead - at the first present after it came, not
+when it is due -, so its decoder buffer goes back before it is shown. 4K30 on TEE's console without a missing picture.
+- With the copy (Test 7) the player still held 2.9 of 4K's 8 picture buffers on average: the ring's ready pictures
+  waited in theirs until they were due. TEE VP9 waited for a free buffer 83 % of the time and its newest picture stood
+  55 ms ahead of the clock, too little for the expensive frames of a group of pictures (key frames, alt-refs): at the
+  first Norway film and the forest at 1:00 2 pictures came late and 13 - 18 were not ready in time of 900 (Test 8), in
+  bursts every 5 - 10 s.
+- Now every 30 fps picture is copied at the first present after it came into one of six surfaces (8 MB of VRAM each,
+  47 MB of the 220 MB free while a 4K video plays) and its buffer goes back after that frame's flip, about 25 ms after
+  it came; when the picture is due, its surface is drawn. The ring counts only the slots that still hold a buffer
+  against its limit (3 at 4K) and holds up to 8 pictures: the newest one stands 220 - 224 ms ahead of the clock now.
+- `vp9-display=ahead|copy|direct` in settings.txt (not in the file; ahead by default now), `display=` in the bench.
+  The bench's new `seek=N` steps 20 s ahead N seconds into the warmup, as the viewer's right does.
+- Every present that draws a copy checks that its surface holds the picture the player shows: none held another one
+  (2100 presents a run). The copy check of Test 7 on TEE's console: 30 of 30, the largest difference 1 of 255.
+- On TEE's console (186-f27679a, without the lower stream, 30 s each, ahead and copy in turn): the first Norway film
+  0 late and 0 not ready in time of 900 twice ahead, 2 and 17 - 18 with the copy; the forest at 1:00 0 and 0 twice,
+  against 1 - 2 and 13; the forest at 1:00:00 and London with a seek in the warmup none. As users play: the Norway
+  film in 4K none, Elden Ring 1440p60 from 17:01 3606 of 3606 (60 fps: not copied). The decoder is not faster
+  (34.3 - 34.5 frames a second while busy either way) - it has the lead for the bursts now.
+
+**V3.1.1 Test 8 VP9** (2026-11-27): TEE VP9 0.4.2.
+- From TEE's codecs repository (tag vp9-0.4.2), unchanged: the seam between a frame's halves planned by their work, and
+  faster intra prediction for key frames and alt-refs. In the VP9 project's test app with TEE Vanced's set-ups Elden Ring
+  1440p60 71.9 -> 73.3 and the forest 4K 38.0 -> 40.7 pictures a second, every picture bit-exact.
+- On TEE's console (183-6265a9c, with the copy, without the lower stream, 30 s each): the first Norway film 2 late and
+  16 - 18 not ready in time of 900 (0.4.1: 4 - 5 and 29 - 33), the forest at 1:00 2 and 13 (5 - 6 and 22 - 25), the VP9
+  project's forest at 1:00:00 and London none. The pixel SPEs wait for the other half of a frame 4.4 instead of 8.5 ms a
+  frame at the forest. As users play: the Norway film in 4K 2 / 18, Elden Ring from 17:01 3606 of 3606, London none.
+
+**V3.1.1 Test 7 Copy** (2026-11-27): a 30 fps VP9 picture drawn once into a surface of its own, its decoder buffer back
+a vblank sooner (the VP9 project's M4.2) - and no spinner right after a 4K start.
+- At 4K30 on a 60 Hz screen each picture was drawn from the decoder's buffer at two presents and went back after the
+  second one's flip. With the one leaving the screen and the next one ready the player held all three of 4K's slots,
+  and TEE VP9 (8 buffers, 3 - 4 of them references) waited for a free one 80 % of the time while the picture stood at
+  the clock.
+- Now the first present draws the picture from its planes as before and copies it into one of two surfaces the size of
+  the picture on screen (8 MB of VRAM each); the presents after it draw the surface, and the decoder has the buffer back
+  once that frame has flipped. 60 fps pictures are not copied (they go back after their one frame anyway), nor with TEE
+  VP9's RSX part. `vp9-display=copy|direct` in settings.txt (not in the file; copy by default), `display=` in the bench.
+- The first three copies of every video and every 600th are checked: nine points of the surface against the picture,
+  converted as the shader does. On TEE's console 16 of 16 checks matched, the largest difference 1 of 255.
+- On TEE's console (173-81b0668, without the lower stream, 30 s each, with and without the copy in turn): the first Norway
+  film 4 - 5 pictures late and 29 - 32 not ready in time with the copy, 9 - 10 and 45 - 47 without; the forest 5 and
+  23 - 26 against 8 - 10 and 42 - 43; London none either way; 1440p60 unchanged (nothing copied there).
+- A VP9 pre-roll waits until a second of the stream is fed ahead of its first picture (at most 2 s): every 4K start in
+  Tests 5 - 7 paused for bytes right after its first picture, a second of spinner. Six starts on TEE's console
+  (174-9372d29): none did.
+- An H.264 start paused for 50 - 400 ms right after its first picture (its ring just begun, no reader waiting): for a
+  second after the first picture a dry stream alone pauses nothing now. R3's Net line shows what the VP9 decoder has in
+  hand ahead of the clock ("(full)" when its input is), not the http ring the feeder keeps nearly empty.
+- Measured and left as they were (switches for the bench, not in settings.txt): 9 picture buffers at 4K in about the same
+  memory (pools of records 6 / 12 MB, 6 MB of input - the VP9 project's proposal; `buffers=9`) lost as many pictures as
+  8 at the first Norway film (6 - 7 late, 30 - 31 not ready in time); VP9's decode thread and feeder at priority 1000 or
+  900 (`threads=high|top`) changed nothing either. H.264 checked beside it: 1080p60 and 720p60 on the TEE Decoder 1200 of
+  1200 shown. When the console's download fell to 3 - 12 Mbit/s for three minutes (01:00, nobody's doing) VP9 paused for
+  2 - 10 s and played on without a seek.
+- The VP9 project's own 4K test passages in the player, with the copy: the forest from 1:00:00 (24 Mbit/s) 0 late and 1
+  not ready in time (6 without the copy), London from 20:00 none - as in its test app. The pictures the first Norway film
+  and the forest at 1:00 still miss are their content's: motion that reads rows still being decoded (4 - 7 ms a frame of
+  waiting for references against 2), which only more speed in the decoder helps.
+
+**V3.1.1 Test 6 VP9** (2026-11-26): the VP9 thresholds raised for TEE VP9 0.4.1 (TEE: "Schwellen anheben").
+- 1440p goes down to 1080p above 36 Mbit/s in the next 10 s and back up below 30 (was 15 / 12); with the RSX part the
+  same (was 30 / 25 - below the SPEs' own now). 4K goes down to 1440p above 18 and back up below 15 (was 16 / 13): the
+  VP9 project's values before M4.2, and the console downloads 20 - 30 Mbit/s.
+- On TEE's console (171-e4ab31f, with the lower stream as users play): LXb3EKWsInQ's busy scene stays in 1440p60 now,
+  60.0 pictures a second; the Elden Ring DLC goes 1080p only for 17:06 - 17:31 ("40.2 Mbit/s ahead") and is back in
+  1440p after it, 3600 of 3600 shown; London and both Norway films play in 4K - London and the second 30.0 with none
+  late, the first 29.7 (about 40 of 900 pictures not ready in time, until M4.2); the forest (21.5 Mbit/s ahead) and the
+  fireworks (44.6) go 1440p and play there at 30.0.
+
+**V3.1.1 Test 5 VP9** (2026-11-26): TEE VP9 0.4.1, and the player measures where the decoder's time goes.
+- TEE VP9 0.4.1 in place of 0.3.2, from TEE's codecs repository (tag vp9-0.4.1), unchanged. Much faster on the SPEs
+  alone: in the VP9 project's test app on the console Elden Ring 1440p60 at 38 Mbit/s 71.9 pictures a second with
+  TEE Vanced's set-up (0.3.2: 52.2), 4K30 the forest 38.0 (25.5), London 49.9 (33.8). Same interface. `vp9-rsx=off`
+  stays the default: on the SPEs alone 0.4.1 is about as fast as with the RSX.
+- 0.4 refuses one entropy SPE above 2560 x 1472: `vp9-spes=5` plays 4K on 2 + 4 SPEs.
+- For the VP9 project's M4.2 / M4.8: every 5 s a log line with where the decoder's time went (no free picture buffer,
+  no input, no job, busy ...), the pictures the player held, the feeder's time and the media's rate; the bench's
+  result line has the same for its run.
+- Fixed from Test 4 Net: VP9's network pause went by the http ring, which the feeder empties into the decoder's
+  10 - 20 MB of input as the bytes come, and a pause of 1.5 s or more ended with a seek - meant for the TEE Decoder,
+  but its check is true for VP9 too - that threw that input away. RPCS3 paused every 4K start for good; on TEE's
+  console the 4K forest and the fireworks stood still for 90 s. VP9 now pauses when the decoder has less than 0.25 s
+  in hand ahead of the clock, plays on with 3 s of it or with its input full, and never seeks for it.
+- On TEE's console (168-d49e294, the fix 169-35b7af4; the SPEs alone, without the lower stream, so the stream asked for
+  stays): Elden Ring at 17:11 60.0 pictures a second and none late, its busiest 5 s at 36 Mbit/s; LXb3EKWsInQ from 0
+  and nNBsYTzPxbc at 1:00 60.0. 4K: London (17.6 Mbit/s) and the second Norway film 30.0; the first Norway film (17.9)
+  and the forest (21.4) 29.7 - about 40 of 900 pictures not ready in time, the decoder waiting for a free picture
+  buffer 80 % of the time with the picture just at the clock (the player holds 2.9 of its 3: the case for M4.2); the
+  fireworks finale 12.7, its densest seconds above the 20 - 30 Mbit/s the console downloads. With the lower stream
+  today's thresholds still take Elden Ring to 1080p and London and the Norway films to 1440p, although they hold:
+  they are unchanged until TEE says (M4.8).
+
+**V3.1.1 Test 4 Net** (2026-11-22): a slow connection pauses with a spinner, and Auto steps down for it.
+- TEE on WLAN: 700 - 800 KB/s came in (377 at times) for a 1080p60 stream that needs more. The player went on - the
+  sound played, the picture showed 8 - 40 of its 60 pictures a second - so it looked like the app's fault, not the
+  connection's, and Auto never left 1080p: it went by the decoder, never by the network. TEE stepped down by hand.
+- Each H.264 stream may take a ring of up to 16 MB now, sized to 20 s of its media where googlevideo's url gives the
+  rate (clen= / dur=): 18 s of 1080p60 ahead of the picture instead of 2.7. VP9 and 4K keep 4 MB, as their memory needs.
+  The streams also measure how fast their bytes come while they receive, and say how much is in ahead and whether a
+  reader waits (http.h getHttpStreamHealth).
+- A reader that waits 0.35 s for bytes, or a stream with less than 0.25 s of media left (on a line slower than the
+  media the reader waits only 30 - 90 ms for each access unit, and the picture stuttered on), pauses picture and
+  sound together, with a spinner on the picture, until 3 s
+  (or what the buffer holds when full) are in again; X meanwhile decides pause or play for afterwards.
+- With Auto: a stall of 1.5 s, a second stall within a minute, or a download below 95 % of the media's rate for 8 s
+  with less than 6 s in steps down one quality at the position, with "Slow connection: 720p" on screen. The step
+  holds for the session - the next video starts there - until the download is 1.6 times the next quality up's rate
+  for 30 s without a stall; then it steps up again. Auto picked again in the menu starts from the top. A quality
+  picked by hand stays: only the pause applies. Live streams (segments) are not affected.
+- R3's panel has a Net line: what is in ahead, the download against the media's rate, Auto's cap.
+- The TEE Decoder needs its input faster than it plays: on a line below the media's rate it never began - "no SPE
+  answered for 2000 ms (0 pictures done)", flushed, again, "Loading..." for good (RPCS3 at 3.5 Mbit/s for 4.8; TEE's
+  console did the same on WLAN). With Auto a player without its first picture after 8 s whose download is slower
+  than the media (or after 16 s whatever the speed) steps down too, keeping the saved position.
+- A pause of 1.5 s or more ends with a seek to where it stood. Pausing longer than 2 s made the TEE Decoder say "no
+  SPE answered" (its pictures not taken meanwhile); it went on from the next key frame, ahead of the sound, the
+  player waited and took none of its pictures, and it stopped again - one picture for good, also on TEE's console
+  ("0 pictures shown of 30 due ... 7 of 8 ready"). The seek lands on the key frame before: a few seconds play again.
+- `net-throttle=<kbps>[,<seconds>[,<after>]]` in settings.txt (not in the file): a slow line to test with, every
+  stream's bytes together, for that long from that time on.
+- Checked in RPCS3 (162-edfad8a): 1080p60 at 3.5 Mbit/s - no first picture, 720p60 after 8.4 s, 60 pictures a second;
+  the line fast again, 1080p60 after 115 s (11.6 Mbit/s measured), 60 a second. 1.5 Mbit/s in the middle with Auto:
+  1080p60 played on from its 20 s buffer, 720p60 when it ran dry, 480p30 15 s later, "Slow connection: 720p" shown
+  with the new picture. 1.5 Mbit/s with quality=1080: the spinner for 9 s, then on from 3 s back at 60 a second, no
+  decoder stop. The H.264 ring took 14 MB for 1080p60 (34 MB of user memory free with the TEE Decoder open).
+  Not on a console yet.
+
+**V3.1.1 Test 3 Feed** (2026-11-22): New videos - the newest videos of the channels you follow, together.
+- Asked for on GitHub: "a screen that shows new videos from the channels I subscribe to right away". Subscriptions
+  has two chips after its title now, Channels (the tiles as before) and New videos; L1/R1 goes Subscriptions ->
+  New videos -> Continue watching. The star in the rail, and the next start, open the one of the two you were on
+  last (`subscriptions-view=channels|videos` in settings.txt). The account page's "Newest uploads first" leads there.
+- Signed out it is made from every followed channel's page - one request a channel, as the tiles ask for - the
+  videos ordered by YouTube's own word for their age ("3 hours ago"), live streams and premieres first, the newest
+  500 kept. YouTube's ages are coarse ("2 days ago"), so videos of the same age stand channel by channel. Signed in
+  it is the account's subscription feed, which YouTube orders itself.
+- Not cached, as Live is not: what is new changes, and a cache slot is about 170 KB that 4K playback cannot spare.
+  Back on it after 15 minutes, or after a channel was followed or left, it is fetched again.
+- The list view's rows said "2 days ago" and "52K watching" in English in every language; now in the language in
+  use, as the details beside them already did.
+
 ## v3.1.0 4K30 beta — 2026-11-22
 
 Released as a beta. The 4K30 playback and the faster fallbacks were played on TEE's console through the V3.1.0 test

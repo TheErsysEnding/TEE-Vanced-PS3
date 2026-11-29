@@ -320,3 +320,42 @@
 314	om te typen
 315	onbekende link of ID
 316	±1 min
+317	Kanalen
+318	Nieuwe video's
+319	Trage verbinding: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Alles
+321	Thema
+322	Klaar
+323	Algemeen
+324	Goud
+325	Bezig
+326	Bibliotheek
+327	VAN MIJ
+328	Afsluiten
+329	TEE Vanced afsluiten?
+330	Tabbladen
+331	De app sluit en je gaat terug naar de XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Speelt af in TEE Vanced (Downloads), met Opus-geluid. Een video zonder 2160p krijgt 1440p.
+333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	'%s' is in %dp: de XMB speelt video's tot 1080p, dus deze blijft in TEE Vanced.
+335	480p  ·  MP4 voor het XMB
+336	Een 1080p60-download gaat daarheen als 720p60, wat de speler van de XMB bijhoudt.
+337	Voor het XMB gaat de video naar de videokolom daarvan, en het systeem neemt het bestand over: TEE Vanced toont en speelt het daarna niet meer.
+338	Gaat naar de videokolom van de XMB: 1080p, of 720p60 voor een video met 60 fps.
+339	Gaat naar de videokolom van de XMB: 480p met tot 30 fps.
+340	'%s' naar de videokolom van het XMB verplaatsen? Het systeem neemt het bestand over: TEE Vanced toont en speelt het daarna niet meer.
+341	Speelt af in TEE Vanced (Downloads): 480p met tot 30 fps, het kleinste bestand.
+342	Tot 1080p  ·  MP4 voor het XMB
+343	4K60 is nieuw en nog niet helemaal stabiel: het valt vaak terug naar 1440p60. Kies het onder START > Kwaliteit.
+344	Een nieuw ontwerp: goud op zwart - het blauwe blijft onder Instellingen > Algemeen > Thema - en een nieuwe balk met Bibliotheek en Afsluiten; houd SELECT ingedrukt voor de PS-knop.
+345	Een trage verbinding pauzeert met een laadcirkel in plaats van te haperen, en Auto schakelt ervoor terug en later weer op.
+346	Downloads in 2160p en 480p. Downloads naar het XMB spelen nu tot het eind, ook Shorts (video's met 60 fps komen daar als 720p60).
+347	Opgelost: een korte stop vlak nadat een video begon, wat videogeheugen dat bij elke video verloren ging, en de pijltjes in Instellingen.
+348	Hoge resoluties hebben een LAN-kabel nodig - vanaf 1440p is die een must, de wifi van de PS3 is veel te zwak. Een goede HDD zou moeten volstaan, een SSD is het best.
+349	Nieuwe video's: de nieuwste video's van de kanalen die je volgt, onder Abonnementen - dat zonder account nu veel sneller laadt.
+350	Shorts: een eigen pagina in de balk, en zoeken naar youtube shorts werkt weer.
+351	De grote prestatie-update: TEE VP9 decodeert tot twee keer zo snel - 1440p60 en 4K30 zouden nu op elke YouTube-video moeten werken.
+352	Nieuw: 4K met 60 beelden per seconde, als bèta - kies 2160p60 onder START > Kwaliteit. Het is nog niet helemaal stabiel en valt vaak terug naar 1440p60.

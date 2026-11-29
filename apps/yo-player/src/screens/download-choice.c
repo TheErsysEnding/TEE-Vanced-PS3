@@ -35,10 +35,17 @@
 #define NAME_SIZE      26       // "1440p 60 fps · VP9", 26/800
 #define NOTE_SIZE      20       // what it is for, 20/600 in text-2
 
+// (V3.1.1 Test 34) the rows in the page's order, 2160p first: DownloadQuality keeps its numbers for the job files
+// (Test 35) and 480p, for the app and for the XMB; the XMB's first row is named for what YouTube has, up to 1080p
+static const DownloadQuality ROW_QUALITY[DOWNLOAD_QUALITY_COUNT] = { DOWNLOAD_2160P, DOWNLOAD_1440P, DOWNLOAD_1080P60, DOWNLOAD_480P,
+                                                                     DOWNLOAD_XMB, DOWNLOAD_XMB_480P };
 static const char *CHOICE_NAMES[DOWNLOAD_QUALITY_COUNT] = {
+   "2160p  ·  4K  ·  VP9",
    "1440p 60 fps  ·  VP9",
    "1080p 60 fps  ·  H.264",
-   N_("720p60 / 1080p30  ·  MP4 for the XMB"),
+   "480p  ·  H.264",
+   N_("Up to 1080p  ·  MP4 for the XMB"),
+   N_("480p  ·  MP4 for the XMB"),
 };
 
 static SearchResult pendingItem;
@@ -49,7 +56,8 @@ static ButtonRepeat navigateRepeat;
 static struct {
    int screenW, screenH;
    int selected;
-   int warning;            // the XMB row was picked: its warning is up (X downloads for the XMB, O goes back)
+   int warning;            // an XMB row was picked: its warning is up (X downloads for the XMB, O goes back)
+   DownloadQuality warningQuality;   // (Test 35) ... which of the two
    uint32_t plateFill;
 } state;
 static Label   warningLabel;
@@ -60,8 +68,9 @@ static void initDownloadChoice(void)
    state.screenW = getGfxScreenWidth();
    state.screenH = getGfxScreenHeight();
    // TEE: into the app's own gallery unless asked otherwise - the XMB is a choice for one download, never kept
-   state.selected = getDownloadQuality();
-   if (state.selected < 0 || state.selected >= DOWNLOAD_XMB) state.selected = DOWNLOAD_1440P;
+   state.selected = 1;   // the 1440p row, unless the last choice was another of the gallery's forms
+   for (int row = 0; row < DOWNLOAD_QUALITY_COUNT; row++)
+      if (ROW_QUALITY[row] == getDownloadQuality() && !isXmbQuality(ROW_QUALITY[row])) state.selected = row;
    state.warning = 0;
    state.plateFill = interpolateColor(activeTheme->appBg, uiWithAlpha(activeTheme->hintFill, 0xFF),
                                       (float)(activeTheme->hintFill >> 24) / 255.0f);
@@ -71,9 +80,12 @@ static void initDownloadChoice(void)
    uiInitTextLabel(&videoLabel, UI_WEIGHT_SEMIBOLD, 0, 0, UI_SAFE_RIGHT - CONTENT_X, 24, activeTheme->textSecondary,
                    TEXT_NOWRAP_ELLIPSIS, pendingItem.title);
    const char *notes[DOWNLOAD_QUALITY_COUNT] = {
+      tr("Plays in TEE Vanced (Downloads), with its Opus sound. A video without 2160p gets 1440p."),   // (Test 34)
       tr("Plays in TEE Vanced (Downloads), with its Opus sound. A video without 1440p gets 1080p60."),
       tr("Plays in TEE Vanced (Downloads), on the TEE Decoder."),
-      tr("Goes to the XMB's Video column, which plays it with the console's own player."),
+      tr("Plays in TEE Vanced (Downloads): 480p at up to 30 fps, the smallest file."),   // (Test 35)
+      tr("Goes to the XMB's Video column: 1080p, or 720p60 for a 60-fps video."),
+      tr("Goes to the XMB's Video column: 480p at up to 30 fps."),
    };
    for (int i = 0; i < DOWNLOAD_QUALITY_COUNT; i++) {
       uiInitLabel(&nameLabels[i], UI_WEIGHT_EXTRABOLD, 0, 0, LIST_W - 2 * ROW_PAD - ICON_SIZE - ICON_GAP, NAME_SIZE,
@@ -84,7 +96,7 @@ static void initDownloadChoice(void)
    initIcon(&rowIcon, ICON_DOWNLOAD, ICON_SIZE);
    uiInitLongLabel(&warningLabel, UI_BODY_WEIGHT, 0, 0, state.screenW * 2 / 3 - 88, 24, activeTheme->textPrimary, TEXT_WRAP,
                    tr("For the XMB, the video goes to its Video column, and the system takes the file: TEE Vanced will not "
-                      "list or play it afterwards. The XMB plays it at 720p60 or 1080p30."));
+                      "list or play it afterwards."));   // (Test 35) the row says the form
    uiInitHints(&warningHints);
    uiAddHint(&warningHints, GLYPH_CROSS,  tr("Download for the XMB"));
    uiAddHint(&warningHints, GLYPH_CIRCLE, tr("Back"));
@@ -99,7 +111,7 @@ static void updateDownloadChoice(void)
    if (state.warning) {   // modal: the XMB's warning owns the pad until it is answered
       if (isPadButtonPressed(PAD_BTN_CIRCLE)) { state.warning = 0; return; }
       if (isPadButtonPressed(PAD_BTN_CROSS)) {
-         enqueueDownloadAs(&pendingItem, DOWNLOAD_XMB);   // not kept as the choice: the next R3 is the gallery again
+         enqueueDownloadAs(&pendingItem, state.warningQuality);   // not kept as the choice: the next R3 is the gallery again
          popScreen();
       }
       return;
@@ -110,9 +122,10 @@ static void updateDownloadChoice(void)
    if (state.selected < 0) state.selected = DOWNLOAD_QUALITY_COUNT - 1;
    if (state.selected >= DOWNLOAD_QUALITY_COUNT) state.selected = 0;
    if (isPadButtonPressed(PAD_BTN_CROSS)) {
-      if (state.selected == DOWNLOAD_XMB) { state.warning = 1; return; }
-      setDownloadQuality(state.selected);   // the next R3 starts on it (the gallery's two forms only)
-      enqueueDownloadAs(&pendingItem, (DownloadQuality)state.selected);
+      DownloadQuality quality = ROW_QUALITY[state.selected];
+      if (isXmbQuality(quality)) { state.warning = 1; state.warningQuality = quality; return; }   // (Test 35) either
+      setDownloadQuality(quality);   // the next R3 starts on it (the gallery's forms only)
+      enqueueDownloadAs(&pendingItem, quality);
       popScreen();   // the rail's download entry shows it from here on
    }
 }

@@ -13,10 +13,12 @@
 #include <sysutil/sysutil_common.h>   // cellSysutilCheckCallback
 #include <sysutil/sysutil_video_export.h>
 #include <sysutil/sysutil_gamecontent.h>
+#include <string.h>                   // (Test 36) strncmp: the /app_home start
+#include <stdio.h>                    // ... snprintf
 
 #define MAX_PENDING    8
 #define TITLE_MAX      64     // CELL_VIDEO_EXPORT_UTIL_VIDEO_TITLE_MAX_LENGTH
-#define ALBUM_TITLE    "Yo! Player Downloads"   // the album the XMB groups these under
+#define ALBUM_TITLE    "TEE Vanced"             // the album the XMB groups these under (Test 35: was "Yo! Player Downloads")
 #define SHUTDOWN_WAIT_MS 15000   // cap on how long exit waits for a registration to commit
 #define SHUTDOWN_POLL_MS 20
 #define FALLBACK_DIR   YO_DATA_DIR "/downloads"   // exports will fail from here; downloads still work
@@ -207,6 +209,13 @@ static void resolveStagingDir(void)
    if (rc != CELL_OK || !usrdirPath[0]) { logError("[export] content permit failed, rc=0x%x\n", rc); return; }
 
    strCopy(exporter.stagingDir, sizeof exporter.stagingDir, usrdirPath);
+   // (V3.1.1 Test 36) started through webMAN (its game list, /play.ps3) the utility hands out /app_home/PS3_GAME/USRDIR -
+   // the same folder, which the export refuses (0x8002ca03, bad parameter: every bench export failed so). Its place on
+   // the HDD, by the folder the boot check names, is what a start from the XMB hands out.
+   if (strncmp(usrdirPath, "/app_home", 9) == 0 && dirName[0]) {
+      snprintf(exporter.stagingDir, sizeof exporter.stagingDir, "/dev_hdd0/game/%s/USRDIR", dirName);
+      logInfo("[export] started as %s: staging in %s instead\n", usrdirPath, exporter.stagingDir);
+   }
 }
 
 void initVideoExport(void)

@@ -13,6 +13,7 @@
 #include "gfx.h"
 #include "theme.h"
 #include "pad.h"
+#include "ps-button.h"     // (V3.1.1 Test 33) updatePsButtonHold
 #include "audio.h"
 #include "font.h"
 #include "screen-manager.h"
@@ -58,22 +59,12 @@ int main(int argc, char **argv)
    registerWithBridge("app", "yo-player");
    logBuildVersion();   // after registration, so the build line also reaches the bridge client's Logs tab
 
-   // (V3.1.0 Test 4) gfx-share= decides how initGfx sets the command buffer up, and loadSettings runs after initGfx: read
-   // here, from settings.txt, a bench job's global gfx-share= winning (one launch with it); rsx-test=small-cb shortens the buffer
-   char shareValue[8], rsxTest[16];
-   int gfxShare = readEarlySetting("gfx-share", shareValue, sizeof shareValue) && strcmp(shareValue, "on") == 0;
-   if (peekBenchGlobal("gfx-share", shareValue, sizeof shareValue)) {
-      gfxShare = strcmp(shareValue, "on") == 0;
-      logInfo("[yt] gfx-share %s for this launch (the bench job's)\n", gfxShare ? "on" : "off");
-   }
-   if (!readEarlySetting("rsx-test", rsxTest, sizeof rsxTest)) rsxTest[0] = 0;
-   setGfxShareMode(gfxShare, rsxTest);
+   // (V3.1.1 Test 19) gfx-share= went with TEE VP9's RSX part (V3.1.0 Test 4 - V3.1.1 Test 18): the command buffer is the
+   // app's alone, as setGfxShareMode leaves it uncalled
    if (initGfx(GFX_VSYNC_ON) != 0) return 1;
    // (V3.1.0 Test 3) the player paces display sync by the screen's vblanks and flips, and gives a picture back once the
-   // flip after it has happened. (V3.1.0 Test 4) ... and asks the display for TEE VP9's RSX part (gfx.h)
-   static const VideoDisplayHooks displayHooks = { getGfxNextFlipId, getGfxFlipsDone, getGfxVblanksMissed, isGfxRsxAllowed,
-                                                   isGfxRsxReadable, pauseGfxDrawing, resumeGfxDrawing, brakeGfxRsx,
-                                                   setGfxRsxActive };
+   // flip after it has happened
+   static const VideoDisplayHooks displayHooks = { getGfxNextFlipId, getGfxFlipsDone, getGfxVblanksMissed };
    setVideoDisplayHooks(&displayHooks);
    if (initAudio() != 0) return 1;
    if (initFont() != 0) return 1;
@@ -85,17 +76,15 @@ int main(int argc, char **argv)
 
    initStats(5, 5, 14, activeTheme->textSecondary);
    loadSettings();         // user-editable settings.txt (created with defaults on first launch)
+   int throttleSeconds, throttleAfter, throttleKbps = getNetThrottle(&throttleSeconds, &throttleAfter);   // (V3.1.1 Test 4)
+   if (throttleKbps) setHttpStreamThrottle((uint32_t)throttleKbps, (uint32_t)throttleSeconds, (uint32_t)throttleAfter);
    initI18n();             // (V3.1.0) the app's language (language= in the settings; none yet: Home asks first)
    // (V3.1.0 Test 3) the player's switches, and the log on a thread of its own (a job file may ask for log=sync)
    setVideoDisplaySync(getDisplaySyncByFlips());
    setVideoVp9ReleaseEarly(getVp9ReleaseEarly());
-   setVideoVp9Rsx(getVp9Rsx());            // (V3.1.0 Test 4) TEE VP9's RSX part - with gfx-share=on only
-   char benchRsx[8];                       // ... a bench job's global vp9-rsx= for this launch, as its gfx-share=
-   if (peekBenchGlobal("vp9-rsx", benchRsx, sizeof benchRsx)) {
-      setVideoVp9Rsx(strcmp(benchRsx, "on") == 0 ? 2 : strcmp(benchRsx, "1440") == 0 ? 1 : 0);
-      logInfo("[yt] vp9-rsx %s for this launch (the bench job's)\n", benchRsx);
-   }
-   setVideoVp9RsxTest(getRsxTest());
+   setVideoVp9Copy(getVp9Copy());          // (V3.1.1 Test 7) M4.2
+   setVideoVp9Nine(getVp9Nine());          // ... and 9 buffers at 4K first
+   setVideoVp9HighThreads(getVp9HighThreads());   // ... and the priority of VP9's threads
    int logAsync = getLogAsync();
    char benchLog[8];
    if (peekBenchGlobal("log", benchLog, sizeof benchLog)) logAsync = strcmp(benchLog, "sync") != 0;
@@ -121,6 +110,7 @@ int main(int argc, char **argv)
       appPoll();
       updateVideoExport();   // right after the sysutil pump, which is what delivers its results
       updatePad();
+      updatePsButtonHold();  // (V3.1.1 Test 33) SELECT held: the PS button, in every screen
       updateScreen();
       updateBench();         // (V3.1.0 Test 3) starts, reads and ends a bench job's runs; nothing without a job
 

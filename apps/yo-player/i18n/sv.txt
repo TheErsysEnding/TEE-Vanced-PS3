@@ -320,3 +320,42 @@
 314	för att skriva
 315	okänd länk eller okänt ID
 316	±1 min
+317	Kanaler
+318	Nya videor
+319	Långsam anslutning: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Alla
+321	Tema
+322	Klara
+323	Allmänt
+324	Guld
+325	Pågår
+326	Bibliotek
+327	MITT
+328	Avsluta
+329	Avsluta TEE Vanced?
+330	Flikar
+331	Appen stängs och du är tillbaka i XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Spelas i TEE Vanced (Nedladdningar), med Opus-ljud. En video utan 2160p får 1440p.
+333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	"%s" är i %dp: XMB spelar videor upp till 1080p, så den här stannar i TEE Vanced.
+335	480p  ·  MP4 för XMB
+336	En nedladdning i 1080p60 hamnar där som 720p60, vilket XMB:s spelare klarar.
+337	För XMB hamnar videon i dess videokolumn, och systemet tar över filen: TEE Vanced visar eller spelar den inte längre.
+338	Hamnar i XMB:s videokolumn: 1080p, eller 720p60 för en video i 60 fps.
+339	Hamnar i XMB:s videokolumn: 480p med upp till 30 fps.
+340	Flytta "%s" till XMB:s videokolumn? Systemet tar över filen: TEE Vanced visar eller spelar den inte längre.
+341	Spelas i TEE Vanced (Nedladdningar): 480p med upp till 30 fps, den minsta filen.
+342	Upp till 1080p  ·  MP4 för XMB
+343	4K60 är nytt och inte helt stabilt än: det faller ofta tillbaka till 1440p60. Välj det under START > Kvalitet.
+344	En ny design: guld på svart - den blå finns kvar under Inställningar > Allmänt > Tema - och en ny list med Bibliotek och Avsluta; håll SELECT för PS-knappen.
+345	En långsam anslutning pausar med en laddningssymbol i stället för att hacka, och Auto går ner för den och upp igen senare.
+346	Nedladdningar i 2160p och 480p. Nedladdningar till XMB spelas nu till slutet, även Shorts (videor i 60 fps hamnar där som 720p60).
+347	Åtgärdat: ett kort stopp direkt efter att en video startat, lite videominne som försvann med varje video och pilarna i Inställningar.
+348	Höga upplösningar kräver en LAN-kabel - från 1440p är den ett måste, PS3:ans wifi är alldeles för svagt. En bra HDD bör räcka, en SSD är bäst.
+349	Nya videor: de senaste videorna från kanalerna du följer, under Prenumerationer - som nu laddar mycket snabbare utan konto.
+350	Shorts: en egen sida i listen, och sökningen efter youtube shorts fungerar igen.
+351	Den stora prestandauppdateringen: TEE VP9 avkodar upp till dubbelt så snabbt - 1440p60 och 4K30 bör nu fungera på varje YouTube-video.
+352	Nytt: 4K med 60 bilder per sekund, som beta - välj 2160p60 under START > Kvalitet. Det är inte helt stabilt än och faller ofta tillbaka till 1440p60.

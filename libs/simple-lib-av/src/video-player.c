@@ -11,7 +11,6 @@
 #include "decode-h264.h"
 #include "decode-aac.h"
 #include "tee_vp9/tee_vp9.h"   // TEE's VP9 decoder on the SPEs (vendored unchanged, see tee_vp9.sha256)
-#include "tee_vp9/rsx_mc.h"    // (V3.1.0 Test 4) its RSX part: rsx_mc_drop_prealloc, rsx_mc_test_inject
 #include "../tee_opus/tee_opus.h"   // TEE's Opus decoder on the PPU: VP9's sound (vendored unchanged)
 #include "audio.h"
 #include "thread.h"
@@ -47,6 +46,15 @@ typedef struct {
    uint32_t drawnFlip;
    int      drawn;
    uint64_t retiringUs; // when it left the screen (a flip that never comes holds it no longer than RETIRE_FENCE_MAX_US)
+   // (V3.1.1 Test 7) copy mode (M4.2): the UI drew this VP9 picture into a surface of its own, in the frame of copiedFlip -
+   // once that flip has happened the decode thread gives the picture back while the slot stays on screen, its luma kept in
+   // shownY for getVideoFrame (a pointer to say "a picture", never read)
+   int      copied;
+   uint32_t copiedFlip;
+   const uint8_t *shownY;
+   // (V3.1.1 Test 9) ... the UI's surface the copy is in (markVideoFrameCopied's). Copy ahead copies a picture while it is
+   // still READY: its buffer goes back before it is on screen at all
+   int      copySurface;
 } FrameSlot;
 
 // VP9 (TEE VP9 building block): the slots hold the decoder's pictures, not copies of them. A held picture keeps
@@ -60,10 +68,17 @@ typedef struct {
 #define VP9_RECOVERIES     5      // (Test 12) read failures a player tries again from where they stopped
 #define VP9_LOOKAHEAD_NS   10000000000ull   // (Test 14) the rule looks this far ahead in the 1440p stream's cues
 #define VP9_STAY_NS        10000000000ull   // ... and goes back up to 1440p no sooner than this after a change
-#define VP9_DOWN_BPS_SPE   15000000.0       // T_down / T_up on the SPEs alone - the VP9 session's estimate from five
-#define VP9_UP_BPS_SPE     12000000.0       //   clips, logged with every change so they can be tuned
-#define VP9_DOWN_BPS_RSX   30000000.0       // ... and with the RSX part predicting (its rsx_frames grow)
-#define VP9_UP_BPS_RSX     25000000.0
+// T_down / T_up on the SPEs alone, logged with every change so they can be tuned. (V3.1.1 Test 6, TEE: "Schwellen anheben")
+// 15 / 12 Mbit/s were for TEE VP9 0.3.x; on 0.4.1 TEE's console held the Elden Ring DLC's passage at 17:11 in 1440p60 -
+// 60.0 pictures a second, none late, its busiest 5 s at 36 Mbit/s - and LXb3EKWsInQ's busy scene, where 15 sent both to
+// 1080p (Test 5). 36 / 30, the VP9 project's M4.8: the start of that passage ("40.2 Mbit/s ahead") still goes 1080p for a
+// while; the safety net stays behind it
+// (V3.1.1 Test 28) TEE: "hebt ggf für 1440p60 fps und 4k30 fps die hemschwelle an bezüglich dem fallback". The VP9
+// project's projection from the console runs with TEE VP9 0.4.10 / 0.4.11 and 15 % headroom for the player: Elden Ring
+// (38 Mbit/s) 81 pictures a second, its entropy stage 10.95 ms a frame, which grows with the bytes - 60 a second with
+// headroom up to about 49 Mbit/s, the pixel stage 120 there. 45 / 38
+#define VP9_DOWN_BPS_SPE   45000000.0
+#define VP9_UP_BPS_SPE     38000000.0
 #define VP9_BEHIND_NS      150000000ll      // the safety net: the picture this far behind its sound ...
 #define VP9_BEHIND_US      1000000ull       // ... for this long - or two holds of the sound within VP9_HOLDS_US
 #define VP9_HOLDS_US       6000000ull
@@ -100,7 +115,21 @@ typedef struct {
 // outgrow its 5 MB buffer: LHGughAkidk's at 5.5 s (933 KB, records 6.8 MB) and 55 s (748 KB, 5.3 MB) in 2560x1350.
 // A 1440p key frame larger than this goes in 1080p (vp9ConsiderChange), from the 1080p key frame at the same time.
 // For scale: the largest of LXb3EKWsInQ's are 499 KB, of the Elden Ring DLC's (tqE50cUXGCs) 748, 662 and 640 KB.
-#define VP9_KEY_FRAME_BYTES (600u << 10)
+// (V3.1.1 Test 14) TEE VP9 0.4.5 gives a key frame above 699 KB up to 2560 x 1472 its entropy SPE's whole pool (13.5 MB
+// instead of 4.5) and the tasks' whole pool (25 MB); smaller ones and inter frames run as before. The VP9 project's sum
+// for the decoder's own pools (12 / 5 / 20, and the setups after it): at most 9 bytes of records a byte, at most 3/4 on
+// one SPE - 2097152 bytes of key frame -, the tasks' pool 2912711, a block at most half the input (20 MB): 2 MB is safe
+// (0.4.4: about 680 KB, the 600 KB before) - with the RSX part too: at 1440p it changes neither pool (the VP9 project's
+// test stream with a 2.13 MB key frame bit-exact with and without it). Pools the app sets itself hold min(E / 6.75,
+// R / 9) (6 / 12 MB: about 0.9 MB); 1440p's setups set none, and such a setup would keep 600 KB.
+// (V3.1.1 Test 15) Such a key frame waits for the frames before it: on TEE's console at 1440p60 (no copy ahead, about 30
+// ms of lead) nNBsYTzPxbc's 998 KB key frame at 100.3 s left the picture 53 ms behind - 4 of 1200 late and not ready in
+// time (Test 14; Test 13 played it in 1080p from 94.3 to 106.3 s with none). So 2 MB only with copy ahead (up to 40
+// frames a second: about 220 ms of lead, as at 4K); without it 600 KB as before - below 0.4.5's 699 KB, no wait.
+// (V3.1.1 Test 16) TEE VP9 0.4.6 lets such a frame wait only until its need is free (size * 27 / 4: 6.75 of the 13.5 MB
+// for one of 1 MB), not for every frame before it; the bench's keys=all measures whether 1440p60 keeps 2 MB so
+#define VP9_KEY_FRAME_BYTES       2048000u
+#define VP9_KEY_FRAME_BYTES_SHORT (600u << 10)
 #define VP9_KEY_FRAME_MIN   (256u << 10)    // ... a stop on a smaller one lowers the limit, to no less than this
 #define VP9_KEYS_KEPT       8               // ... the last 1440p key frames fed: the one a stop came on
 #define VP9_RESTARTS        3               // ... a player opens TEE VP9 anew after a stop at most this often
@@ -111,16 +140,53 @@ typedef struct {
 // (0.3.1, SPEs alone, 7 pictures, 4 tasks): a London rain walk at 18 Mbit/s 33.8 pictures a second, Costa Rica at 25
 // Mbit/s 31.3, a forest in wind at 22 Mbit/s 25.5, fireworks at 44 Mbit/s 14.6 - an ordinary 4K30 video holds, a
 // heavy one does not. A 60 fps video has no 4K30 stream (its 4K is 60 fps: 315), so it never comes here.
+// (V3.1.1 Test 28) It does now (TEE: "baut erstmal die tee vanced app mit 4k60fps"): VP9_SETUPS_4K60, 1440p60 beside it
 #define VP9_4K_ROWS         1472            // a stream taller (or wider than 2560) is 4K: the decoder is opened for its size
 // (V3.1.0 Test 6) T_down / T_up for 4K on the SPEs alone, from TEE's console: at ~17.5 Mbit/s 4K30 does not hold - a
 // Norway film (KLuTLF3x9sA / sTsjt8J4OmA, 17.6 Mbit/s) 23 of 30 pictures a second (the decoder 29.5 a second while busy, its
 // pixel stage the limit), London (Ueqm3PQKYPk, 17.4 - 17.9) the sound waiting at 137 s. Until Test 5 20 / 16 Mbit/s, the VP9
 // project's estimate - such a video started in 4K, and its safety net could go down only at 1440p's next key frame (6 s
-// on in the Norway film: 5.4 s more at 23 pictures a second). A passage the next 10 s of which are this busy starts in 1440p
-#define VP9_DOWN_BPS_4K     16000000.0
-#define VP9_UP_BPS_4K       13000000.0
-#define VP9_KEY_FRAME_BYTES_4K (1200u << 10)   // a 4K key frame above this goes in 1440p: 0.3.x gives each of the two
-                                            //   entropy SPEs 5 MB of a 4K frame's records (about 7 times the block)
+// on in the Norway film: 5.4 s more at 23 pictures a second). A passage the next 10 s of which are this busy starts in 1440p.
+// (V3.1.1 Test 6) On TEE VP9 0.4.1 TEE's console held London (17.6 Mbit/s) and the second Norway film at 30.0 pictures a
+// second with none late, the first Norway film (17.9) and the forest (21.4) at 29.7 (about 40 of 900 not ready in time:
+// the player holds 2.9 of its 3 slots - M4.2); with 16 / 13 all of them went 1440p (Test 5). 18 / 15, the VP9 project's
+// M4.8 before M4.2: the Norway films and London in 4K, the forest (23.9 Mbit/s ahead) in 1440p - and the console downloads
+// 20 - 30 Mbit/s, more would wait for the network
+#define VP9_DOWN_BPS_4K     18000000.0
+#define VP9_UP_BPS_4K       15000000.0
+// (V3.1.1 Test 12) ... and with copy ahead on the SPEs alone (TEE: raise it, build it in). On TEE's console with TEE VP9
+// 0.4.3 the forest at 1:00 (23.9 Mbit/s ahead) and at 1:00:00 (24.4) played 4K30 without a late or missing picture
+// (Test 10), the decoder 34.7 - 35.0 frames a second while busy; the VP9 project's fireworks (52 Mbit/s) do 18.9, and
+// nothing between 24 and 52 Mbit/s is measured: 28 keeps 15 % beside the forest. The console fed 20 - 32 Mbit/s in 5 s
+// windows with the decoder's input full 99 % of the time. With the RSX part (no copy there) or without copy ahead 4K keeps
+// 18 / 15
+// (V3.1.1 Test 28) ... TEE's word as above: the VP9 project's projection - ordinary 4K30 (the forest 22, London 18
+// Mbit/s) holds up to about 39 - 40 Mbit/s, the densest measured (the fireworks, 0.215 ms of entropy a KB instead of
+// 0.175) up to about 32. 32 / 26 - safe for all of it. 4K60 (Test 28) goes by these too: its limit is the pixel stage,
+// not the bitrate (Costa Rica, 25 Mbit/s, right at it, Tests 25 - 27) - the safety net takes it to 1440p60
+#define VP9_DOWN_BPS_4K_AHEAD 32000000.0
+#define VP9_UP_BPS_4K_AHEAD   26000000.0
+// A 4K key frame above this goes in 1440p. 0.3.x - 0.4.3 gave each of the two entropy SPEs 5 MB of a 4K frame's records
+// (about 7 times the block): 1200 KB. (V3.1.1 Test 13) TEE VP9 0.4.4 gives a key frame above 776 KB its SPE's whole pool
+// of records and the tasks' whole pool. The VP9 project's sum for the decoder's own pools at 4K (8 / 4 / 10, 7 / 4 / 10):
+// at most 9 bytes of records a byte (the first Norway film: 9.0), at most 3/4 of them on one SPE - a SPE's 10 MB are
+// 1.55 MB of key frame, the tasks' 16.5 MB 1.92 MB -, and a block at most half the input (10 MB): 1.5 MB is safe. With
+// the RSX part and the decoder's own pools (6 / 3) about 1.45 MB are: it keeps 1200 KB, not measured yet. Pools the app
+// sets itself (6 MB a SPE, 12 MB for the tasks: the RSX part's first setup, vp9-4k-buffers=9) hold about 0.9 MB - the
+// 1200 KB before were not safe there.
+// (V3.1.1 Test 16) TEE VP9 0.4.6: the same sums hold for every frame, a key frame or not - a large inter frame (a hidden
+// alt-ref with film grain: the Blackmagic film's 1579296 bytes with 11.6 MB of records stopped 0.4.5) gets what it may
+// need too. (V3.1.1 Test 19 / 21) The RSX part is out of the build
+// (V3.1.1 Test 30) TEE: "Grenze auf 1,9 MB". The VP9 project, from its reference streams: large 4K key frames have
+// 7.2 - 7.75 bytes of records a byte - 1.9 MB x 8.3 are 16.15 MB, within the tasks' 16.5 MB; the Blackmagic stream's
+// 2.02 MB key frame (14.9 MB of records) is bit-exact with the decoder's own pools. A block may be half the input
+// (10 MB at 4K30, 6 MB at 4K60): 3 MB and more. The forest's 2785 KB stays above it and goes to 1440p
+#define VP9_KEY_FRAME_BYTES_4K       1945600u
+// (V3.1.1 Test 31) ... with 4 or 5 tasks only: the VP9 project on TEE's console (0.4.11), the Blackmagic stream's 2019064 B
+// key frame - 15658608 bytes of records - stops TEE VP9 with 3 tasks (6 / 3 / 6: a task pool of 14 MiB), bit-exact with
+// 4 (16.5 MiB) and 5 (19 MiB). With 3 tasks 1.89 MB would fit without headroom: 1536000 as before
+#define VP9_KEY_FRAME_BYTES_4K_3TASKS 1536000u
+#define VP9_KEY_FRAME_BYTES_4K_POOLS (900u << 10)
 // (V3.1.0 Test 5) 4K beside 1440p: the feeder keeps no more than this ahead of the clock once the picture runs. 4K's 10 MB of
 // input held ~6 s of a 17 Mbit/s stream: on TEE's console (2026-11-21) the safety net spoke 2.7 s into a 4K30 video the
 // decoder kept at 25 fps, and 1440p reached the screen 7.4 s after that - every 4K picture already fed came first.
@@ -146,13 +212,30 @@ static const Vp9Setup VP9_SETUPS[] = { { 12, 0, 20, 0, 0 }, { 10, 0, 20, 0, 0 },
 // and 10 MB of input are 159 MB - about what 1440p's first setup takes (154 MB; 18 MB stayed free beside it on TEE's
 // console, Test 3) -, then the VP9 project's measured ones (7 pictures and 4 tasks 142 MB, 6 and 3 126 MB with 6 MB)
 static const Vp9Setup VP9_SETUPS_4K[] = { { 8, 4, 10, 0, 0 }, { 7, 4, 10, 0, 0 }, { 7, 4, 6, 0, 0 }, { 6, 3, 6, 0, 0 } };
-// (V3.1.0 Test 4) with the RSX part (vp9-rsx=): it takes 20 - 29 MB beside the decoder's own (prediction surfaces in
-// tvp9_open; at the first key frame a 3 MB vertex ring and 1 MB of rows a slot), so less input and a picture less. 1440p
-// (MB = 2^20, from tee_vp9.c's and rsx_mc.c's sizes): 11 pictures and 8 MB of input 158 MB in all, 10 and 8 MB 152, 10 and
-// 6 MB 150 - the VP9 project's measured one; the first setup above would need 177. 4K: 7 pictures, 3 tasks, 3 MB of input and
-// pools of 6 / 12 MB 156 MB (not measured), then the VP9 project's recommendation, 6 pictures and 3 tasks (152 MB)
-static const Vp9Setup VP9_SETUPS_RSX[] = { { 11, 0, 8, 0, 0 }, { 10, 0, 8, 0, 0 }, { 10, 0, 6, 0, 0 } };
-static const Vp9Setup VP9_SETUPS_4K_RSX[] = { { 7, 3, 3, 6, 12 }, { 6, 3, 3, 0, 0 } };
+// (V3.1.1 Test 25) 4K at more than 40 frames a second (2160p60, the bench's 4k60): the VP9 project's measurement of
+// Costa Rica 4K60 with TEE VP9 0.4.10 on the SPEs alone in the video's own time - 8 pictures and 5 tasks 59.8 shown a
+// second of 59.94, at most 135 ms late (8 / 4: 59.4 and 249 ms, 7 / 4: 59.2 and 284 ms); 6 MB of input (blocks up to
+// 3 MB), 158.8 MB - less than 8 / 4 / 10
+static const Vp9Setup VP9_SETUPS_4K60[] = { { 8, 5, 6, 0, 0 }, { 8, 4, 6, 0, 0 }, { 7, 4, 6, 0, 0 } };
+// (V3.1.1 Test 7) the VP9 project's proposal for 4K on the SPEs alone: a 9th picture buffer in about the same memory -
+// pools of records of 6 MB an entropy SPE and 12 MB for the tasks (the decoder's own: 2 x 10 + 16.5 MB) and 6 MB of input
+// (the 2 s lead beside the lower stream takes about 4.5 MB of it): about 157.5 MB against 160. setVideoVp9Nine(1) tries
+// it before VP9_SETUPS_4K (vp9-4k-buffers=9, the bench's buffers=9)
+static const Vp9Setup VP9_SETUP_4K_NINE = { 9, 4, 6, 6, 12 };
+static int vp9Nine;
+// (V3.1.1 Test 17) the bench's input=: every setup's input this many MB for one run (0: the setup's own) - a block above
+// half of it is refused, so a run shows what the player does then
+static uint32_t vp9InputMb;
+void setVideoVp9InputMb(int mb) { vp9InputMb = mb > 0 && mb <= 32 ? (uint32_t)mb : 0; }
+static uint32_t vp9InputBytes(const Vp9Setup *setup) { return (vp9InputMb ? vp9InputMb : setup->inputMb) << 20; }
+// (V3.1.1 Test 7) VP9's decode thread and feeder at THREAD_PRIORITY_HIGH (1000, TEE VP9's own thread's) instead of 1024,
+// below the UI (1001): lv2 has no priority inheritance, and a lower one preempted while it holds what the decoder's
+// thread waits for holds the SPEs' next jobs back (setVideoVp9HighThreads, vp9-threads=high, the bench's threads=). The
+// VP9 project then: no lock there - feed, get and release are rings and a wake - but the buffers go back late from a
+// thread at 1024 that polls each 1 ms beside BearSSL, Opus and the feeder. 2 (top): the decode thread at 900, above the
+// UI - it works next to nothing itself -, the feeder at 1000
+#define VP9_TOP_DECODE_PRIORITY 900
+static int vp9HighThreads;
 
 static int vp9Spes = 6;           // see setVideoVp9Spes
 // (V3.1.0 Test 3) the display's counters (setVideoDisplayHooks) and the switches of display-sync= and vp9-release=
@@ -161,17 +244,15 @@ static int haveDisplayHooks;
 static int syncByFlips = 1;
 static int releaseEarly = 1;
 #define RETIRE_FENCE_MAX_US 250000ull   // a flip that has not happened by then (the flip handler stopped?) holds no picture
-// (V3.1.0 Test 4) TEE VP9's RSX part (setVideoVp9Rsx). Its state in the block is file-static (rsx_mc.c), so at most one
-// decoder has it at a time, and a player left behind turns it off for the run
-static int vp9RsxMode;                     // 0 off, 1 up to 1440p, 2 4K too
-static const char *vp9RsxTest = "";        // settings.txt rsx-test=
-static volatile int vp9RsxSessionOff;      // off for the rest of the run (disableVp9RsxForSession)
-static volatile int vp9RsxLive;            // decoders open with rsx = 1
-static int vp9RsxRingTaken;                // an RSX part started once: the block keeps its 3 MB vertex ring from here on
-#define VP9_RSX_TRUST_PICTURES 30          // pictures an rsx = 1 decoder has to get its RSX part going in, else built anew
-#define VP9_RSX_FREE_MB        8           // what has to stay free once the RSX part has what it takes at the first key frame
-#define VP9_RSX_PAUSE_US       2000000     // the screen's pause and the RSX's drain around tvp9_close
-#define VP9_RSX_STALL_ROWS     1500        // rsx-test=stall-3000: the RSX stands still 3 s after this many rows (about 1 s)
+// (V3.1.1 Test 7) vp9-display=copy (setVideoVp9Copy), and the longest frame of a stream it copies: up to 40 fps. (Test 9)
+// 2: ahead - each picture copied at the first present after it came, not at the one it is due at
+static int vp9CopyMode;
+#define VP9_COPY_MIN_FRAME_NS 25000000ull
+// (V3.1.1 Test 7) a VP9 pre-roll ends with this much of the stream fed ahead of its first picture - at most this long it
+// waits for it. On TEE's console every 4K start had the feeder 0.25 s ahead when the clock began: the network check
+// paused it at once, a second of spinner right after the first picture (Tests 5 and 6, London and the Norway films)
+#define VP9_PREROLL_INPUT_NS  1000000000ll
+#define VP9_PREROLL_INPUT_US  2000000ull
 static uint32_t vp9KeyFrameLimit = VP9_KEY_FRAME_BYTES;   // (V3.0.4 Test 2) lowered for the rest of the run by a stop
 static uint32_t vp9KeyFrameLimit4k = VP9_KEY_FRAME_BYTES_4K;   // (V3.1.0) ... the same for 4K's key frames
 
@@ -195,6 +276,8 @@ struct VideoPlayer {
    volatile int     vp9FeedExited;
    volatile int     vp9FeedPause;     // decode thread -> feeder: park (a seek)
    volatile int     vp9FeedParked;    // feeder -> decode thread: parked, the demuxer and the decoder's input are free
+   volatile int     vp9RefusedFlush;  // (V3.1.1 Test 17) feeder -> decode thread: TEE VP9 refused a block, flush it
+   int              vp9AwaitKey;      // (V3.1.1 Test 18, feeder) since the refusal: on to the next key frame, no 2 s rule
    volatile int     vp9FeedError;     // the stream could not be read
    volatile uint32_t vp9Fed;          // blocks fed so far (the decode thread's stall check)
    int              vp9StartedAtKeyframe;   // feeder-owned: the first key frame since the open / the last seek
@@ -227,26 +310,28 @@ struct VideoPlayer {
    int64_t          vp9LastPts;       // ... decode thread: the last picture's time (-1: none since the open or a seek)
    tvp9_config      vp9Config;        // ... what TEE VP9 was opened with: restartVp9OnLow opens it the same way
    int              vp9Restarts;      // ... how often it was opened anew
-   int              vp9RsxOn;         // the decoder's rsx_frames grew: the RSX thresholds apply
-   int              vp9RsxFrames;     // ... its value at the last stats line
-   int              vp9FramesAtStats; // (V3.1.0 Test 4) ... and the frames' (rsx_frames stood still while they grew: given up)
    int              vp9ProbeStage;    // (V3.1.0 Test 8) decode thread: the start probe's lines logged since the open or a seek
    volatile int     vp9ProbeHold;     // (V3.1.0 Test 9) UI: the pre-roll waits for the start probe (decode thread arms it)
    uint64_t         vp9ProbeSinceUs;  // ... UI: since when it waits (0: not yet)
    uint64_t         vp9ProbeAtNs;     // ... the key frame the upper stream started from (the start, a seek's landing)
    volatile int     vp9ProbeForceLow; // ... UI -> decode thread: too heavy there - the seek it posts lands on the lower stream
-   int              vp9Rsx;           // ... TEE VP9 is open with its RSX part (rsx = 1)
-   int              vp9MemoryAppMapped;   // ... vp9Memory came from the UI's allocator (freeFrame); rsx = 1: memalign, free()
-   volatile int     vp9RsxTrusted;    // ... its RSX part predicts and the block has mapped the pictures: they are drawn
-   int              vp9RsxUntrusted;  // ... pictures before that (VP9_RSX_TRUST_PICTURES: the player fails, built anew)
-   int              vp9RsxShown;      // ... pictures since (rsx-test=brake-after-30)
-   int              vp9RsxMemLogged;  // ... the memory line after its first picture
-   volatile int     failedOnRsx;      // ... the player failed because its RSX part did not start (didVideoPlayerFailOnRsx)
    int              vp9Is4k;          // (V3.1.0) the main stream is 4K: its thresholds, key-frame limit and ring
    int              vp9Slots;         // ... the slots the ring may fill (VP9_SLOTS, VP9_SLOTS_4K)
+   int              vp9Copy;          // (V3.1.1 Test 9) vp9CopyMode when the player was built: 0 direct, 1 copy, 2 ahead
    const char      *vp9HighName, *vp9LowName;   // ... "1440p" and "1080p", or "2160p" and "1440p" (the log's words)
    uint64_t     vp9StatsUs;       // when the decoder's numbers last went to the log
    uint64_t     vp9CountersUs;    // (V3.1.0 Test 3) ... and into totals
+   int          vp9SpesUsed;      // (V3.1.1 Test 5) 6 (2 + 4) or 5 (1 + 4: AAC keeps an SPE) - vp9-spes=5 stays 6 at 4K
+   // (V3.1.1 Test 5) the 5 s line (vp9WindowLine): when the window began, and every number at its start
+   uint64_t     vp9WindowUs;
+   VideoPlayerCounters vp9WindowBase;
+   int          vp9WindowHeldMax; // ... the most pictures the player held in the window
+   int64_t      vp9WindowAheadMinNs;   // (V3.1.1 Test 13) ... the least a picture stood ahead of the clock as it came
+   volatile uint64_t vp9FeedReadUs, vp9FeedLeadUs, vp9FeedFullUs;   // ... feeder: its time, in us
+   volatile uint64_t vp9FedBytes;    // ... feeder: the blocks' bytes fed, and the last one's time stamp (ns): the media's rate
+   volatile int64_t  vp9FedPtsNs;
+   volatile uint64_t vp9FullAtUs;    // ... feeder: when the decoder last took no more (its input full; getVideoInputAheadMs)
+   int          vp9FeedStop;      // ... feeder: why feedVp9 stopped last (1 the lead ahead of the clock, 2 the decoder full)
    uint64_t     vp9FirstPts;      // the rate measurement for a WebM without a frame duration
    int          vp9FirstIndex;    // ... and its picture number: (V3.1.0) a frame left out has a number too
    int          vp9RatePictures;
@@ -303,6 +388,7 @@ struct VideoPlayer {
    uint64_t currentPts;           // pts of the frame currently displayed
    int      displayIndex;         // slot being displayed, or -1
    uint64_t audioWaitStartUs;     // when pre-roll first started waiting on the audio clock (0 = not yet)
+   uint64_t vp9PrerollInputUs;    // (V3.1.1 Test 7) ... when it first waited for VP9 input fed ahead (0 = not yet)
 
    // presentation statistics (getVideoFrame, under lock): a line goes to the log for every second in which a
    // picture was dropped as late or none was ready - the stutter a viewer sees, with what was behind it
@@ -408,12 +494,23 @@ static void steerPresentationClock(VideoPlayer *player, uint64_t nowUs)
 // decode thread
 // ============================================================================
 
+static int slotCopyDone(const FrameSlot *slot);
+
 // VP9 (caller holds player->lock, decode thread): gives the pictures of the slots the UI is done with back to
-// the decoder and empties those slots
+// the decoder and empties those slots. (V3.1.1 Test 7) And the pictures the UI has in its copy once the flip of the frame
+// that copied them has happened: their slots stay on screen without them (the copy is drawn), and are emptied as usual.
+// (Test 9) Copied ahead, a READY slot gives its picture back the same way and stays READY: when it is due the copy is drawn
 static void releaseVp9Slots(VideoPlayer *player)
 {
    for (int i = 0; i < FRAME_SLOTS; i++) {
       FrameSlot *slot = &player->slots[i];
+      if ((slot->state == SLOT_READY || slot->state == SLOT_DISPLAYING || slot->state == SLOT_RETIRING) &&
+          slotCopyDone(slot)) {
+         tvp9_release_picture(player->vp9, &slot->vp9);
+         slot->hasVp9 = 0;
+         player->totals.copyReleases++;
+         continue;
+      }
       if (slot->state != SLOT_RELEASE) continue;
       if (slot->hasVp9) tvp9_release_picture(player->vp9, &slot->vp9);
       slot->hasVp9 = 0;
@@ -437,9 +534,7 @@ static int slotFlipDone(const VideoPlayer *player, const FrameSlot *slot, uint64
 {
    if (!haveDisplayHooks || !slot->drawn) return 1;
    if ((int32_t)(displayHooks.flipsDone() - slot->drawnFlip) >= 0) return 1;
-   // (V3.1.0 Test 4) never for a picture of a decoder with its RSX part: rule 5 is the block's, and with the command buffer
-   // shared a draw may still wait in it when the flips stall (the display brakes after 2 s - and then the pictures wait)
-   return !player->vp9Rsx && nowUs - slot->retiringUs > RETIRE_FENCE_MAX_US;
+   return nowUs - slot->retiringUs > RETIRE_FENCE_MAX_US;
 }
 
 // at every present, not only at one with a new picture (vp9-release=early)
@@ -449,18 +544,25 @@ static void retireFlippedSlots(VideoPlayer *player, uint64_t nowUs)
       if (player->slots[i].state == SLOT_RETIRING && slotFlipDone(player, &player->slots[i], nowUs)) retireSlot(player, i);
 }
 
-// (V3.1.0 Test 4) a picture of a decoder with the RSX part goes back only after the flip of its last draw, whatever
-// vp9-release says: with the RSX shared there is no wait for the flip in the command stream, and the RSX may still read the
-// picture as a texture until that flip (rule 5)
+// vp9-release=early: a picture goes back once the flip of its last draw has happened (slotFlipDone)
 static int releaseByFlip(const VideoPlayer *player)
 {
-   return releaseEarly || player->vp9Rsx;
+   (void)player;
+   return releaseEarly;
 }
 
-// what a slot shows: its YUV buffer, or a VP9 picture's luma (non-NULL is all getVideoFrame's callers ask)
+// what a slot shows: its YUV buffer, or a VP9 picture's luma (non-NULL is all getVideoFrame's callers ask) - (V3.1.1 Test 7)
+// the luma it had, when the UI's copy shows it and the picture went back
 static const uint8_t *slotPicture(const FrameSlot *slot)
 {
-   return slot->hasVp9 ? slot->vp9.y : slot->yuv;
+   return slot->hasVp9 ? slot->vp9.y : slot->copied && slot->shownY ? slot->shownY : slot->yuv;
+}
+
+// (V3.1.1 Test 7) a slot whose picture the UI copied, and the flip of the frame that copied it has happened: its buffer may
+// go back (caller holds player->lock, or reads without it only to ask)
+static int slotCopyDone(const FrameSlot *slot)
+{
+   return slot->copied && slot->hasVp9 && haveDisplayHooks && (int32_t)(displayHooks.flipsDone() - slot->copiedFlip) >= 0;
 }
 
 // claims a free slot for the decode thread to fill; returns its index or -1 if the ring is full.
@@ -470,12 +572,24 @@ static int claimEmptySlot(VideoPlayer *player)
    lock(&player->lock);
    if (player->vp9) {
       releaseVp9Slots(player);
+      // (V3.1.1 Test 9) copy ahead: a slot whose picture is in the UI's copy holds no buffer - the ring counts those that
+      // still do (the decoder's pictures) against vp9Slots, and holds up to FRAME_SLOTS in all
       int inUse = 0;
-      for (int i = 0; i < FRAME_SLOTS; i++) if (player->slots[i].state != SLOT_EMPTY) inUse++;
+      for (int i = 0; i < FRAME_SLOTS; i++)
+         if (player->slots[i].state != SLOT_EMPTY &&
+             (player->vp9Copy != 2 || player->slots[i].hasVp9 || player->slots[i].state == SLOT_FILLING)) inUse++;
       if (inUse >= player->vp9Slots) { unlock(&player->lock); return -1; }   // (V3.1.0) 4K's ring is shorter
    }
    for (int i = 0; i < FRAME_SLOTS; i++)
-      if (player->slots[i].state == SLOT_EMPTY) { player->slots[i].state = SLOT_FILLING; player->slots[i].drawn = 0; found = i; break; }
+      if (player->slots[i].state == SLOT_EMPTY) {
+         player->slots[i].state = SLOT_FILLING;
+         player->slots[i].drawn = 0;
+         player->slots[i].copied = 0;   // (V3.1.1 Test 7)
+         player->slots[i].shownY = NULL;
+         player->slots[i].copySurface = -1;   // (V3.1.1 Test 9)
+         found = i;
+         break;
+      }
    unlock(&player->lock);
    return found;
 }
@@ -532,16 +646,48 @@ static uint32_t *vp9KeyLimit(const VideoPlayer *player)
    return player->vp9Is4k ? &vp9KeyFrameLimit4k : &vp9KeyFrameLimit;
 }
 
-// (V3.1.0 Test 4) the RSX's thresholds are 1440p's: 4K keeps those of the SPEs alone until it is measured with the RSX
-static int vp9RsxThresholds(const VideoPlayer *player)
+// (V3.1.1 Test 16) the bench's keys=all: 1440p's 2 MB key frames at 60 frames a second too (TEE VP9 0.4.6 reserves a big
+// frame's need, not its SPE's whole pool - does that keep 1440p60 in time?)
+static int vp9KeyAllRates;
+void setVideoVp9KeyAllRates(int on) { vp9KeyAllRates = on != 0; }
+
+// (V3.1.1 Test 27) the bench's ahead60: copy ahead at 4K above 40 frames a second too (2160p60 with the bench's 4k60) -
+// its 6 surfaces and FRAME_SLOTS slots hold about 100 ms there. Otherwise copies go up to 40 frames a second
+static int vp9Copy60;
+void setVideoVp9Copy60(int on) { vp9Copy60 = on != 0; }
+static int vp9CopyRateOk(const VideoPlayer *player)
 {
-   return player->vp9RsxOn && !player->vp9Lowered && !player->vp9Is4k;
+   return player->demuxer.frameDurationNs >= VP9_COPY_MIN_FRAME_NS || (vp9Copy60 && player->vp9Is4k);
+}
+
+// (V3.1.1 Test 15) the pictures go to the screen by copy ahead (isVideoFrameCopyWanted's rule: up to 40 frames a second)
+static int vp9CopiesAhead(const VideoPlayer *player)
+{
+   return player->vp9Copy == 2 && player->vp9 && haveDisplayHooks && vp9CopyRateOk(player);
+}
+
+// (V3.1.1 Test 13) ... and what holds for the setup TEE VP9 was opened with: 4K's 1.5 MB only with the decoder's own pools
+// on the SPEs alone (vp9Config is set by openVp9 before the first frame is fed)
+static uint32_t vp9KeyLimitNow(const VideoPlayer *player)
+{
+   uint32_t limit = *vp9KeyLimit(player);
+   const tvp9_config *c = &player->vp9Config;
+   if (player->vp9Is4k) {
+      // (Test 31) tasks 0 is the decoder's own 5
+      uint32_t cap = c->entropy_pool || c->records_pool ? VP9_KEY_FRAME_BYTES_4K_POOLS
+                   : c->tasks && c->tasks < 4 ? VP9_KEY_FRAME_BYTES_4K_3TASKS : VP9_KEY_FRAME_BYTES_4K;
+      if (limit > cap) limit = cap;
+   } else if ((c->entropy_pool || c->records_pool || (!vp9KeyAllRates && !vp9CopiesAhead(player))) &&
+              limit > VP9_KEY_FRAME_BYTES_SHORT) {
+      limit = VP9_KEY_FRAME_BYTES_SHORT;   // (V3.1.1 Test 14 / 15) 1440p's 2 MB only with the decoder's pools and copy ahead
+   }
+   return limit;
 }
 
 static void vp9Thresholds(const VideoPlayer *player, double *down, double *up)
 {
-   if (vp9RsxThresholds(player)) { *down = VP9_DOWN_BPS_RSX; *up = VP9_UP_BPS_RSX; }
-   else                          { *down = player->vp9DownBps; *up = player->vp9UpBps; }
+   *down = player->vp9DownBps;
+   *up = player->vp9UpBps;
 }
 
 // Mbit/s with one decimal, as two ints for the log (its printf has no floating point)
@@ -584,7 +730,7 @@ static int vp9ConsiderChange(VideoPlayer *player, const VideoAu *au)
    // cluster at that time, cued or not, and at once: each of the 1440p key frames above 500 KB of LHGughAkidk (9),
    // LXb3EKWsInQ (0) and the Elden Ring DLC (9 in its first 25 minutes) has a 1080p key frame at the same time.
    // (V3.1.0) 4K's key frames by 4K's limit, 1440p from its key frame at the same time
-   uint32_t keyLimit = *vp9KeyLimit(player);
+   uint32_t keyLimit = vp9KeyLimitNow(player);
    if (!player->vp9OnLow && au->keyframe && (uint32_t)au->size > keyLimit) {
       uint64_t from = pts > VP9_SAME_TIME_NS ? pts - VP9_SAME_TIME_NS : 0;
       uint64_t lowAt = seekMkvDemuxerToCluster(&player->lowDemuxer.container.mkv, from);
@@ -610,6 +756,14 @@ static int vp9ConsiderChange(VideoPlayer *player, const VideoAu *au)
       }
       // no 1080p cluster header could be read: 1440p goes on - should TEE VP9 stop on it, restartVp9OnLow takes over
    }
+   // (V3.1.1 Test 15) the key frames above 600 KB TEE VP9 gets (0.4.4 / 0.4.5: above 776 KB at 4K, 699 KB below, the whole
+   // pool - and they wait for the frames before them). (Test 16) The inter frames too: 0.4.6 gives every frame above that
+   // size * 27 / 4 of records on each entropy SPE, at most the whole pool (4K from 1553428 bytes, 1440p from 2097134), and
+   // the frame waits until that much is free
+   if (!player->vp9OnLow && (uint32_t)au->size > (600u << 10))
+      logInfo("[video-player] VP9: a%s frame of %d KB at %d.%03d s goes to TEE VP9 in %s (the key frame limit %d KB; above 699 KB, 776 at 4K, it waits until 6.75 times its size is free, at most the whole pool)\n",
+              au->keyframe ? " key" : "n inter", au->size >> 10,
+              (int)(pts / 1000000000ull), (int)(pts / 1000000ull % 1000), player->vp9HighName, (int)(keyLimit >> 10));
    // (V3.1.0 Test 5) the safety net's word at once: down at the lower stream's first key frame (a cluster) at or after this
    // block. Until Test 4 it waited for the upper stream's next cue (every ~5.5 s) and went from the lower stream's cue at or
    // after it - up to 11 s more of the picture behind, on top of the pictures already fed. No cluster header read: the cue
@@ -692,7 +846,7 @@ static int vp9ConsiderChange(VideoPlayer *player, const VideoAu *au)
            toLow ? player->vp9HighName : player->vp9LowName, toLow ? player->vp9LowName : player->vp9HighName,
            (int)(landed / 1000000000ull), (int)(landed / 1000000ull % 1000),
            player->vp9SwitchWhy, VP9_MBIT(player->vp9SwitchBps), VP9_MBIT(down), VP9_MBIT(up),
-           vp9RsxThresholds(player) ? ", the RSX's" : player->vp9Lowered ? ", lowered" : "");
+           player->vp9Lowered ? ", lowered" : "");
    return 1;
 }
 
@@ -729,11 +883,13 @@ static uint64_t vp9SeekTrack(VideoPlayer *player, uint64_t targetNs, int landAft
 static int feedVp9(VideoPlayer *player, int *startedAtKeyframe)
 {
    int fed = 0;
+   player->vp9FeedStop = 0;
    while (fed < 8 && player->running && player->seekRequestNs < 0 && !player->inputEnded) {
       if (!player->hasPendingAu) {
          uint64_t readStartUs = sys_time_get_system_time();
          int r = readVideoAu(player->vp9OnLow ? &player->lowDemuxer : &player->demuxer, &player->pendingAu);   // (Test 14)
          uint64_t readUs = sys_time_get_system_time() - readStartUs;
+         player->vp9FeedReadUs += readUs;   // (V3.1.1 Test 5) the feeder's time reading (the network's, mostly)
          if (readUs > 30000) logWarn("[video-player] reading the next VP9 block took %d ms\n", (int)(readUs / 1000));
          if (r < 0) return -1;
          if (r == 0) { player->inputEnded = 1; tvp9_end_of_stream(player->vp9); break; }
@@ -744,12 +900,21 @@ static int feedVp9(VideoPlayer *player, int *startedAtKeyframe)
       // (V3.1.0 Test 5) 4K beside 1440p, the picture running: the block waits while it lies more than VP9_AHEAD_NS ahead
       // of the clock - so a change down reaches the screen within that and the lower stream's next key frame. (Test 7) 1440p
       // beside 1080p too
-      if (player->hasLowDemuxer && !player->vp9OnLow && player->started && !player->paused) {
+      // (V3.1.1 Test 18) not after a refused block up to the next key frame: TEE VP9 drops those blocks, no picture
+      // comes, the sound waits for one and the clock stands - Test 17 waited so until the stall (5 s) took it for a stop
+      if (player->hasLowDemuxer && !player->vp9OnLow && player->started && !player->paused && !player->vp9AwaitKey) {
          uint64_t clock = presentationClockNs(player, sys_time_get_system_time());
-         if ((int64_t)player->pendingAu.pts > (int64_t)clock + VP9_AHEAD_NS) break;   // (fed later: hasPendingAu stays)
+         if ((int64_t)player->pendingAu.pts > (int64_t)clock + VP9_AHEAD_NS) {   // (fed later: hasPendingAu stays)
+            player->vp9FeedStop = 1;
+            break;
+         }
       }
       int result = tvp9_feed(player->vp9, player->pendingAu.data, (size_t)player->pendingAu.size, (int64_t)player->pendingAu.pts);
-      if (result == 0) break;            // the decoder has enough: retry this block later
+      if (result == 0) {                 // the decoder has enough: retry this block later
+         player->vp9FeedStop = 2;
+         player->vp9FullAtUs = sys_time_get_system_time();
+         break;
+      }
       if (result < 0) {
          // (V3.0.4) a decoder that stopped refuses every block: 12870 lines of it in one log (TEE, 2026-11-14). Fed no
          // more until a seek starts it over (it clears vp9FeedError).
@@ -759,12 +924,27 @@ static int feedVp9(VideoPlayer *player, int *startedAtKeyframe)
             player->vp9FeedError = 1;
             return fed;
          }
-         logWarn("[video-player] the VP9 decoder refused a block of %d bytes\n", player->pendingAu.size);
+         // (V3.1.1 Test 17) larger than half its input: TEE VP9 does not notice the gap - a hidden alt-ref missing, the
+         // pictures up to the next key frame would be wrong. The VP9 project's way: the decode thread flushes it as for a
+         // seek (vp9FlushAfterRefusal), and tvp9_feed drops every block up to the next key frame itself (1): the picture
+         // holds until there. Nothing is fed until the flush
+         logWarn("[video-player] the VP9 decoder refused a block of %d bytes at %d.%03d s (more than half its input): "
+                 "flushed, the picture holds up to the next key frame\n", player->pendingAu.size,
+                 (int)(player->pendingAu.pts / 1000000000ull), (int)(player->pendingAu.pts / 1000000ull % 1000));
+         player->hasPendingAu = 0;
+         player->vp9RefusedFlush = 1;
+         player->vp9AwaitKey = 1;   // (V3.1.1 Test 18)
+         return fed;
       }
+      if (result > 0 && player->pendingAu.keyframe) player->vp9AwaitKey = 0;   // (V3.1.1 Test 18) either stream's
       if (result > 0 && player->pendingAu.keyframe && !player->vp9OnLow) {   // (V3.0.4 Test 2) for restartVp9OnLow
          int at = player->vp9KeyCount++ % VP9_KEYS_KEPT;
          player->vp9Keys[at].pts = player->pendingAu.pts;
          player->vp9Keys[at].size = player->pendingAu.size;
+      }
+      if (result > 0) {   // (V3.1.1 Test 5) the rate of what is fed, for the 5 s line and the bench
+         player->vp9FedBytes += (uint64_t)player->pendingAu.size;
+         player->vp9FedPtsNs = (int64_t)player->pendingAu.pts;
       }
       player->hasPendingAu = 0;
       player->vp9Fed++;
@@ -781,6 +961,7 @@ static void vp9FeedThread(uint64_t arg)
    while (player->running) {
       if (player->vp9FeedPause) { player->vp9FeedParked = 1; __sync_synchronize(); sleepMs(1); continue; }
       player->vp9FeedParked = 0;
+      if (player->vp9RefusedFlush) { sleepMs(1); continue; }   // (V3.1.1 Test 17) until the decode thread has flushed
       // (V3.0.4 Test 2) no decoder: it did not open again after a stop (restartVp9OnLow) - the app builds the player anew
       if (player->inputEnded || player->vp9FeedError || player->seekRequestNs >= 0 || !player->vp9) { sleepMs(2); continue; }
       int fed = feedVp9(player, &player->vp9StartedAtKeyframe);
@@ -800,7 +981,14 @@ static void vp9FeedThread(uint64_t arg)
          }
          continue;
       }
-      if (fed == 0) sleepMs(2);          // the decoder is full: it is ahead
+      if (fed == 0) {                    // the decoder is full, or the next block lies too far ahead: it is ahead
+         // (V3.1.1 Test 5) ... by which of the two, for the 5 s line and the bench
+         uint64_t sleptUs = sys_time_get_system_time();
+         sleepMs(2);
+         sleptUs = sys_time_get_system_time() - sleptUs;
+         if (player->vp9FeedStop == 1) player->vp9FeedLeadUs += sleptUs;
+         else if (player->vp9FeedStop == 2) player->vp9FeedFullUs += sleptUs;
+      }
    }
    __sync_synchronize();
    player->vp9FeedExited = 1;
@@ -820,11 +1008,49 @@ static void vp9SkipLate(VideoPlayer *player)
 
 // VP9: the next picture into *pic (decode thread; the feeder fills the decoder meanwhile). 1 with a picture, 0 at the
 // end of the stream, -1 on an error. Waiting on a slow network is no error as long as blocks keep coming in.
+// (V3.1.1 Test 17) the feeder's word that TEE VP9 refused a block (decode thread): as a seek does it, the feeder parks,
+// the pictures not on screen go back (the two on screen stay up) and TEE VP9 flushes - the demuxer stays where it is,
+// and tvp9_feed drops what comes up to the next key frame
+static void vp9FlushAfterRefusal(VideoPlayer *player)
+{
+   player->vp9FeedParked = 0;
+   __sync_synchronize();
+   player->vp9FeedPause = 1;
+   __sync_synchronize();
+   while (player->vp9FeedActive && !player->vp9FeedParked && !player->vp9FeedExited && player->running) sleepMs(1);
+   if (player->running && player->vp9) {
+      int released = 0;
+      lock(&player->lock);
+      for (int i = 0; i < FRAME_SLOTS; i++) {
+         FrameSlot *slot = &player->slots[i];
+         if (slot->state != SLOT_READY && slot->state != SLOT_RELEASE) continue;
+         if (slot->hasVp9) tvp9_release_picture(player->vp9, &slot->vp9);
+         slot->hasVp9 = 0;
+         slot->state = SLOT_EMPTY;
+         released++;
+      }
+      unlock(&player->lock);
+      if (tvp9_flush(player->vp9) != 0) logError("[video-player] TEE VP9 flush failed: %s\n", tvp9_error(player->vp9));
+      player->vp9RatePictures = 0;
+      player->vp9KeyCount = 0;
+      logInfo("[video-player] VP9: flushed after the refused block (%d pictures not on screen given back)\n", released);
+   }
+   player->vp9RefusedFlush = 0;
+   __sync_synchronize();
+   player->vp9FeedPause = 0;
+}
+
 static int decodeNextVp9(VideoPlayer *player, tvp9_picture *pic)
 {
    int stalledMs = 0;
    uint32_t fedSeen = player->vp9Fed;
    while (stalledMs < VP9_STALL_MS && player->running && player->seekRequestNs < 0) {
+      if (player->vp9RefusedFlush) {   // (V3.1.1 Test 17)
+         vp9FlushAfterRefusal(player);
+         fedSeen = player->vp9Fed;
+         stalledMs = 0;
+         continue;
+      }
       vp9SkipLate(player);   // (V3.1.0) the clock as it moves, while it waits too
       int got = tvp9_get_picture(player->vp9, pic);
       if (got == 1) return 1;
@@ -838,9 +1064,11 @@ static int decodeNextVp9(VideoPlayer *player, tvp9_picture *pic)
       if (player->vp9Fed != fedSeen) { fedSeen = player->vp9Fed; stalledMs = 0; }
       // (V3.1.0 Test 3) a picture the screen let go of goes back while the decoder waits - it may be the buffer the next
       // picture needs (until Test 2 only claimEmptySlot handed them back, after the next picture had come out)
-      if (releaseByFlip(player)) {
+      // (V3.1.1 Test 7) ... and a picture the UI's copy shows, once the frame that copied it has flipped (copy mode)
+      if (releaseByFlip(player) || player->vp9Copy) {
          int any = 0;
-         for (int i = 0; i < FRAME_SLOTS; i++) if (player->slots[i].state == SLOT_RELEASE) any = 1;
+         for (int i = 0; i < FRAME_SLOTS; i++)
+            if ((player->slots[i].state == SLOT_RELEASE && releaseByFlip(player)) || slotCopyDone(&player->slots[i])) any = 1;
          if (any) { lock(&player->lock); releaseVp9Slots(player); unlock(&player->lock); }
       }
       sleepMs(1); stalledMs++;
@@ -853,67 +1081,87 @@ static int decodeNextVp9(VideoPlayer *player, tvp9_picture *pic)
    return 0;
 }
 
-// (V3.1.0 Test 4) TEE VP9's RSX part off for the rest of the run: later players open the decoder without it
-static void disableVp9RsxForSession(const char *why)
+// (V3.1.0 Test 3) the decoder's numbers into totals, for the bench (decode thread, word by word: a torn read costs nothing).
+// (V3.1.1 Test 5) With TEE VP9 0.4's wait reasons and the feeder's time. Integers only: this printf has no floating point,
+// and newlib's would keep memory for it in every decode thread that ends (the VP9 project's 3.82)
+static void copyVp9Numbers(VideoPlayer *player, const tvp9_stats *now)
 {
-   if (vp9RsxSessionOff) return;
-   vp9RsxSessionOff = 1;
-   logWarn("[video-player] TEE VP9's RSX part is off for the rest of this run: %s\n", why);
+   VideoPlayerCounters *t = &player->totals;
+   t->vp9Frames = now->frames;
+   t->vp9Pictures = now->pictures;
+   t->vp9Skipped = now->skipped;
+   t->vp9EntropyWaits = now->entropy_waits;
+   t->vp9RecordsWaits = now->records_waits;
+   t->vp9BusyFpsX10 = (int)(now->fps * 10.0);
+   t->vp9WaitBuffersMs = (int)now->wait_buffers_ms;
+   t->vp9WaitInputMs = (int)now->wait_input_ms;
+   t->vp9IdleMs = (int)now->idle_ms;
+   t->vp9BusyMs = (int)now->busy_ms;
+   t->vp9PpuMs = (int)now->ppu_ms;
+   t->vp9WaitTasksMs = (int)now->wait_tasks_ms;
+   t->vp9WaitPoolsMs = (int)now->wait_pools_ms;
+   t->vp9WaitRefsMs = (int)now->wait_refs_ms;
+   t->vp9BufferWaits = now->buffer_waits;
+   t->vp9RefsFreed = now->refs_freed;
+   t->vp9RefsLost = now->refs_lost;
+   t->vp9EntropyUs = (int)(now->entropy_ms * 1000.0);
+   t->vp9PixelUs = (int)(now->pixel_ms * 1000.0);
+   t->feedReadMs = (uint32_t)(player->vp9FeedReadUs / 1000);
+   t->feedLeadMs = (uint32_t)(player->vp9FeedLeadUs / 1000);
+   t->feedFullMs = (uint32_t)(player->vp9FeedFullUs / 1000);
+   t->feedKB = (uint32_t)(player->vp9FedBytes >> 10);
+   t->feedPtsMs = player->vp9FedPtsNs > 0 ? (uint32_t)(player->vp9FedPtsNs / 1000000) : 0;
 }
 
-// ... a decoder with it opened anew (or closed): none of its pictures drawn, nor its thresholds used, until the latch trusts it
-static void vp9RsxLatchReset(VideoPlayer *player)
-{
-   lock(&player->lock);
-   player->vp9RsxTrusted = 0;
-   player->vp9RsxOn = 0;
-   unlock(&player->lock);
-   player->vp9RsxUntrusted = 0;
-   player->vp9RsxShown = 0;
-   player->vp9RsxMemLogged = 0;
-}
+// (V3.1.1 Test 5) kbit/s of the media fed between two counts: its KB against the time its time stamps moved (0: not known)
+static unsigned vp9MediaKbps(uint32_t kb, uint32_t ptsMs) { return ptsMs ? (unsigned)((uint64_t)kb * 8192u / ptsMs) : 0; }
 
-// ... after tvp9_close of a decoder with it: one less, and the crash marker goes if it was set
-static void vp9RsxClosed(VideoPlayer *player)
+// (V3.1.1 Test 5) every 5 s, for M4.2 / M4.8 of the VP9 project: where the decoder's time went in the window (no free
+// picture buffer - the player holds them -, no input, no job), the pictures the player held, the feeder's time (reading,
+// the lead ahead of the clock, the decoder full), the newest picture against the clock and what the screen showed
+static void vp9WindowLine(VideoPlayer *player, const tvp9_picture *pic, uint64_t nowUs)
 {
-   (void)__sync_fetch_and_sub(&vp9RsxLive, 1);
-   if (player->vp9RsxTrusted && displayHooks.rsxActive) displayHooks.rsxActive(0);
-   vp9RsxLatchReset(player);
-}
-
-// ... the trust latch, after each picture until it trusts the decoder (decode thread, no lock held). Its pictures are drawn
-// only once the RSX part predicts (rsx_frames > 0 counts only frames that got an RSX slot) and the block has mapped the
-// picture block for the RSX: the first key frame's set-up maps it (rsx_mc_init), and a set-up run again would unmap it under
-// a picture being drawn - a started RSX part never runs it again. 1: go on; 0: VP9_RSX_TRUST_PICTURES pictures and it did
-// not start - the player fails, and play.c builds it anew without the RSX part
-static int vp9RsxTrust(VideoPlayer *player)
-{
+   if (!player->vp9WindowUs) {
+      player->vp9WindowUs = nowUs;
+      player->vp9WindowBase = player->totals;
+      player->vp9WindowHeldMax = 0;
+      player->vp9WindowAheadMinNs = INT64_MAX;
+      return;
+   }
+   // (V3.1.1 Test 13) each picture against the clock as it comes: TEE VP9 0.4.4's key frames above 776 KB wait for the
+   // empty pool (the VP9 project's test app, in time with the picture: the latest forest picture 33 - 38 ms late, 26 before)
+   // (only once the picture runs: before, the clock has no base yet - Test 13's first windows showed -62 800 s)
+   int64_t aheadNs = pic->pts - (int64_t)presentationClockNs(player, nowUs);
+   if (player->started && !player->paused && aheadNs < player->vp9WindowAheadMinNs) player->vp9WindowAheadMinNs = aheadNs;
+   if (nowUs - player->vp9WindowUs < 5000000ull) return;
    tvp9_stats stats;
    tvp9_get_stats(player->vp9, &stats);
-   if (!player->vp9RsxMemLogged) {
-      sys_memory_info_t memory;
-      player->vp9RsxMemLogged = 1;
-      if (sys_memory_get_user_memory_size(&memory) == CELL_OK)
-         logInfo("[video-player] user memory at TEE VP9's first picture with rsx = 1: %u MB free of %u MB (heap not counted)\n",
-                 (unsigned)(memory.available_user_memory >> 20), (unsigned)(memory.total_user_memory >> 20));
-   }
-   int mapped = displayHooks.isMapped && displayHooks.isMapped(player->vp9Memory);
-   if (stats.rsx_frames > 0 && mapped) {
-      lock(&player->lock);
-      player->vp9RsxTrusted = 1;
-      player->vp9RsxOn = 1;
-      unlock(&player->lock);
-      vp9RsxRingTaken = 1;
-      if (displayHooks.rsxActive) displayHooks.rsxActive(1);   // the crash marker: a run that ends now, the next goes without
-      logInfo("[video-player] TEE VP9: RSX part predicts (rsx_frames %d after %d pictures) - its pictures are drawn from here on\n",
-              stats.rsx_frames, player->vp9RsxUntrusted + 1);
-      return 1;
-   }
-   if (++player->vp9RsxUntrusted < VP9_RSX_TRUST_PICTURES) return 1;
-   logWarn("[video-player] TEE VP9: %d pictures and its RSX part did not predict (rsx_frames %d, the pictures %smapped) - the "
-           "player is built anew without it\n", player->vp9RsxUntrusted, stats.rsx_frames, mapped ? "" : "not ");
-   disableVp9RsxForSession("its RSX part did not start");
-   return 0;
+   copyVp9Numbers(player, &stats);
+   const VideoPlayerCounters *n = &player->totals, *b = &player->vp9WindowBase;
+   // a number that went back started again (TEE VP9 opened anew): the window has its new count
+#define VP9_WINDOW(field) ((n->field) >= (b->field) ? (unsigned)((n->field) - (b->field)) : (unsigned)(n->field))
+   unsigned samples = VP9_WINDOW(heldSamples), heldX10 = samples ? VP9_WINDOW(heldSum) * 10u / samples : 0;
+   logInfo("[video-player] TEE VP9 window of %u ms in %s: %u frames, %u pictures, %u left out | waits: buffers %u, input %u, "
+           "idle %u ms (busy %u, ppu %u, tasks %u, pools %u, refs %u); %u frames waited for a buffer | held %u.%u on average, "
+           "%d at most, %d slots, %u copied (%u ahead, %u back early) | feeder: reading %u, lead %u, decoder full %u ms, "
+           "the media fed "
+           "%u kbit/s | the newest "
+           "picture %d ms %s the clock (the least %d ms) | shown %u, late %u, repeats %u, starved %u\n",
+           (unsigned)((nowUs - player->vp9WindowUs) / 1000), !player->hasLowDemuxer || !player->vp9OnLow ? player->vp9HighName :
+           player->vp9LowName, VP9_WINDOW(vp9Frames), VP9_WINDOW(vp9Pictures), VP9_WINDOW(vp9Skipped),
+           VP9_WINDOW(vp9WaitBuffersMs), VP9_WINDOW(vp9WaitInputMs), VP9_WINDOW(vp9IdleMs), VP9_WINDOW(vp9BusyMs),
+           VP9_WINDOW(vp9PpuMs), VP9_WINDOW(vp9WaitTasksMs), VP9_WINDOW(vp9WaitPoolsMs), VP9_WINDOW(vp9WaitRefsMs),
+           VP9_WINDOW(vp9BufferWaits), heldX10 / 10, heldX10 % 10, player->vp9WindowHeldMax, player->vp9Slots,
+           VP9_WINDOW(copies), VP9_WINDOW(copiesAhead), VP9_WINDOW(copyReleases),
+           VP9_WINDOW(feedReadMs), VP9_WINDOW(feedLeadMs), VP9_WINDOW(feedFullMs),
+           vp9MediaKbps(VP9_WINDOW(feedKB), VP9_WINDOW(feedPtsMs)), (int)((aheadNs < 0 ? -aheadNs : aheadNs) / 1000000), aheadNs < 0 ? "behind" : "ahead of",
+           (int)((player->vp9WindowAheadMinNs == INT64_MAX ? aheadNs : player->vp9WindowAheadMinNs) / 1000000), VP9_WINDOW(shown),
+           VP9_WINDOW(late), VP9_WINDOW(repeats), VP9_WINDOW(starved));
+#undef VP9_WINDOW
+   player->vp9WindowBase = player->totals;
+   player->vp9WindowUs = nowUs;
+   player->vp9WindowHeldMax = 0;
+   player->vp9WindowAheadMinNs = INT64_MAX;
 }
 
 // VP9, after each picture (decode thread): the decoder's numbers to the log every 10 s, and - for a WebM whose
@@ -921,36 +1169,33 @@ static int vp9RsxTrust(VideoPlayer *player)
 static void afterVp9Picture(VideoPlayer *player, const tvp9_picture *pic)
 {
    uint64_t nowUs = sys_time_get_system_time();
-   // (V3.1.0 Test 3) the decoder's numbers for the bench, about once a second (word by word: a torn read costs nothing)
+   // (V3.1.1 Test 5) the decoder's pictures the player holds now, this one with them (decode thread: it alone gives them back)
+   int held = 0;
+   for (int i = 0; i < FRAME_SLOTS; i++) held += player->slots[i].hasVp9 != 0;
+   player->totals.heldSum += (uint32_t)held;
+   player->totals.heldSamples++;
+   if ((uint32_t)held > player->totals.heldMax) player->totals.heldMax = (uint32_t)held;
+   if (held > player->vp9WindowHeldMax) player->vp9WindowHeldMax = held;
+   // (V3.1.0 Test 3) the decoder's numbers for the bench, about once a second
    if (nowUs - player->vp9CountersUs >= 1000000ull) {
       player->vp9CountersUs = nowUs;
       tvp9_stats now;
       tvp9_get_stats(player->vp9, &now);
-      player->totals.vp9Frames = now.frames;
-      player->totals.vp9Pictures = now.pictures;
-      player->totals.vp9Skipped = now.skipped;
-      player->totals.vp9RsxFrames = now.rsx_frames;
-      player->totals.vp9EntropyWaits = now.entropy_waits;
-      player->totals.vp9RecordsWaits = now.records_waits;
-      player->totals.vp9BusyFpsX10 = (int)(now.fps * 10.0);
+      copyVp9Numbers(player, &now);
    }
+   vp9WindowLine(player, pic, nowUs);
    if (!player->vp9StatsUs) player->vp9StatsUs = nowUs;
    else if (nowUs - player->vp9StatsUs >= 10000000ull) {
       player->vp9StatsUs = nowUs;
       tvp9_stats stats;
       tvp9_get_stats(player->vp9, &stats);
       // integers only: this printf has no floating point
-      if (stats.rsx_frames > player->vp9RsxFrames) player->vp9RsxOn = 1;   // (Test 14) the RSX part predicts
-      // (V3.1.0 Test 4) ... and no more: frames grew and rsx_frames did not - the block gave the RSX up (or found it no faster)
-      else if (player->vp9RsxOn && stats.frames > player->vp9FramesAtStats) player->vp9RsxOn = 0;
-      player->vp9RsxFrames = stats.rsx_frames;
-      player->vp9FramesAtStats = stats.frames;
       // (V3.1.0) the frames 0.3.2 left out, and those that waited for room in its pools of records (0.3.1)
       logInfo("[video-player] TEE VP9: %d frames, %d pictures, %d.%d pictures/s while busy, entropy %d us, pixel %d us a frame, "
-              "%s %s, rsx_frames %d, %d left out, %d + %d waited for room\n", stats.frames, stats.pictures, (int)stats.fps,
+              "%s %s, %d left out, %d + %d waited for room\n", stats.frames, stats.pictures, (int)stats.fps,
               (int)(stats.fps * 10.0) % 10, (int)(stats.entropy_ms * 1000.0), (int)(stats.pixel_ms * 1000.0),
               !player->hasLowDemuxer ? "one stream" : "on", !player->hasLowDemuxer ? "" : player->vp9OnLow ?
-              player->vp9LowName : player->vp9HighName, stats.rsx_frames, stats.skipped, stats.entropy_waits,
+              player->vp9LowName : player->vp9HighName, stats.skipped, stats.entropy_waits,
               stats.records_waits);
    }
    // (V3.1.0 Test 8) the start probe, logged only for now: the decoder's numbers after its first 8, 16 and 32 frames since
@@ -1154,7 +1399,7 @@ static int restartVp9OnLow(VideoPlayer *player)
    logWarn("[video-player] TEE VP9 stopped in %s (%s), on %s: opened anew, on in %s from %d.%03d s, the sound "
            "running on%s (key frames above %d KB go in %s)\n", player->vp9HighName, why,
            keyBytes ? "a key frame" : "a frame", player->vp9LowName, (int)(at / 1000000000ull),
-           (int)(at / 1000000ull % 1000), player->vp9Restarts > 1 ? " - again" : "", (int)(*keyLimit >> 10),
+           (int)(at / 1000000ull % 1000), player->vp9Restarts > 1 ? " - again" : "", (int)(vp9KeyLimitNow(player) >> 10),
            player->vp9LowName);
    if (keyBytes)
       logInfo("[video-player] the key frame at %d.%03d s: %d KB\n", (int)(keyPts / 1000000000ull),
@@ -1188,18 +1433,7 @@ static int restartVp9OnLow(VideoPlayer *player)
    } else {
       sleepMs(40);
    }
-   // (V3.1.0 Test 4) with the RSX part, tvp9_close unmaps the picture block, the prediction surfaces and the vertex ring - and
-   // an unmap wants the RSX idle (libgcm reference, cellGcmUnmapEaIoAddress): the screen pauses (the UI writes no commands)
-   // and the RSX is drained first, and drawing goes on right after the close. The new decoder has the same configuration,
-   // the RSX part again, its pictures drawn once the latch trusts it
-   int rsx = player->vp9Rsx, paused = rsx && displayHooks.pause && displayHooks.resume;
-   if (rsx) logInfo("[video-player] the restart with the RSX part: the RSX drained first\n");
-   if (paused) displayHooks.pause(VP9_RSX_PAUSE_US);
-   if (rsx) logInfo("[video-player] ... drained; tvp9_close\n");
    tvp9_close(player->vp9);
-   if (rsx) logInfo("[video-player] ... TEE VP9 closed; tvp9_open\n");
-   if (paused) displayHooks.resume();
-   if (rsx) vp9RsxClosed(player);
    char err[160];
    err[0] = 0;
    player->vp9 = tvp9_open(&player->vp9Config, err, sizeof err);
@@ -1214,10 +1448,6 @@ static int restartVp9OnLow(VideoPlayer *player)
       player->vp9FeedPause = 0;   // (it waits: no decoder)
       return 0;
    }
-   if (rsx) {
-      (void)__sync_fetch_and_add(&vp9RsxLive, 1);
-      vp9RsxLatchReset(player);
-   }
    uint64_t landed = walked ? at : seekVideoDemuxer(&player->lowDemuxer, at, 0);
    player->vp9OnLow = 1;
    player->vp9LastSwitchNs = landed;
@@ -1231,8 +1461,6 @@ static int restartVp9OnLow(VideoPlayer *player)
    player->vp9StartedAtKeyframe = 0;
    player->vp9RatePictures = 0;
    player->vp9StatsUs = 0;
-   player->vp9RsxFrames = 0;
-   player->vp9FramesAtStats = 0;   // (V3.1.0 Test 4)
    player->vp9LastPts = (int64_t)landed - 1;
    vp9SkipLate(player);   // (V3.1.0) the new decoder leaves out what is late from its first frame on
    __sync_synchronize();
@@ -1326,6 +1554,7 @@ static void performSeek(VideoPlayer *player)
    player->audioClockValid = 0;
    player->audioHeld = 0;                // (V3.0.0) the pre-roll below holds and releases the sound itself
    player->audioWaitStartUs = 0;         // fresh pre-roll: each seek gets the full window to wait for audio,
+   player->vp9PrerollInputUs = 0;        // (V3.1.1 Test 7) ... and for VP9 input fed ahead,
                                          // else a stale timer trips instantly and video starts on the wall clock
    player->statsSecondUs = 0;            // the stutter statistics start over with the new position
    player->statsShown = player->statsLate = player->statsRepeats = player->statsStarved = player->statsMissed = 0;
@@ -1391,7 +1620,6 @@ static void decodeThread(uint64_t arg)
 
       int width, height; uint64_t pts;
       int got;
-      int rsxFailOver = 0;   // (V3.1.0 Test 4) the RSX part did not start: the player fails, play.c builds it anew without it
       if (player->vp9) {
          tvp9_picture *pic = &player->slots[slot].vp9;
          got = decodeNextVp9(player, pic);
@@ -1400,22 +1628,13 @@ static void decodeThread(uint64_t arg)
             player->slots[slot].hasVp9 = 1;   // published with SLOT_READY under the lock below
             afterVp9Picture(player, pic);
             player->vp9LastPts = (int64_t)pts;   // (V3.0.4 Test 2)
-            if (player->vp9Rsx && !player->vp9RsxTrusted && !vp9RsxTrust(player)) {   // (V3.1.0 Test 4)
-               tvp9_release_picture(player->vp9, pic);
-               player->slots[slot].hasVp9 = 0;
-               got = -1;
-               rsxFailOver = 1;
-            } else if (player->vp9Rsx && player->vp9RsxTrusted && ++player->vp9RsxShown == 30 &&
-                       strcmp(vp9RsxTest, "brake-after-30") == 0 && displayHooks.brake) {
-               displayHooks.brake("TEST: rsx-test=brake-after-30");   // (the block's next row finds no room: it gives up)
-            }
          }
       } else {
          got = player->decoder ? decodeNextFrame(player, player->slots[slot].yuv, &width, &height, &pts, &startedAtKeyframe) : -1;
       }
       // (V3.0.4 Test 2) TEE VP9 stopped in 1440p: opened anew, on in 1080p (it empties every slot, this one too)
-      if (got < 0 && !rsxFailOver && player->vp9 && player->running && player->seekRequestNs < 0 && restartVp9OnLow(player)) continue;
-      if (got < 0 && !rsxFailOver && player->running && player->seekRequestNs < 0 && recoverDecoder(player, &startedAtKeyframe)) {
+      if (got < 0 && player->vp9 && player->running && player->seekRequestNs < 0 && restartVp9OnLow(player)) continue;
+      if (got < 0 && player->running && player->seekRequestNs < 0 && recoverDecoder(player, &startedAtKeyframe)) {
          lock(&player->lock);
          player->slots[slot].state = SLOT_EMPTY;
          unlock(&player->lock);
@@ -1443,7 +1662,6 @@ static void decodeThread(uint64_t arg)
          if (player->seekRequestNs < 0) {
             player->ended = 1;
             if (got < 0) player->failed = 1;   // (V3.0.4) an error, not the end: hasVideoPlayerFailed
-            if (rsxFailOver) player->failedOnRsx = 1;   // (V3.1.0 Test 4) ... didVideoPlayerFailOnRsx
          }
          unlock(&player->lock);
          // idle at end of stream (or after a hard error) until a seek restarts decode
@@ -1719,8 +1937,10 @@ static void checkVp9LowTrack(VideoPlayer *player)
       int k = vp9CueAtOrBefore(h, l->cues[i].timeNs);
       if (k >= 0 && h->cues[k].timeNs == l->cues[i].timeNs) same++;
    }
-   player->vp9DownBps = player->vp9Is4k ? VP9_DOWN_BPS_4K : VP9_DOWN_BPS_SPE;   // (V3.1.0) 4K's own
-   player->vp9UpBps = player->vp9Is4k ? VP9_UP_BPS_4K : VP9_UP_BPS_SPE;
+   // (V3.1.0) 4K's own - (V3.1.1 Test 12) higher with copy ahead
+   int fourKAhead = player->vp9Is4k && player->vp9Copy == 2;
+   player->vp9DownBps = !player->vp9Is4k ? VP9_DOWN_BPS_SPE : fourKAhead ? VP9_DOWN_BPS_4K_AHEAD : VP9_DOWN_BPS_4K;
+   player->vp9UpBps = !player->vp9Is4k ? VP9_UP_BPS_SPE : fourKAhead ? VP9_UP_BPS_4K_AHEAD : VP9_UP_BPS_4K;
    logInfo("[video-player] VP9 %dx%d beside %dx%d: %d and %d cues, %d of the first %d key frames at the same times\n",
            low->width, low->height, high->width, high->height, l->cueCount, h->cueCount, same, n);
 }
@@ -1776,10 +1996,53 @@ void setVideoDisplayHooks(const VideoDisplayHooks *hooks)
 }
 void setVideoDisplaySync(int byFlips) { syncByFlips = byFlips ? 1 : 0; }
 void setVideoVp9ReleaseEarly(int early) { releaseEarly = early ? 1 : 0; }
-// (V3.1.0 Test 4) see video-player.h
-void setVideoVp9Rsx(int mode) { vp9RsxMode = mode == 1 || mode == 2 ? mode : 0; }
-void setVideoVp9RsxTest(const char *test) { vp9RsxTest = test ? test : ""; }
-int didVideoPlayerFailOnRsx(const VideoPlayer *player) { return player && player->failedOnRsx; }
+
+// (V3.1.1 Test 7) copy mode, the VP9 project's M4.2 - see video-player.h. At 4K30 on a 60 Hz screen a picture was drawn
+// from the decoder's buffer at two presents and went back after the second one's flip: with the one on screen, the one
+// leaving it and the next one ready the player held all three of 4K's slots, and the decoder (8 buffers, 3 - 4 of them
+// references) waited for a free one 80 % of the time while the picture stood at the clock - the first Norway film and the
+// forest showed about 40 of 900 pictures late (Test 5). Copied in the frame that shows it first, the picture goes back
+// after that frame's flip: a vblank sooner, and the slot it leaves holds no buffer for the rest of its time on screen
+void setVideoVp9Copy(int mode) { vp9CopyMode = mode == 2 ? 2 : mode ? 1 : 0; }   // (Test 9) 2: ahead
+void setVideoVp9Nine(int on) { vp9Nine = on ? 1 : 0; }   // (V3.1.1 Test 7) see VP9_SETUP_4K_NINE
+void setVideoVp9HighThreads(int level) { vp9HighThreads = level == 2 ? 2 : level ? 1 : 0; }   // ... and vp9HighThreads
+
+// (V3.1.1 Test 9) copy ahead: with the copy the player held 2.9 of 4K's 8 buffers on average on TEE's console (Test 8) -
+// the ring's two ready pictures wait in theirs until they are due, 33 - 66 ms at 30 fps -, the decoder waited for a buffer
+// 83 % of the time, and its newest picture stood 55 ms ahead of the clock: at the first Norway film 16 - 18 of 900 pictures
+// were not ready in time, in bursts of 3 - 6 every 5 - 10 s. The VRAM has 220 MB free. Copied at the first present after
+// it came, a picture gives its buffer back about 25 ms after it came, the ring holds up to FRAME_SLOTS pictures (only
+// those still in a buffer count against vp9Slots), and the cushion grows from about 2 pictures to about 6 without a byte
+// of the decoder's memory
+int isVideoFrameCopyWanted(VideoPlayer *player)
+{
+   if (!player || !player->vp9Copy || !player->vp9 || !haveDisplayHooks || !vp9CopyRateOk(player)) return 0;
+   return player->vp9Copy;
+}
+
+void markVideoFrameCopied(VideoPlayer *player, uint64_t pts, int surface)
+{
+   if (!player || !haveDisplayHooks) return;
+   lock(&player->lock);
+   // the picture the copy was made of - the one on screen, or (Test 9) a ready one copied ahead: a seek or a restart of the
+   // decoder between the layout and now put another one there
+   int idx = player->displayIndex;
+   if (idx < 0 || player->slots[idx].pts != pts) {
+      idx = -1;
+      for (int i = 0; i < FRAME_SLOTS; i++)
+         if (player->slots[i].state == SLOT_READY && player->slots[i].pts == pts) { idx = i; break; }
+   }
+   if (idx >= 0 && player->slots[idx].hasVp9 && !player->slots[idx].copied) {
+      FrameSlot *slot = &player->slots[idx];
+      slot->shownY = slot->vp9.y;
+      slot->copiedFlip = displayHooks.nextFlipId();   // the frame being drawn: its flip comes after the copy
+      slot->copied = 1;
+      slot->copySurface = surface;   // (Test 9)
+      player->totals.copies++;
+      if (slot->state == SLOT_READY) player->totals.copiesAhead++;
+   }
+   unlock(&player->lock);
+}
 
 void getVideoPlayerCounters(VideoPlayer *player, VideoPlayerCounters *counters)
 {
@@ -1798,6 +2061,18 @@ void getVideoPlayerCounters(VideoPlayer *player, VideoPlayerCounters *counters)
 }
 
 int isVideoVp9(const VideoPlayer *player) { return player && player->vp9; }
+
+// (V3.1.1 Test 5) see video-player.h. The last block fed against the clock: what the decoder holds undecoded and decoded,
+// not shown yet (UI thread; the feeder's two words are read once each - a stale one is a block off)
+int getVideoInputAheadMs(VideoPlayer *player, int *full)
+{
+   if (full) *full = 0;
+   if (!player || !player->vp9 || !player->started || player->seekRequestNs >= 0) return -1;
+   uint64_t nowUs = sys_time_get_system_time(), fullAt = player->vp9FullAtUs;
+   int64_t ahead = player->vp9FedPtsNs - (int64_t)presentationClockNs(player, nowUs);
+   if (full) *full = fullAt && nowUs - fullAt < 250000ull;
+   return ahead > 0 ? (int)(ahead / 1000000) : 0;
+}
 int isAudioOpus(const VideoPlayer *player) { return player && player->opus; }
 // (V3.0.4 Test 2) by the picture on screen: the feeder reads seconds ahead of it, so its stream (vp9OnLow) told R3's
 // panel "1440p" while 1080p still played
@@ -1815,107 +2090,15 @@ static void logVp9Line(const char *line) { logInfo("[tee-vp9] %s\n", line); }
 static const char *vp9SoundWord(const VideoPlayer *player)
 {
    return player->hasAudioDemuxer && player->audioDemuxer.isOpus ? ", Opus sound on the PPU"
-          : vp9Spes == 6 ? ", no sound (AAC needs an SPE)" : ", AAC sound";
+          : player->vp9SpesUsed == 6 ? ", no sound (AAC needs an SPE)" : ", AAC sound";
 }
 
-// (V3.1.0 Test 4) the picture block back: to the UI's allocator, which mapped it - or, rsx = 1 (the block mapped it and
-// tvp9_close unmapped it), to the heap
+// (V3.1.0 Test 4) the picture block back to the UI's allocator, which mapped it
 static void freeVp9Memory(VideoPlayer *player)
 {
    if (!player->vp9Memory) return;
-   if (player->vp9MemoryAppMapped) player->freeFrame(player->vp9Memory);
-   else free(player->vp9Memory);
+   player->freeFrame(player->vp9Memory);
    player->vp9Memory = 0;
-}
-
-// (V3.1.0 Test 4) TEE VP9 with its RSX part for this stream? vp9-rsx= asks for it, the display shares the RSX (not given up,
-// no crash marker found), no other decoder has it, the run has not turned it off - and 4K only with vp9-rsx=on
-static int vp9RsxWanted(const VideoPlayer *player)
-{
-   static int unsharedLogged;
-   if (!vp9RsxMode || vp9RsxSessionOff || vp9RsxLive != 0 || (vp9RsxMode == 1 && player->vp9Is4k)) return 0;
-   if (!haveDisplayHooks || !displayHooks.rsxAllowed || !displayHooks.isMapped || !displayHooks.pause || !displayHooks.resume ||
-       !displayHooks.rsxAllowed()) {
-      if (!unsharedLogged) {
-         unsharedLogged = 1;
-         logWarn("[video-player] vp9-rsx: the display does not share the RSX (gfx-share off, the RSX part given up, or the last "
-                 "run ended while it predicted) - TEE VP9 on the SPEs alone\n");
-      }
-      return 0;
-   }
-   return 1;
-}
-
-// ... the gate after an open with it: what the RSX part takes at the first key frame - the 3 MB vertex ring (once a run; the
-// block keeps it), 1 MB of rows a slot (3 up to 2560 x 1472, 2 above), about 1 MB of rectangle lists - has to leave
-// VP9_RSX_FREE_MB free, or the SPU groups run short of the system's memory (0x80010004 in the VP9 project's tests)
-static int vp9RsxMemoryLeft(const VideoPlayer *player, int *freeMb)
-{
-   sys_memory_info_t memory;
-   *freeMb = -1;
-   if (sys_memory_get_user_memory_size(&memory) != CELL_OK) return 0;
-   int needMb = VP9_RSX_FREE_MB + (vp9RsxRingTaken ? 0 : 3) + (player->vp9Is4k ? 2 : 3) + 1;
-   *freeMb = (int)(memory.available_user_memory >> 20);
-   return *freeMb >= needMb;
-}
-
-// ... the open: the RSX setups, the picture block in memory of its own that the app never maps (the block maps it at the
-// first key frame and unmaps it in tvp9_close), the gate. None fits: the prediction surfaces tvp9_open took (17 - 24 MB) go
-// back for the setups without the RSX part. 1: open, *config what it was opened with
-static int openVp9Rsx(VideoPlayer *player, tvp9_config *config, char *err, int errLen)
-{
-   const Vp9Setup *setups = player->vp9Is4k ? VP9_SETUPS_4K_RSX : VP9_SETUPS_RSX;
-   unsigned setupCount = player->vp9Is4k ? sizeof VP9_SETUPS_4K_RSX / sizeof VP9_SETUPS_4K_RSX[0]
-                                         : sizeof VP9_SETUPS_RSX / sizeof VP9_SETUPS_RSX[0];
-   for (unsigned setup = 0; setup < setupCount; setup++) {
-      tvp9_config c = *config;
-      c.rsx = 1;
-      c.pictures = setups[setup].pictures;
-      c.tasks = setups[setup].tasks;
-      c.input_bytes = setups[setup].inputMb << 20;
-      c.entropy_pool = setups[setup].entropyPoolMb << 20;
-      c.records_pool = setups[setup].recordsPoolMb << 20;
-      size_t bytes = tvp9_picture_memory_size(&c);
-      void *memory = memalign(1024 * 1024, bytes);
-      if (!memory) {
-         snprintf(err, (size_t)errLen, "no 1 MB aligned block of %d MB for %d pictures", (int)(bytes >> 20), c.pictures);
-         continue;
-      }
-      c.picture_memory = memory;
-      c.picture_memory_bytes = bytes;
-      if (strcmp(vp9RsxTest, "stall-3000") == 0) rsx_mc_test_inject(0, VP9_RSX_STALL_ROWS, 3000);   // (its next run)
-      tvp9 *decoder = tvp9_open(&c, err, errLen);
-      if (!decoder) {
-         logWarn("[video-player] TEE VP9 with the RSX part did not open with %d pictures, %d tasks and %d MB input: %s\n",
-                 c.pictures, c.tasks ? c.tasks : 5, (int)(c.input_bytes >> 20), err);
-         free(memory);
-         continue;
-      }
-      int freeMb;
-      if (!vp9RsxMemoryLeft(player, &freeMb)) {
-         tvp9_close(decoder);   // (nothing of its RSX part is set up before the first key frame: no pause, nothing unmapped)
-         free(memory);
-         snprintf(err, (size_t)errLen, "%d MB free with %d pictures and %d MB input, short of what its RSX part takes", freeMb,
-                  c.pictures, (int)(c.input_bytes >> 20));
-         logWarn("[video-player] TEE VP9 with the RSX part: %s\n", err);
-         continue;
-      }
-      player->vp9 = decoder;
-      player->vp9Memory = memory;
-      player->vp9MemoryAppMapped = 0;
-      player->vp9Rsx = 1;
-      (void)__sync_fetch_and_add(&vp9RsxLive, 1);
-      vp9RsxLatchReset(player);
-      *config = c;
-      logInfo("[video-player] TEE VP9 %s: %dx%d stream, %d + %d SPEs, %d pictures, %d tasks, %d MB input (%d MB + %d MB)%s, "
-              "with the RSX part (rsx = 1; %d MB free)\n", TEE_VP9_VERSION, player->demuxer.width, player->demuxer.height,
-              c.entropy_spes, c.pixel_spes, c.pictures, c.tasks ? c.tasks : 5, (int)(c.input_bytes >> 20), (int)(bytes >> 20),
-              (int)(tvp9_memory_size(&c) >> 20), vp9SoundWord(player), freeMb);
-      return 1;
-   }
-   if (vp9RsxLive == 0) rsx_mc_drop_prealloc();   // (rsx_mc.c does it only while nothing of it is set up)
-   logWarn("[video-player] TEE VP9 with the RSX part does not fit (%s) - without it\n", err);
-   return 0;
 }
 
 // VP9: opens the TEE VP9 building block for the stream (createVideoPlayerSplit, before the decode thread). Its
@@ -1927,7 +2110,11 @@ static int openVp9(VideoPlayer *player, VideoFrameAllocFn allocFrame)
    tvp9_config config;
    tvp9_default(&config);
    config.log = logVp9Line;
-   if (vp9Spes == 5) { config.entropy_spes = 1; config.pixel_spes = 4; }
+   // (V3.1.1 Test 5) TEE VP9 0.4 refuses 1 entropy SPE above 2560 x 1472 (that SPE has 5 MB for a frame's records, a 4K key
+   // frame needs up to 7 MB - 0.3.2 stopped at the first one): 4K always on 2 + 4, and AAC has no SPE then either
+   player->vp9SpesUsed = vp9Spes == 5 && !player->vp9Is4k ? 5 : 6;
+   if (player->vp9SpesUsed == 5) { config.entropy_spes = 1; config.pixel_spes = 4; }
+   else if (vp9Spes == 5) logInfo("[video-player] vp9-spes=5 is for up to 1440p: 4K on 2 + 4 SPEs\n");
    // buffers for the stream's size, not the module's 2560 x 1440 default: a 1080p stream needs less memory.
    // (V3.1.0) A 4K stream (TEE VP9 0.3.0: up to 4096 x 2304) gets buffers as large as it is - and its 1440p stream
    // beside it fits them
@@ -1938,29 +2125,35 @@ static int openVp9(VideoPlayer *player, VideoFrameAllocFn allocFrame)
       config.max_height = player->demuxer.height;
       setups = VP9_SETUPS_4K;
       setupCount = sizeof VP9_SETUPS_4K / sizeof VP9_SETUPS_4K[0];
+      if (player->demuxer.frameDurationNs && player->demuxer.frameDurationNs < VP9_COPY_MIN_FRAME_NS) {   // (Test 25)
+         setups = VP9_SETUPS_4K60;
+         setupCount = sizeof VP9_SETUPS_4K60 / sizeof VP9_SETUPS_4K60[0];
+      }
    } else if (player->demuxer.width > 0 && player->demuxer.height > 0 &&
               player->demuxer.width <= config.max_width && player->demuxer.height <= config.max_height) {
       config.max_width  = player->demuxer.width;
       config.max_height = player->demuxer.height;
    }
+   Vp9Setup tried[8];   // (V3.1.1 Test 7) the nine first, then the usual ones
+   if (setups == VP9_SETUPS_4K && vp9Nine) {
+      tried[0] = VP9_SETUP_4K_NINE;
+      unsigned count = 1;
+      for (unsigned i = 0; i < setupCount && count < sizeof tried / sizeof tried[0]; i++) tried[count++] = setups[i];
+      setups = tried;
+      setupCount = count;
+   }
    char err[160];
    err[0] = 0;
-   // (V3.1.0 Test 4) with the RSX part first, when it may run - its own setups and memory; without it the tables above, and
-   // the prediction surfaces an earlier stream with it left in the heap (17 - 24 MB: rsx_mc keeps them) go back first - the
-   // rebuild after a fail-over needs them most
-   if (vp9RsxWanted(player)) openVp9Rsx(player, &config, err, (int)sizeof err);
-   else if (vp9RsxLive == 0) rsx_mc_drop_prealloc();   // (nothing to do when there are none; rsx_mc.c refuses while in use)
    int pictures = 0;
    for (unsigned setup = 0; setup < setupCount && !player->vp9; setup++) {
       pictures = setups[setup].pictures;
       config.pictures = pictures;
       config.tasks = setups[setup].tasks;
-      config.input_bytes = setups[setup].inputMb << 20;
+      config.input_bytes = vp9InputBytes(&setups[setup]);
       config.entropy_pool = setups[setup].entropyPoolMb << 20;   // (V3.1.0 Test 4: 0 in these, the decoder's own as before)
       config.records_pool = setups[setup].recordsPoolMb << 20;
       size_t bytes = tvp9_picture_memory_size(&config);
       player->vp9Memory = allocFrame(bytes);
-      player->vp9MemoryAppMapped = 1;   // (V3.1.0 Test 4) the UI's allocator's: freeFrame gives it back
       if (!player->vp9Memory || ((uintptr_t)player->vp9Memory & 0xFFFFF)) {
          snprintf(err, sizeof err, "no 1 MB aligned block of %d MB for %d pictures", (int)(bytes >> 20), pictures);
          freeVp9Memory(player);
@@ -1987,7 +2180,7 @@ static int openVp9(VideoPlayer *player, VideoFrameAllocFn allocFrame)
       player->totals.memFreeMb = (int)(memory.available_user_memory >> 20);   // (V3.1.0 Test 3)
    }
    if (!player->vp9) { logError("[video-player] TEE VP9 did not open: %s\n", err); return -1; }
-   if (vp9Spes == 6 && player->hasAudioDemuxer && !player->audioDemuxer.isOpus) {   // AAC: no SPE left for cellAdec
+   if (player->vp9SpesUsed == 6 && player->hasAudioDemuxer && !player->audioDemuxer.isOpus) {   // AAC: no SPE for cellAdec
       closeVideoDemuxer(&player->audioDemuxer);
       player->hasAudioDemuxer = 0;
    }
@@ -2044,6 +2237,7 @@ VideoPlayer *createVideoPlayerVp9(const char *videoPath, const char *lowVideoPat
    player->vp9Is4k = videoOk && player->demuxer.isVp9 &&
                      (player->demuxer.height > VP9_4K_ROWS || player->demuxer.width > 2560);
    player->vp9Slots = player->vp9Is4k ? VP9_SLOTS_4K : VP9_SLOTS;
+   player->vp9Copy = vp9CopyMode;   // (V3.1.1 Test 9)
    player->vp9HighName = player->vp9Is4k ? "2160p" : "1440p";
    player->vp9LowName = player->vp9Is4k ? "1440p" : "1080p";
 
@@ -2120,13 +2314,17 @@ decoderReady:
    setUpDisplaySync(player);
 
    player->running = 1;
+   int threadPriority = player->vp9 && vp9HighThreads ? THREAD_PRIORITY_HIGH : THREAD_PRIORITY_DEFAULT;   // (Test 7)
+   int decodePriority = player->vp9 && vp9HighThreads == 2 ? VP9_TOP_DECODE_PRIORITY : threadPriority;
    player->threadActive = (spawnJoinableThread(&player->thread, decodeThread, (uint64_t)(uintptr_t)player,
-                           THREAD_PRIORITY_DEFAULT, THREAD_STACK_SIZE_64KB, "video-player") == 0);
+                           decodePriority, THREAD_STACK_SIZE_64KB, "video-player") == 0);
    if (!player->threadActive) goto fail;
    if (player->vp9) {
       player->vp9FeedActive = (spawnJoinableThread(&player->vp9FeedTid, vp9FeedThread, (uint64_t)(uintptr_t)player,
-                               THREAD_PRIORITY_DEFAULT, THREAD_STACK_SIZE_64KB, "vp9-feed") == 0);
+                               threadPriority, THREAD_STACK_SIZE_64KB, "vp9-feed") == 0);
       if (!player->vp9FeedActive) goto fail;
+      if (vp9HighThreads) logInfo("[video-player] VP9 decode thread at priority %d, feeder at %d\n", decodePriority,
+                                  threadPriority);
    }
 
    startAudioPipeline(player);
@@ -2163,30 +2361,15 @@ void destroyVideoPlayer(VideoPlayer *player)
          logError("[video-player] the decode thread did not stop in %d ms (the TEE Decoder hangs?): player left behind\n",
                   DESTROY_WAIT_MS);
          disableH264TeeForSession("it hung");
-         // (V3.1.0 Test 4) the RSX part's state is file-static in the block (rsx_mc.c): with a decoder left open no other one
-         // may have it - and vp9RsxLive stays counted
-         disableVp9RsxForSession("a player was left behind");
          releaseAudioPipeline(player);
          return;
       }
-      if (player->vp9Rsx) logInfo("[video-player] closing: the decode thread and the feeder have stopped\n");
       joinThread(player->thread);
       if (player->vp9FeedActive) joinThread(player->vp9FeedTid);
    }
    releaseAudioPipeline(player);
    destroyH264Decoder(player->decoder);
-   if (player->vp9) {
-      // (V3.1.0 Test 4) with the RSX part: the RSX idle before tvp9_close unmaps its memory (see restartVp9OnLow) - on the UI
-      // thread, where play.c destroys a player after finishGfx, that is a drain only
-      int rsx = player->vp9Rsx, paused = rsx && displayHooks.pause && displayHooks.resume;
-      if (rsx) logInfo("[video-player] closing TEE VP9 with its RSX part: the RSX drained first\n");
-      if (paused) displayHooks.pause(VP9_RSX_PAUSE_US);
-      if (rsx) logInfo("[video-player] ... drained; tvp9_close\n");
-      tvp9_close(player->vp9);                                     // the SPEs stop (by force if one hangs)
-      if (rsx) logInfo("[video-player] ... TEE VP9 closed\n");
-      if (paused) displayHooks.resume();
-      if (rsx) vp9RsxClosed(player);
-   }
+   if (player->vp9) tvp9_close(player->vp9);   // the SPEs stop (by force if one hangs)
    freeVp9Memory(player);
    closeVideoDemuxer(&player->demuxer);
    if (player->hasAudioDemuxer) closeVideoDemuxer(&player->audioDemuxer);
@@ -2318,6 +2501,15 @@ const uint8_t *getVideoFrame(VideoPlayer *player, int *width, int *height)
          if (prerollNeed < 1) prerollNeed = 1;
       }
       int decoderWarm  = readyCount >= prerollNeed || player->ended;   // a short clip may never fill the ring
+      // (V3.1.1 Test 7) VP9: and VP9_PREROLL_INPUT_NS fed ahead of the first picture - unless the decoder takes no more,
+      // the input ended, or it waited VP9_PREROLL_INPUT_US for it
+      if (decoderWarm && player->vp9 && found >= 0 && !player->ended && !player->inputEnded) {
+         uint64_t fullAt = player->vp9FullAtUs;
+         int full = fullAt && nowUs - fullAt < 250000ull;
+         if (!player->vp9PrerollInputUs) player->vp9PrerollInputUs = nowUs;
+         if (player->vp9FedPtsNs - (int64_t)earliest < VP9_PREROLL_INPUT_NS && !full &&
+             nowUs - player->vp9PrerollInputUs < VP9_PREROLL_INPUT_US) decoderWarm = 0;
+      }
       // (V3.1.0 Test 9) the start probe (see VP9_PROBE_FRAMES): once the pictures are there, a few more frames, then the rate
       // TEE VP9 decoded them at says whether this stream holds here
       if (player->vp9ProbeHold && decoderWarm) {
@@ -2374,6 +2566,7 @@ const uint8_t *getVideoFrame(VideoPlayer *player, int *width, int *height)
       player->basePts    = earliest;
       player->baseWallUs = nowUs;
       player->started    = 1;
+      player->vp9PrerollInputUs = 0;   // (V3.1.1 Test 7) the next pre-roll waits afresh
       // (V3.1.0) display sync locks on afresh, from the picture the clock picks: still locked from before a seek, it
       // looked only for pictures later than the position - and the seek's first picture IS the position. With 1440p's
       // ring it was dropped as late; 4K's ring of three it filled for good (the picture stood, RPCS3, 21 Nov)
@@ -2714,9 +2907,8 @@ long getVideoLiveFirstSq(const VideoPlayer *player)
 
 const char *getVideoDecoderName(const VideoPlayer *player)
 {
-   // TEE: the format is on the video line, the decoder is the TEE Decoder - (V3.1.0 Test 4) the R3 panel's " RSX" while its RSX
-   // part predicts
-   if (player && player->vp9) return player->vp9RsxOn ? "TEE Decoder RSX" : "TEE Decoder";
+   // TEE: the format is on the video line, the decoder is the TEE Decoder
+   if (player && player->vp9) return "TEE Decoder";
    return player ? getH264DecoderName(player->decoder) : "none";
 }
 
@@ -2725,33 +2917,47 @@ int isVideoOnTeeDecoder(const VideoPlayer *player)
    return player && (player->vp9 || isTeeH264Decoder(player->decoder));
 }
 
+// (V3.1.1 Test 9) where a VP9 picture's planes lie (getVideoFrameLayout, getVideoFrameToCopy): the decoder's frame buffer,
+// planes as wide as the stream rounded up to 64, a border on every side (the module's 80 luma / 48 chroma samples, read
+// back from the stride), each plane starting 128-byte aligned
+static void vp9PictureLayout(const tvp9_picture *pic, uint64_t pts, VideoFrameLayout *out)
+{
+   int aw = (pic->width + 63) & ~63, ah = (pic->height + 63) & ~63;
+   int borderY = (pic->stride_y - aw) / 2, borderC = (pic->stride_c - aw / 2) / 2;
+   out->y = pic->y - (size_t)borderY * pic->stride_y - borderY;
+   out->u = pic->u - (size_t)borderC * pic->stride_c - borderC;
+   out->v = pic->v - (size_t)borderC * pic->stride_c - borderC;
+   out->pitchY = pic->stride_y;          out->pitchC = pic->stride_c;
+   out->planeW = pic->stride_y;          out->planeH = ah + 2 * borderY;
+   out->planeWC = pic->stride_c;         out->planeHC = ah / 2 + 2 * borderC;
+   out->left = borderY;                  out->top = borderY;
+   out->width = pic->width;              out->height = pic->height;
+   out->leftC = borderC;                 out->topC = borderC;
+   out->pts = pts;
+}
+
 int getVideoFrameLayout(VideoPlayer *player, VideoFrameLayout *out)
 {
    if (!player || !out) return 0;
+   out->surface = -1;
    lock(&player->lock);
    int idx = player->displayIndex;
    if (idx < 0) { unlock(&player->lock); return 0; }
    FrameSlot *slot = &player->slots[idx];
-   // (V3.1.0 Test 4) a picture of a decoder with the RSX part is drawn only once the latch trusts it (vp9RsxTrust) - not
-   // stamped either, so it goes back at once
-   if (slot->hasVp9 && player->vp9Rsx && !player->vp9RsxTrusted) { unlock(&player->lock); return 0; }
+   // (V3.1.1 Test 7) in the UI's copy: drawn from there, not from the planes - which may be back with the decoder already
+   if (slot->copied) {
+      // (Test 9) copy ahead: this frame draws the copy - the slot leaves the screen once that flip has happened, as one
+      // drawn from its planes does, and until then its surface is not written (getVideoCopySurfacesHeld)
+      if (player->vp9Copy == 2 && haveDisplayHooks) { slot->drawnFlip = displayHooks.nextFlipId(); slot->drawn = 1; }
+      out->surface = slot->copySurface;
+      out->pts = slot->pts;
+      unlock(&player->lock);
+      return 2;
+   }
    // (V3.1.0 Test 3) the frame being drawn shows this picture: it goes back once that frame's flip has happened
    if (haveDisplayHooks) { slot->drawnFlip = displayHooks.nextFlipId(); slot->drawn = 1; }
    if (slot->hasVp9) {
-      // the decoder's frame buffer: planes as wide as the stream rounded up to 64, a border on every side (the
-      // module's 80 luma / 48 chroma samples, read back from the stride), each plane starting 128-byte aligned
-      const tvp9_picture *pic = &slot->vp9;
-      int aw = (pic->width + 63) & ~63, ah = (pic->height + 63) & ~63;
-      int borderY = (pic->stride_y - aw) / 2, borderC = (pic->stride_c - aw / 2) / 2;
-      out->y = pic->y - (size_t)borderY * pic->stride_y - borderY;
-      out->u = pic->u - (size_t)borderC * pic->stride_c - borderC;
-      out->v = pic->v - (size_t)borderC * pic->stride_c - borderC;
-      out->pitchY = pic->stride_y;          out->pitchC = pic->stride_c;
-      out->planeW = pic->stride_y;          out->planeH = ah + 2 * borderY;
-      out->planeWC = pic->stride_c;         out->planeHC = ah / 2 + 2 * borderC;
-      out->left = borderY;                  out->top = borderY;
-      out->width = pic->width;              out->height = pic->height;
-      out->leftC = borderC;                 out->topC = borderC;
+      vp9PictureLayout(&slot->vp9, slot->pts, out);
    } else {
       int w = slot->width, h = slot->height;
       out->y = slot->yuv;                   out->u = slot->yuv + w * h;      out->v = out->u + w * h / 4;
@@ -2760,9 +2966,41 @@ int getVideoFrameLayout(VideoPlayer *player, VideoFrameLayout *out)
       out->planeWC = w / 2;                 out->planeHC = h / 2;
       out->left = out->top = 0;             out->width = w;                  out->height = h;
       out->leftC = out->topC = 0;
+      out->pts = slot->pts;
    }
    unlock(&player->lock);
    return out->y != 0;
+}
+
+// (V3.1.1 Test 9) see video-player.h
+int getVideoFrameToCopy(VideoPlayer *player, VideoFrameLayout *out)
+{
+   if (!player || !out) return 0;
+   out->surface = -1;
+   lock(&player->lock);
+   int found = -1;
+   for (int i = 0; i < FRAME_SLOTS; i++) {
+      const FrameSlot *slot = &player->slots[i];
+      if (slot->state == SLOT_READY && slot->hasVp9 && !slot->copied && (found < 0 || slot->pts < player->slots[found].pts))
+         found = i;
+   }
+   if (found >= 0) vp9PictureLayout(&player->slots[found].vp9, player->slots[found].pts, out);
+   unlock(&player->lock);
+   return found >= 0;
+}
+
+uint32_t getVideoCopySurfacesHeld(VideoPlayer *player)
+{
+   if (!player) return 0;
+   uint32_t held = 0;
+   lock(&player->lock);
+   for (int i = 0; i < FRAME_SLOTS; i++) {
+      const FrameSlot *slot = &player->slots[i];
+      if (slot->state != SLOT_EMPTY && slot->copied && slot->copySurface >= 0 && slot->copySurface < 32)
+         held |= 1u << slot->copySurface;
+   }
+   unlock(&player->lock);
+   return held;
 }
 
 // audio track format for a stats overlay; rate/channels read 0 when there's no audio track.

@@ -32,6 +32,10 @@ typedef struct {
 /* the prediction surfaces for frames up to aw x ah, allocated now (before the streams cut up the heap) and kept */
 int rsx_mc_prealloc(int aw, int ah);
 void rsx_mc_drop_prealloc(void);    /* (3.76) gives the prediction surfaces back (only while released) */
+/* (0.4.0) the main memory the RSX part holds now, in bytes: its prediction surfaces (rsx_mc_prealloc, kept from
+   stream to stream until rsx_mc_drop_prealloc), its vertex ring (kept once made), the rows' rectangles of its slots
+   (rsx_mc_init to rsx_mc_release); *more: what rsx_mc_init would add to them. Any pointer may be NULL */
+void rsx_mc_memory(size_t *surfaces, size_t *ring, size_t *rows, size_t *more);
 void rsx_mc_slots(int n);           /* (0.3.1) frames under way at a time, 2 or 3 (3); before rsx_mc_prealloc */
 /* from the next rsx_mc_init on: vertices of 16 bytes (16-bit coordinates, 8-bit taps) instead of 48 (floats) */
 void rsx_mc_compact(int on);

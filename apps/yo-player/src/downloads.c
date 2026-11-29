@@ -110,7 +110,8 @@ static void buildDownloadPath(char *path, int cap, const char *videoId)
 // remux the video (and optional audio) url into one .mp4 at outPath. reads elementary access units from
 // the demuxers and writes MP4 samples, checking cancelAll each unit. 0 on a complete file, -1 otherwise
 // (the partial file is removed by the caller).
-static int remux(const char *videoUrl, const char *audioUrl, const char *outPath)
+// (Test 35) expectNs: the video's length from the list, for the percent when the container names none (0: unknown)
+static int remux(const char *videoUrl, const char *audioUrl, const char *outPath, uint64_t expectNs)
 {
    VideoDemuxer *video = (VideoDemuxer *)malloc(sizeof *video);
    VideoDemuxer *audio = audioUrl ? (VideoDemuxer *)malloc(sizeof *audio) : NULL;
@@ -133,7 +134,7 @@ static int remux(const char *videoUrl, const char *audioUrl, const char *outPath
    AudioAu audioAu;
    int videoRc = readVideoAu(video, &videoAu);
    int audioRc = hasAudio ? readAudioAu(audio, &audioAu) : 0;
-   uint64_t total = video->durationNs;
+   uint64_t total = video->durationNs ? video->durationNs : expectNs;   // (Test 35) a fragmented MP4's header has none
    int failed = 0;
 
    while (!dl.cancelAll && !dl.cancelActive && (videoRc == 1 || audioRc == 1)) {
@@ -162,6 +163,7 @@ cleanup:
 
 static void runAppDownload(const QueueItem *item, const StreamInfo *info);   // below
 static void runXmbDownload(const QueueItem *item, StreamInfo *info);         // below
+static const StreamFormat *pick480p(const StreamInfo *info);                // below (Test 35)
 static void finishJob(const char *videoId);                                  // below
 static int  readJob(const char *videoId, QueueItem *item);                   // below (V3.0.0, listDownloads)
 
@@ -175,7 +177,7 @@ static void runOneDownload(const QueueItem *item)
       free(info);
       return;
    }
-   if (item->quality != DOWNLOAD_XMB) { runAppDownload(item, info); free(info); return; }
+   if (!isXmbQuality(item->quality)) { runAppDownload(item, info); free(info); return; }   // (Test 35) either XMB form
    runXmbDownload(item, info);
    free(info);
 }
@@ -190,15 +192,26 @@ static void runXmbDownload(const QueueItem *item, StreamInfo *info)
       if (readDownloadInfo(item->videoId, &copy) != 0) { logError("[dl] %s: the app's copy is gone\n", item->videoId); return; }
       strCopy(localVideo, sizeof localVideo, copy.videoPath);
       strCopy(localAudio, sizeof localAudio, copy.audioPath);
+      // (Test 35) what the Downloads page shows for the move: its form, by the shorter side ("480p30 · XMB")
+      lock(&dl.mutex);
+      snprintf(dl.activeFormat, sizeof dl.activeFormat, "%dp%d \xC2\xB7 XMB", copy.width < copy.height ? copy.width : copy.height,
+               copy.fps);
+      unlock(&dl.mutex);
       videoUrl = localVideo;
       audioUrl = localAudio[0] ? localAudio : NULL;
    } else {
-      const StreamFormat *video = pickBestVideo(info);
+      // (Test 35) 480p when asked for; else what the XMB's player keeps up with: 1080p at 30 fps, a 60-fps video at 720p60
+      const StreamFormat *video = item->quality == DOWNLOAD_XMB_480P ? pick480p(info) : NULL;
+      if (!video) video = pickBestVideo(info);
       const StreamFormat *audio = (video && !video->hasAudio) ? pickBestAudio(info) : NULL;
       if (!video) { logError("[dl] no downloadable video for %s\n", item->videoId); return; }
       if (video->isLiveSegmented) { logInfo("[dl] %s is a live stream, not downloadable\n", item->videoId); return; }
       logInfo("[dl] %s for the XMB: video itag %d, audio itag %d\n", item->videoId, video->itag,
               audio ? audio->itag : (video->hasAudio ? video->itag : 0));
+      lock(&dl.mutex);   // (Test 35) the Downloads page shows it: "720p60 · XMB"
+      snprintf(dl.activeFormat, sizeof dl.activeFormat, "%dp%d \xC2\xB7 XMB", video->width < video->height ? video->width : video->height,
+               video->fps);
+      unlock(&dl.mutex);
       strCopy(localVideo, sizeof localVideo, "");
       videoUrl = video->url;
       audioUrl = audio ? audio->url : NULL;
@@ -211,7 +224,8 @@ static void runXmbDownload(const QueueItem *item, StreamInfo *info)
 
    // download to a .part file and only publish it on success, so an interrupted or duplicate download can
    // never truncate or delete an already-finished file.
-   int rc = remux(videoUrl, audioUrl, partPath);
+   dl.revision++;   // (Test 35) the Downloads page lists the job from here on, with its form
+   int rc = remux(videoUrl, audioUrl, partPath, (uint64_t)durationToSeconds(item->duration) * 1000000000ull);
 
    if (rc != 0) { deleteFile(partPath); logInfo("[dl] %s %s\n", item->videoId, dl.cancelAll ? "cancelled" : "failed"); }
    else if (renamePath(partPath, finalPath) != 0) { deleteFile(partPath); logError("[dl] %s rename failed\n", item->videoId); }
@@ -266,14 +280,34 @@ static void finishJob(const char *videoId)
 
 // the best stream of the kind asked for: VP9 above 1080p (up to the 1440p TEE VP9 takes), or H.264 at 1080p and
 // below - the most lines first, then the most frames. NULL when the video has none.
-static const StreamFormat *pickAppVideo(const StreamInfo *info, int wantVp9)
+// (V3.1.1 Test 35) 480p H.264 in MP4 at up to 30 fps - by its shorter side, so a Short standing up (480x854) is one -,
+// the most pixels of those; a video-only stream before one with its sound in it. NULL when there is none.
+static const StreamFormat *pick480p(const StreamInfo *info)
+{
+   const StreamFormat *best = NULL;
+   for (int i = 0; i < info->formatCount; i++) {
+      const StreamFormat *f = &info->formats[i];
+      if (!f->hasVideo || f->needsCipher || !f->url[0] || f->isLiveSegmented || f->isVp9) continue;
+      if (strcmp(f->container, "mp4") != 0 || f->fps > 30) continue;
+      int shorter = f->width < f->height ? f->width : f->height;
+      if (shorter > 480) continue;
+      int better = !best || f->width * f->height > best->width * best->height ||
+                   (f->width * f->height == best->width * best->height && best->hasAudio && !f->hasAudio);
+      if (better) best = f;
+   }
+   return best;
+}
+
+// tier 2: VP9 above 1440p up to 2160p (Test 34), 1: VP9 above 1080p up to 1440p, 0: MP4 H.264 up to 1080p
+static const StreamFormat *pickAppVideo(const StreamInfo *info, int tier)
 {
    const StreamFormat *best = NULL;
    for (int i = 0; i < info->formatCount; i++) {
       const StreamFormat *f = &info->formats[i];
       if (!f->hasVideo || f->hasAudio || f->needsCipher || !f->url[0] || f->isLiveSegmented) continue;
-      if (wantVp9 ? !(f->isVp9 && f->height > 1080 && f->height <= 1440)
-                  : (f->isVp9 || strcmp(f->container, "mp4") != 0 || f->height > 1080 || f->width > 1920)) continue;
+      if (tier == 2 ? !(f->isVp9 && f->height > 1440 && f->height <= 2160)
+          : tier == 1 ? !(f->isVp9 && f->height > 1080 && f->height <= 1440)
+          : (f->isVp9 || strcmp(f->container, "mp4") != 0 || f->height > 1080 || f->width > 1920)) continue;
       if (!best || f->height > best->height || (f->height == best->height && f->fps > best->fps)) best = f;
    }
    return best;
@@ -332,9 +366,18 @@ static void todayText(char *out, int cap, long long *epoch)
 // serves them, into the video's folder; info.txt last, so a half download never shows
 static void runAppDownload(const QueueItem *item, const StreamInfo *info)
 {
-   const StreamFormat *video = item->quality == DOWNLOAD_1440P ? pickAppVideo(info, 1) : NULL;
+   // (Test 34) 2160p, or 1440p where a video has none, or 1080p60 H.264 where it has neither
+   int vp9Wanted = item->quality == DOWNLOAD_1440P || item->quality == DOWNLOAD_2160P;
+   const StreamFormat *video = item->quality == DOWNLOAD_2160P ? pickAppVideo(info, 2) : NULL;
+   if (item->quality == DOWNLOAD_480P) {   // (Test 35) 480p, or the H.264 below if a video has none
+      video = pick480p(info);
+      if (video && video->hasAudio) video = NULL;   // the gallery takes the two streams apart, never a muxed one
+      if (!video) logInfo("[dl] %s has no 480p H.264 of its own: the H.264 up to 1080p instead\n", item->videoId);
+   }
+   if (!video && item->quality == DOWNLOAD_2160P) logInfo("[dl] %s has no 2160p VP9: 1440p instead\n", item->videoId);
+   if (!video && vp9Wanted) video = pickAppVideo(info, 1);
    if (!video) {
-      if (item->quality == DOWNLOAD_1440P) logInfo("[dl] %s has no 1440p VP9: 1080p60 H.264 instead\n", item->videoId);
+      if (vp9Wanted) logInfo("[dl] %s has no 1440p VP9: 1080p60 H.264 instead\n", item->videoId);
       video = pickAppVideo(info, 0);
    }
    // VP9's sound is the Opus stream (TEE Opus on the PPU plays it beside all 6 SPEs); H.264's the AAC one
@@ -471,7 +514,9 @@ int listDownloads(SearchResults *out)
       strCopy(item.author, sizeof item.author, info.channel);
       strCopy(item.duration, sizeof item.duration, info.duration);
       // what the page is for: in which form it was downloaded - "1440p60 · VP9", "812 MB · 2026-11-11"
-      snprintf(item.views, sizeof item.views, "%dp%d \xC2\xB7 %s", info.height, info.fps, info.isVp9 ? "VP9" : "H.264");
+      // (Test 35) "p" by the shorter side, as YouTube names it: a Short standing up (480x854) is 480p, not 854p
+      snprintf(item.views, sizeof item.views, "%dp%d \xC2\xB7 %s", info.width > 0 && info.width < info.height ? info.width : info.height,
+               info.fps, info.isVp9 ? "VP9" : "H.264");
       long long mb = (info.bytes + 512 * 1024) / (1024 * 1024);
       if (mb >= 1024) snprintf(item.published, sizeof item.published, "%d.%d GB \xC2\xB7 %s", (int)(mb / 1024),
                                (int)(mb % 1024 * 10 / 1024), info.date);
@@ -486,12 +531,13 @@ int listDownloads(SearchResults *out)
    closeDir(&dir);
 
    // (V3.0.0) the app's own downloads on their way, at the top: the running one, then the queue in its order. A
-   // complete copy of the same video (downloaded again) gives way to it.
+   // complete copy of the same video (downloaded again) gives way to it. (Test 35) The XMB's jobs too - a move into it
+   // (whose copy here gives way to it the same way) or a download for it - so the page shows what goes there, and how far.
    QueueItem pending[MAX_QUEUE + 1];
    int states[MAX_QUEUE + 1], pendingCount = 0;
    char activeFormat[sizeof dl.activeFormat];
    lock(&dl.mutex);
-   if (dl.active && dl.activeQuality != DOWNLOAD_XMB) {
+   if (dl.active) {
       memset(&pending[0], 0, sizeof pending[0]);
       strCopy(pending[0].videoId, sizeof pending[0].videoId, dl.activeId);
       strCopy(pending[0].title, sizeof pending[0].title, dl.activeTitle);
@@ -500,7 +546,6 @@ int listDownloads(SearchResults *out)
    }
    strCopy(activeFormat, sizeof activeFormat, dl.activeFormat);
    for (int i = 0; i < dl.count && pendingCount < MAX_QUEUE + 1; i++) {
-      if (dl.queue[i].quality == DOWNLOAD_XMB || dl.queue[i].fromGallery || dl.queue[i].remuxLocal) continue;
       pending[pendingCount] = dl.queue[i];
       states[pendingCount++] = 2;
    }
@@ -528,8 +573,12 @@ int listDownloads(SearchResults *out)
          strCopy(item->author, sizeof item->author, pending[p].author);
          strCopy(item->duration, sizeof item->duration, pending[p].duration);
          if (states[p] == 1 && activeFormat[0]) strCopy(item->views, sizeof item->views, activeFormat);
-         else strCopy(item->views, sizeof item->views, pending[p].quality == DOWNLOAD_1440P ? "1440p60 \xC2\xB7 VP9"
-                                                                                       : "1080p60 \xC2\xB7 H.264");
+         else if (isXmbQuality(pending[p].quality) || pending[p].fromGallery || pending[p].remuxLocal)   // (Test 35)
+            strCopy(item->views, sizeof item->views, pending[p].quality == DOWNLOAD_XMB_480P ? "480p \xC2\xB7 XMB" : "XMB");
+         else strCopy(item->views, sizeof item->views, pending[p].quality == DOWNLOAD_2160P ? "2160p \xC2\xB7 VP9"
+                                                       : pending[p].quality == DOWNLOAD_1440P ? "1440p60 \xC2\xB7 VP9"
+                                                       : pending[p].quality == DOWNLOAD_480P  ? "480p \xC2\xB7 H.264"
+                                                                                                : "1080p60 \xC2\xB7 H.264");
          strCopy(item->published, sizeof item->published, states[p] == 1 ? "Downloading" : "Waiting");
          item->downloadState = states[p];
       }
@@ -729,7 +778,7 @@ static void downloadWorker(uint64_t arg)
          strCopy(title, sizeof title, item.title);
          truncateUtf8(title, DISPLAY_TITLE_MAX);
          const char *more = strcmp(title, item.title) != 0 ? "..." : "";
-         int toXmb = item.quality == DOWNLOAD_XMB || item.fromGallery || item.remuxLocal;
+         int toXmb = isXmbQuality(item.quality) || item.fromGallery || item.remuxLocal;   // (Test 35)
          if (dl.outcome == OUTCOME_DONE)
             snprintf(dl.resultText, sizeof dl.resultText, toXmb ? tr("In the XMB's Video column: \"%s%s\"") : tr("Downloaded \"%s%s\""),
                      title, more);
@@ -754,6 +803,21 @@ static int enqueueItem(const SearchResult *item, DownloadQuality quality, int fr
 
 void enqueueDownloadAs(const SearchResult *item, DownloadQuality quality) { enqueueItem(item, quality, 0, 0); }
 
+int remuxFileForXmb(const char *path, const char *title)   // (V3.1.1 Test 36)
+{
+   char finalPath[MAX_PATH_LEN], partPath[MAX_PATH_LEN];
+   const char *base = strrchr(path, '/');
+   base = base ? base + 1 : path;
+   snprintf(finalPath, sizeof finalPath, "%s/x%s", getVideoStagingDir(), base);
+   snprintf(partPath, sizeof partPath, "%s.part", finalPath);
+   // the file holds both tracks: the video demuxer takes its picture, the audio demuxer its sound
+   if (remux(path, path, partPath, 0) != 0) { deleteFile(partPath); logError("[dl] %s: the remux for the XMB failed\n", base); return -1; }
+   if (renamePath(partPath, finalPath) != 0) { deleteFile(partPath); logError("[dl] %s: rename failed\n", base); return -1; }
+   logInfo("[dl] %s remuxed for the XMB as %s\n", base, finalPath);
+   queueVideoExport(finalPath, title);
+   return 0;
+}
+
 int moveDownloadToXmb(const char *videoId)
 {
    DownloadInfo info;
@@ -764,6 +828,8 @@ int moveDownloadToXmb(const char *videoId)
    strCopy(item.title, sizeof item.title, info.title);
    strCopy(item.author, sizeof item.author, info.channel);
    strCopy(item.duration, sizeof item.duration, info.duration);
+   // (Test 35) above 1080p the XMB plays nothing: a 1440p / 2160p download stays in the app (Home says so, TEE's word)
+   if (info.isVp9) { logInfo("[dl] %s is %dp VP9: it stays in the app\n", videoId, info.height); return -2; }
    // the XMB's player keeps up with H.264 at 30 fps, or at 720p and below: such a copy is remuxed as it is
    int remuxLocal = !info.isVp9 && (info.fps <= 30 || info.height <= 720);
    logInfo("[dl] %s to the XMB: %s\n", videoId, remuxLocal ? "remuxing the app's copy" : "downloading the XMB's MP4");

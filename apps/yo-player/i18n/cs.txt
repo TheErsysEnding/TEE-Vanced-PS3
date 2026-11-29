@@ -320,3 +320,42 @@
 314	pro psaní
 315	neznámý odkaz nebo ID
 316	±1 min
+317	Kanály
+318	Nová videa
+319	Pomalé připojení: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Vše
+321	Vzhled
+322	Hotové
+323	Obecné
+324	Zlatá
+325	Probíhá
+326	Knihovna
+327	MOJE
+328	Ukončit
+329	Ukončit TEE Vanced?
+330	Karty
+331	Aplikace se zavře a vrátíš se do XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Přehrává se v TEE Vanced (Stažené), se zvukem Opus. Video bez 2160p dostane 1440p.
+333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	„%s“ je v %dp: XMB přehrává videa do 1080p, takže toto zůstane v TEE Vanced.
+335	480p  ·  MP4 pro XMB
+336	Stažení v 1080p60 tam půjde jako 720p60, které přehrávač XMB zvládne.
+337	Pro XMB jde video do jeho sloupce Video a systém si soubor převezme: TEE Vanced ho pak už nebude ukazovat ani přehrávat.
+338	Jde do sloupce Video v XMB: 1080p, u videa s 60 fps 720p60.
+339	Jde do sloupce Video v XMB: 480p až s 30 fps.
+340	Přesunout „%s“ do sloupce Video v XMB? Systém si soubor převezme: TEE Vanced ho pak už nebude ukazovat ani přehrávat.
+341	Přehrává se v TEE Vanced (Stažené): 480p až s 30 fps, nejmenší soubor.
+342	Až 1080p  ·  MP4 pro XMB
+343	4K60 je nové a ještě není úplně stabilní: často spadne na 1440p60. Zvol ho v START > Kvalita.
+344	Nový vzhled: zlatá na černé - modrý zůstává v Nastavení > Obecné > Vzhled - a nový panel s Knihovnou a Ukončit; podržením SELECT stiskneš tlačítko PS.
+345	Pomalé připojení se pozastaví s ukazatelem načítání místo sekání a Auto kvůli němu sníží kvalitu a později ji zase zvýší.
+346	Stahování ve 2160p a 480p. Videa stažená do XMB se teď přehrají až do konce, i Shorts (videa s 60 fps tam jdou jako 720p60).
+347	Opraveno: krátké zastavení hned po spuštění videa, trocha video paměti ztracená s každým videem a šipky v Nastavení.
+348	Vysoká rozlišení potřebují LAN kabel - od 1440p je nutný, Wi-Fi PS3 je příliš slabé. Dobrý HDD by měl stačit, nejlepší je SSD.
+349	Nová videa: nejnovější videa kanálů, které sleduješ, v Odběrech - které se bez účtu teď načítají mnohem rychleji.
+350	Shorts: vlastní stránka v panelu a hledání youtube shorts zase funguje.
+351	Velká aktualizace výkonu: TEE VP9 dekóduje až dvakrát rychleji - 1440p60 a 4K30 by teď měly fungovat u každého videa z YouTube.
+352	Nové: 4K s 60 snímky za sekundu, jako beta - zvol 2160p60 v START > Kvalita. Ještě není úplně stabilní a často spadne na 1440p60.

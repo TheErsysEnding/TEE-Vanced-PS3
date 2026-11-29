@@ -19,11 +19,19 @@
 //                    on, so the clock the picture keeps to is the one it always is. 0 = at the player's volume
 //   log=async        async | sync: how the log is written while the job runs. main.c reads it (peekBenchGlobal) before
 //                    the log writer starts; a job without it leaves settings.txt's log= in charge
+//   xmb-export=<file>|<title>   (V3.1.1 Test 36) a video put into the app's USRDIR beforehand (FTP), handed to the XMB's
+//                    Video column at the job's start, under <title> (the file's name without one) - test files for the
+//                    XMB's own player, in the album TEE Vanced. The file name: letters, digits, '-', '_' and '.' only
+//   xmb-export-raw=<file>|<title>   (V3.1.1 Test 38) the same, but the file goes to the XMB as it is: a copy ("r" in
+//                    front of its name) without the XMB downloads' remux - to tell that remux from the file's own streams
 // The seconds are whole ones, 0 to 3600 (timeout 1 to 3600). An unknown key, or a value its key does not take, is said
 // in the log and left at its default.
 //
 // Every other line is a run, its words apart by spaces or tabs:
-//   <videoId> <startSec> <seconds> <quality> [nohybrid] [spes=5|6] [sync=flips|wall] [release=early|late] [r3] [repeat=n]
+//   <videoId> <startSec> <seconds> <quality> [nohybrid] [spes=5|6] [sync=flips|wall] [release=early|late]
+//   [display=copy|ahead|direct] [buffers=9|8] [threads=top|high|default] [r3] [seek=s] [keys=all] [input=mb] [4k60]
+//   [ahead60]
+//   [repeat=n]
 //   videoId    the video's 11-character id
 //   startSec   where it starts, in whole seconds (the player lands on the key frame at or before it)
 //   seconds    how many seconds of the video are counted once the warmup is over
@@ -32,6 +40,14 @@
 //   spes=      the TEE VP9 building block's SPEs (settings.txt vp9-spes)
 //   sync=      display sync by the vblanks missed or by the wall clock (display-sync, setVideoDisplaySync)
 //   release=   a VP9 picture goes back at its flip or at the next present (vp9-release, setVideoVp9ReleaseEarly)
+//   display=   (V3.1.1 Test 7) a 30 fps VP9 picture copied once and given back (M4.2), or drawn from the decoder's
+//              buffer at every present (vp9-display, setVideoVp9Copy); (V3.1.1 Test 9) ahead: copied at the first present
+//              after it came, before it is due
+//   seek=      (V3.1.1 Test 9) this many seconds into the warmup a step BENCH_SEEK_STEP_S ahead, as the viewer's right
+//              does (the ring's pictures and their copies flushed while it plays) - give it a warmup that holds the seek
+//   buffers=   (V3.1.1 Test 7) 4K opened with 9 picture buffers first, or 8 as before (vp9-4k-buffers, setVideoVp9Nine)
+//   threads=   (V3.1.1 Test 7) VP9's decode thread and feeder at priority 1000 (high), the decode thread at 900 and the
+//              feeder at 1000 (top), or both at 1024 as before (vp9-threads)
 //   r3         R3's panel on, as TEE watches while he tests: its numbers are rendered anew every second, on the UI thread
 //   repeat=n   the line n times in a row
 // spes=, sync= and release= left out are the user's settings, and those are back after every run. At most 32 runs in
@@ -67,14 +83,14 @@
 //
 // [bench] run 3/8 tqE50cUXGCs 1021+60 q1440 hybrid sync=flips release=early spes=6: ok at 1086 s in 60.1 s
 //   | 2560x1440 59940 mHz vp9 | presents 3600 shown 3590 late 12 repeats 8 starved 3
-//   | flips 3596 missed 3 gaps25 3 gaps42 0 maxgap 41 ms | dec 643 frames 3610 pictures 3598 leftout 38 rsx 0 waits 0+0
+//   | flips 3596 missed 3 gaps25 3 gaps42 0 maxgap 41 ms | dec 643 frames 3610 pictures 3598 leftout 38 waits 0+0
 //   | holds 1 240 ms | down 2 up 2 safety 0 restarts 0 | mem 18 MB
 // - one line, integers only: the app's printf has no floating point. After the run itself: what it ended in, where the
 // video was then and how long the counting took by the clock; the stream (the last player's), its frame rate in mHz;
 // the player's presents, those with a new picture, the pictures dropped as late, the presents without a new one and
 // those with none ready at all; the screen's flips, the vblanks it showed a frame again for, the gaps over 25 and over
 // 41.7 ms and the longest (*); TEE VP9's pictures a second while busy (times 10, at the end), its frames, pictures,
-// frames left out, RSX frames and entropy + records waits; the sound's holds for the picture and how long they took;
+// frames left out and entropy + records waits; the sound's holds for the picture and how long they took;
 // the changes to the lower stream and back, the safety net's words, TEE VP9 opened anew; the user memory free once the
 // decoder was open. The stream, dec and mem are the player's at the end, everything else counts the window from the
 // baseline to the end.
@@ -88,6 +104,10 @@
 #include "screens/play.h"       // playVideo, playScreen
 #include "screen-manager.h"     // popScreen
 #include "settings.h"           // the user's switches, back after every run
+#include "stream-select.h"      // (V3.1.1 Test 25) setStream4k60
+#include "video-export.h"       // (Test 36) xmb-export=: queueVideoExport, getVideoStagingDir
+#include "downloads.h"          // ... remuxFileForXmb
+#include "vfs.h"                // ... fileExists
 #include "app-paths.h"          // getAppDataDir, APP_VERSION
 #include "app.h"                // requestAppExit, appExitRequested
 #include "pad.h"
@@ -129,7 +149,11 @@ static const char *const RESULT_NAMES[RESULT_COUNT] = { "ok", "ended", "failed",
 
 // the player's counters that count up (VideoPlayerCounters), as one array: what the window adds of each
 enum { C_PRESENTS, C_SHOWN, C_LATE, C_REPEATS, C_STARVED, C_HOLDS, C_HOLD_MS, C_TO_LOW, C_TO_HIGH, C_SAFETY, C_RESTARTS,
-       C_FRAMES, C_PICTURES, C_LEFT_OUT, C_RSX, C_ENTROPY_WAITS, C_RECORDS_WAITS, C_COUNT };
+       C_FRAMES, C_PICTURES, C_LEFT_OUT, C_ENTROPY_WAITS, C_RECORDS_WAITS,
+       // (V3.1.1 Test 5) TEE VP9 0.4's wait reasons (ms), the pictures the player held, the feeder's time (ms)
+       C_WAIT_BUFFERS, C_WAIT_INPUT, C_IDLE, C_BUSY, C_PPU, C_WAIT_TASKS, C_WAIT_POOLS, C_WAIT_REFS, C_BUFFER_WAITS,
+       C_REFS_FREED, C_REFS_LOST, C_HELD_SUM, C_HELD_SAMPLES, C_FEED_READ, C_FEED_LEAD, C_FEED_FULL, C_FEED_KB, C_FEED_PTS,
+       C_COPIES, C_COPY_RELEASES, C_COPIES_AHEAD, C_COUNT };   // (V3.1.1 Test 7) copy mode's, (Test 9) ahead
 
 typedef struct {
    char id[12];
@@ -139,8 +163,17 @@ typedef struct {
    int  spes;      // 5 or 6; 0: the user's (vp9-spes)
    int  sync;      // 1 flips, 0 wall; -1: the user's (display-sync)
    int  release;   // 1 early, 0 late; -1: the user's (vp9-release)
+   int  display;   // (V3.1.1 Test 7) 1 copy, 0 direct, (Test 9) 2 ahead; -1: the user's (vp9-display)
+   int  nine;      // ... 1: 9 buffers at 4K first, 0: 8; -1: the user's (vp9-4k-buffers)
+   int  threads;   // ... 2: top, 1: high, 0: default; -1: the user's (vp9-threads)
    int  r3;        // R3's panel on
+   int  seekSec;   // (V3.1.1 Test 9) seek=: seconds into the warmup of a seek ahead, 0 none
+   int  keysAll;   // (V3.1.1 Test 16) keys=all: 1440p's 2 MB key frames without copy ahead too (setVideoVp9KeyAllRates)
+   int  inputMb;   // (V3.1.1 Test 17) input=: TEE VP9's input in MB for the run (setVideoVp9InputMb), 0 the setup's
+   int  fourK60;   // (V3.1.1 Test 25) 4k60: 2160p60 (itag 315) kept and played for the run (setStream4k60)
+   int  copy60;    // (V3.1.1 Test 27) ahead60: copy ahead at 4K above 40 frames a second too (setVideoVp9Copy60)
 } BenchRun;
+#define BENCH_SEEK_STEP_S 20.0f
 
 typedef enum { BENCH_OFF, BENCH_WAITING, BENCH_OPENING, BENCH_WARMUP, BENCH_COUNTING } BenchStage;
 
@@ -162,6 +195,7 @@ typedef struct {
    uint32_t            sums[C_COUNT];    // what the players gone added in the window
    GfxFlipStats        flips;            // the screen's at the baseline
    uint32_t            missed;           // getGfxVblanksMissed then
+   int                 seeked;           // (V3.1.1 Test 9) seek= has been done
 } BenchRunState;
 
 static struct {
@@ -360,6 +394,43 @@ static void readSeconds(int number, const char *key, const char *value, int *tar
                 GLOBAL_MAX_S, value, *target);
 }
 
+// (V3.1.1 Test 36) the job's xmb-export= lines: read when the job starts, which is before the export knows its folder
+// (main.c starts the bench first) - so handed to it on the job's first frame (startXmbExports)
+#define MAX_XMB_EXPORTS 16
+static struct { char name[96], title[128]; int raw; } xmbExports[MAX_XMB_EXPORTS];
+static int xmbExportCount;
+
+#define RAW_COPY_BUFFER (256 * 1024)
+
+static void startXmbExports(void)
+{
+   void *copyBuffer = NULL;
+   for (int i = 0; i < xmbExportCount; i++) {
+      char path[PATH_CAP];
+      snprintf(path, sizeof path, "%s/%s", getVideoStagingDir(), xmbExports[i].name);
+      if (!getVideoStagingDir()[0] || !fileExists(path)) { logWarn("[bench] xmb-export: %s is not there\n", path); continue; }
+      if (xmbExports[i].raw) {
+         // (Test 38) as it is: the export moves what it is handed, so it gets a copy and the file stays for the next job.
+         // (The 0x8002ca03 that once made every export go through the remux was the /app_home folder, not the files.)
+         char copy[PATH_CAP];
+         snprintf(copy, sizeof copy, "%s/r%s", getVideoStagingDir(), xmbExports[i].name);
+         if (!copyBuffer) copyBuffer = malloc(RAW_COPY_BUFFER);
+         if (!copyBuffer || copyFile(path, copy, copyBuffer, RAW_COPY_BUFFER) != 0) {
+            logError("[bench] xmb-export-raw: %s could not be copied to %s\n", xmbExports[i].name, copy);
+            continue;
+         }
+         queueVideoExport(copy, xmbExports[i].title);
+         logInfo("[bench] xmb-export-raw: %s to the XMB as it is, as \"%s\"\n", xmbExports[i].name, xmbExports[i].title);
+         continue;
+      }
+      // through the XMB downloads' own remux, as a download moved there goes
+      if (remuxFileForXmb(path, xmbExports[i].title) == 0)
+         logInfo("[bench] xmb-export: %s to the XMB as \"%s\"\n", xmbExports[i].name, xmbExports[i].title);
+   }
+   free(copyBuffer);
+   xmbExportCount = 0;
+}
+
 static void readGlobal(int number, const char *key, const char *value)
 {
    if      (strcmp(key, "start-delay") == 0) readSeconds(number, key, value, &bench.startDelay, 0);
@@ -379,8 +450,23 @@ static void readGlobal(int number, const char *key, const char *value)
       bench.logAsync = strcmp(value, "sync") != 0;
       if (bench.logAsync && strcmp(value, "async") != 0)
          logWarn("[bench] line %d: log takes async or sync, not \"%.24s\" - async\n", number, value);
-   } else if (strcmp(key, "gfx-share") == 0 || strcmp(key, "vp9-rsx") == 0) {
-      // (V3.1.0 Test 4) read by main.c before initGfx and before the players (peekBenchGlobal): for the whole launch
+   } else if (strcmp(key, "xmb-export") == 0 || strcmp(key, "xmb-export-raw") == 0) {   // (Test 36/38) kept for the first frame
+      char name[96];
+      const char *bar = strchr(value, '|');
+      int nameLength = bar ? (int)(bar - value) : (int)strlen(value);
+      if (nameLength <= 0 || nameLength >= (int)sizeof name) { logWarn("[bench] line %d: xmb-export has no file name\n", number); return; }
+      memcpy(name, value, (size_t)nameLength);
+      name[nameLength] = 0;
+      for (const char *c = name; *c; c++)
+         if (!((*c >= 'a' && *c <= 'z') || (*c >= 'A' && *c <= 'Z') || (*c >= '0' && *c <= '9') || *c == '-' || *c == '_' || *c == '.')) {
+            logWarn("[bench] line %d: xmb-export takes letters, digits, '-', '_' and '.' in a file name, not \"%s\"\n", number, name);
+            return;
+         }
+      if (xmbExportCount >= MAX_XMB_EXPORTS) { logWarn("[bench] line %d: more than %d xmb-export lines - left out\n", number, MAX_XMB_EXPORTS); return; }
+      snprintf(xmbExports[xmbExportCount].name, sizeof xmbExports[0].name, "%s", name);
+      snprintf(xmbExports[xmbExportCount].title, sizeof xmbExports[0].title, "%s", bar && bar[1] ? bar + 1 : name);
+      xmbExports[xmbExportCount].raw = strcmp(key, "xmb-export-raw") == 0;
+      xmbExportCount++;
    } else {
       logWarn("[bench] line %d: \"%.24s\" is no key of a job - ignored\n", number, key);
    }
@@ -405,7 +491,7 @@ static void readRun(int number, char *line, int *dropped)
    BenchRun run;
    memset(&run, 0, sizeof run);
    run.hybrid = 1;
-   run.sync = run.release = -1;
+   run.sync = run.release = run.display = run.nine = run.threads = -1;
    int repeat = 1;
    if (!isVideoId(words[0])) {
       logWarn("[bench] line %d: \"%.24s\" is no video id (11 letters, digits, - or _) - left out\n", number, words[0]);
@@ -435,12 +521,31 @@ static void readRun(int number, char *line, int *dropped)
       else if (strcmp(option, "sync=wall") == 0)     run.sync = 0;
       else if (strcmp(option, "release=early") == 0) run.release = 1;
       else if (strcmp(option, "release=late") == 0)  run.release = 0;
+      else if (strcmp(option, "display=copy") == 0)   run.display = 1;
+      else if (strcmp(option, "display=direct") == 0) run.display = 0;
+      else if (strcmp(option, "display=ahead") == 0)  run.display = 2;
+      else if (strcmp(option, "buffers=9") == 0)      run.nine = 1;
+      else if (strcmp(option, "buffers=8") == 0)      run.nine = 0;
+      else if (strcmp(option, "threads=top") == 0)    run.threads = 2;
+      else if (strcmp(option, "threads=high") == 0)   run.threads = 1;
+      else if (strcmp(option, "threads=default") == 0) run.threads = 0;
       else if (strcmp(option, "r3") == 0)            run.r3 = 1;
+      else if (strcmp(option, "keys=all") == 0)      run.keysAll = 1;   // (V3.1.1 Test 16)
+      else if (strcmp(option, "4k60") == 0)          run.fourK60 = 1;   // (V3.1.1 Test 25)
+      else if (strcmp(option, "ahead60") == 0)       run.copy60 = 1;    // (V3.1.1 Test 27)
+      else if (strncmp(option, "input=", 6) == 0 && readNumber(option + 6, &run.inputMb) && run.inputMb >= 1 &&
+               run.inputMb <= 32) {
+         // (V3.1.1 Test 17) the number is in
+      }
+      else if (strncmp(option, "seek=", 5) == 0 && readNumber(option + 5, &run.seekSec) && run.seekSec >= 1 &&
+               run.seekSec <= 60) {
+         // (V3.1.1 Test 9) the number is in
+      }
       else if (strncmp(option, "repeat=", 7) == 0 && readNumber(option + 7, &repeat) && repeat >= 1 && repeat <= MAX_RUNS) {
          // the number is in
       } else {
-         logWarn("[bench] line %d: \"%.24s\" is no run option (nohybrid, spes=5|6, sync=flips|wall, release=early|late, r3, "
-                 "repeat=1..%d) - left out\n", number, option, MAX_RUNS);
+         logWarn("[bench] line %d: \"%.24s\" is no run option (nohybrid, spes=5|6, sync=flips|wall, release=early|late, display=copy|ahead|direct, buffers=9|8, threads=top|high|default, r3, "
+                 "seek=1..60, keys=all, input=1..32, 4k60, ahead60, repeat=1..%d) - left out\n", number, option, MAX_RUNS);
          return;
       }
    }
@@ -474,6 +579,9 @@ static void parseJob(char *text)
 
 static int runSync(const BenchRun *run)    { return run->sync >= 0 ? run->sync : getDisplaySyncByFlips(); }
 static int runRelease(const BenchRun *run) { return run->release >= 0 ? run->release : getVp9ReleaseEarly(); }
+static int runDisplay(const BenchRun *run) { return run->display >= 0 ? run->display : getVp9Copy(); }
+static int runNine(const BenchRun *run)    { return run->nine >= 0 ? run->nine : getVp9Nine(); }
+static int runThreads(const BenchRun *run) { return run->threads >= 0 ? run->threads : getVp9HighThreads(); }
 static int runSpes(const BenchRun *run)    { return run->spes ? run->spes : getVp9Spes(); }
 
 // "run 3/8 tqE50cUXGCs 1021+60 q1440 hybrid sync=flips release=early spes=6": how every line about a run begins
@@ -483,9 +591,32 @@ static void describeRun(char *out, int cap, int index)
    char quality[8];
    if (run->quality) snprintf(quality, sizeof quality, "%d", run->quality);
    else              strcpy(quality, "auto");
-   snprintf(out, (size_t)cap, "run %d/%d %s %d+%d q%s %s sync=%s release=%s spes=%d%s", index + 1, bench.runCount, run->id,
-            run->startSec, run->seconds, quality, run->hybrid ? "hybrid" : "nohybrid", runSync(run) ? "flips" : "wall",
-            runRelease(run) ? "early" : "late", runSpes(run), run->r3 ? " r3" : "");
+   snprintf(out, (size_t)cap, "run %d/%d %s %d+%d q%s %s sync=%s release=%s display=%s buffers=%d threads=%s spes=%d%s",
+            index + 1, bench.runCount, run->id, run->startSec, run->seconds, quality, run->hybrid ? "hybrid" : "nohybrid",
+            runSync(run) ? "flips" : "wall", runRelease(run) ? "early" : "late",
+            runDisplay(run) == 2 ? "ahead" : runDisplay(run) ? "copy" : "direct",
+            runNine(run) ? 9 : 8, runThreads(run) == 2 ? "top" : runThreads(run) ? "high" : "default", runSpes(run),
+            run->r3 ? " r3" : "");
+   if (run->seekSec) {   // (V3.1.1 Test 9)
+      size_t used = strlen(out);
+      if (used < (size_t)cap) snprintf(out + used, (size_t)cap - used, " seek=%d", run->seekSec);
+   }
+   if (run->keysAll) {   // (V3.1.1 Test 16)
+      size_t used = strlen(out);
+      if (used < (size_t)cap) snprintf(out + used, (size_t)cap - used, " keys=all");
+   }
+   if (run->fourK60) {   // (V3.1.1 Test 25)
+      size_t used = strlen(out);
+      if (used < (size_t)cap) snprintf(out + used, (size_t)cap - used, " 4k60");
+   }
+   if (run->copy60) {   // (V3.1.1 Test 27)
+      size_t used = strlen(out);
+      if (used < (size_t)cap) snprintf(out + used, (size_t)cap - used, " ahead60");
+   }
+   if (run->inputMb) {   // (V3.1.1 Test 17)
+      size_t used = strlen(out);
+      if (used < (size_t)cap) snprintf(out + used, (size_t)cap - used, " input=%d", run->inputMb);
+   }
 }
 
 // the user's switches, as settings.txt has them: after every run, and when a job stops
@@ -493,7 +624,14 @@ static void restoreSwitches(void)
 {
    setVideoDisplaySync(getDisplaySyncByFlips());
    setVideoVp9ReleaseEarly(getVp9ReleaseEarly());
+   setVideoVp9Copy(getVp9Copy());
+   setVideoVp9Nine(getVp9Nine());
+   setVideoVp9HighThreads(getVp9HighThreads());
    setVideoVp9Spes(getVp9Spes());
+   setVideoVp9KeyAllRates(0);   // (V3.1.1 Test 16) no user setting: the bench's alone
+   setVideoVp9InputMb(0);       // (V3.1.1 Test 17) the same
+   setStream4k60(1);            // (V3.1.1 Test 25) the same - (Test 28) on, the app's 4K60
+   setVideoVp9Copy60(0);        // (V3.1.1 Test 27) the same
 }
 
 // ---- the job's start and end ----
@@ -673,6 +811,13 @@ static void startRun(uint64_t now)
    // the process-wide switches the player reads, before it is built (play.c's worker takes the SPEs from getBenchPlay)
    setVideoDisplaySync(runSync(run));
    setVideoVp9ReleaseEarly(runRelease(run));
+   setVideoVp9Copy(runDisplay(run));
+   setVideoVp9Nine(runNine(run));
+   setVideoVp9HighThreads(runThreads(run));
+   setVideoVp9KeyAllRates(run->keysAll);
+   setVideoVp9InputMb(run->inputMb);
+   setStream4k60(1);            // (V3.1.1 Test 28) 4K60 is the app's: a job's 4k60 changes nothing any more
+   setVideoVp9Copy60(run->copy60);
    setVideoVp9Spes(bench.play.vp9Spes);
 
    char what[160], note[200];
@@ -722,9 +867,31 @@ static void sampleRun(void)
    now[C_FRAMES] = counters.vp9Frames > 0 ? (uint32_t)counters.vp9Frames : 0;
    now[C_PICTURES] = counters.vp9Pictures > 0 ? (uint32_t)counters.vp9Pictures : 0;
    now[C_LEFT_OUT] = counters.vp9Skipped > 0 ? (uint32_t)counters.vp9Skipped : 0;
-   now[C_RSX] = counters.vp9RsxFrames > 0 ? (uint32_t)counters.vp9RsxFrames : 0;
    now[C_ENTROPY_WAITS] = counters.vp9EntropyWaits > 0 ? (uint32_t)counters.vp9EntropyWaits : 0;
    now[C_RECORDS_WAITS] = counters.vp9RecordsWaits > 0 ? (uint32_t)counters.vp9RecordsWaits : 0;
+#define BENCH_PLUS(value) ((value) > 0 ? (uint32_t)(value) : 0u)
+   now[C_WAIT_BUFFERS] = BENCH_PLUS(counters.vp9WaitBuffersMs);
+   now[C_WAIT_INPUT] = BENCH_PLUS(counters.vp9WaitInputMs);
+   now[C_IDLE] = BENCH_PLUS(counters.vp9IdleMs);
+   now[C_BUSY] = BENCH_PLUS(counters.vp9BusyMs);
+   now[C_PPU] = BENCH_PLUS(counters.vp9PpuMs);
+   now[C_WAIT_TASKS] = BENCH_PLUS(counters.vp9WaitTasksMs);
+   now[C_WAIT_POOLS] = BENCH_PLUS(counters.vp9WaitPoolsMs);
+   now[C_WAIT_REFS] = BENCH_PLUS(counters.vp9WaitRefsMs);
+   now[C_BUFFER_WAITS] = BENCH_PLUS(counters.vp9BufferWaits);
+   now[C_REFS_FREED] = BENCH_PLUS(counters.vp9RefsFreed);
+   now[C_REFS_LOST] = BENCH_PLUS(counters.vp9RefsLost);
+#undef BENCH_PLUS
+   now[C_HELD_SUM] = counters.heldSum;
+   now[C_HELD_SAMPLES] = counters.heldSamples;
+   now[C_FEED_READ] = counters.feedReadMs;
+   now[C_FEED_LEAD] = counters.feedLeadMs;
+   now[C_FEED_FULL] = counters.feedFullMs;
+   now[C_FEED_KB] = counters.feedKB;
+   now[C_FEED_PTS] = counters.feedPtsMs;
+   now[C_COPIES] = counters.copies;
+   now[C_COPY_RELEASES] = counters.copyReleases;
+   now[C_COPIES_AHEAD] = counters.copiesAhead;
    for (int i = 0; i < C_COUNT; i++) {
       // a number that went back has started again (TEE VP9 opened anew, a new player where the old one was): the same
       if (now[i] < on->seen[i]) {
@@ -757,7 +924,7 @@ static void endRun(int result, uint64_t now)
    BenchRunState *on = &bench.on;
    char what[160];
    describeRun(what, sizeof what, bench.current);
-   char line[900];
+   char line[1000];   // (V3.1.1 Test 5) the waits made it longer: the result file's line holds 1024 with its time stamp
    int used = addText(line, sizeof line, 0, "[bench] %s: %s", what, RESULT_NAMES[result]);
    unsigned whole, tenth;
    if (bench.stage == BENCH_OPENING) {   // no picture yet: how long it was waited for
@@ -786,12 +953,28 @@ static void endRun(int result, uint64_t now)
       used = addText(line, sizeof line, used, " | flips %u missed %u gaps25 %u gaps42 %u maxgap %u ms",
                      (unsigned)(flips.flips - on->flips.flips), (unsigned)missed, (unsigned)(flips.gaps25 - on->flips.gaps25),
                      (unsigned)(flips.gaps42 - on->flips.gaps42), (unsigned)((gapUs + 500) / 1000));
-      used = addText(line, sizeof line, used, " | dec %d frames %u pictures %u leftout %u rsx %u waits %u+%u",
+      used = addText(line, sizeof line, used, " | dec %d frames %u pictures %u leftout %u waits %u+%u",
                      c->vp9BusyFpsX10, (unsigned)total[C_FRAMES], (unsigned)total[C_PICTURES], (unsigned)total[C_LEFT_OUT],
-                     (unsigned)total[C_RSX], (unsigned)total[C_ENTROPY_WAITS], (unsigned)total[C_RECORDS_WAITS]);
+                     (unsigned)total[C_ENTROPY_WAITS], (unsigned)total[C_RECORDS_WAITS]);
       used = addText(line, sizeof line, used, " | holds %u %u ms | down %u up %u safety %u restarts %u | mem %d MB",
                      (unsigned)total[C_HOLDS], (unsigned)total[C_HOLD_MS], (unsigned)total[C_TO_LOW],
                      (unsigned)total[C_TO_HIGH], (unsigned)total[C_SAFETY], (unsigned)total[C_RESTARTS], c->memFreeMb);
+      // (V3.1.1 Test 5) where the decoder's time went in the run (TEE VP9 0.4, ms), its last entropy and pixel time a frame
+      // (us), the pictures the player held on average (x10), the feeder's time (ms)
+      if (on->lastVp9) {
+         unsigned heldX10 = total[C_HELD_SAMPLES] ? (unsigned)(total[C_HELD_SUM] * 10u / total[C_HELD_SAMPLES]) : 0;
+         used = addText(line, sizeof line, used, " | vp9 waits buf %u in %u idle %u busy %u ppu %u tasks %u pools %u refs %u"
+                        " bufwaits %u freed %u lost %u | entropy %d pixel %d us | held %u.%u | feed read %u lead %u full %u, %u kbit/s"
+                        " | copied %u early %u ahead %u",
+                        (unsigned)total[C_WAIT_BUFFERS], (unsigned)total[C_WAIT_INPUT], (unsigned)total[C_IDLE],
+                        (unsigned)total[C_BUSY], (unsigned)total[C_PPU], (unsigned)total[C_WAIT_TASKS],
+                        (unsigned)total[C_WAIT_POOLS], (unsigned)total[C_WAIT_REFS], (unsigned)total[C_BUFFER_WAITS],
+                        (unsigned)total[C_REFS_FREED], (unsigned)total[C_REFS_LOST], c->vp9EntropyUs, c->vp9PixelUs,
+                        heldX10 / 10, heldX10 % 10, (unsigned)total[C_FEED_READ], (unsigned)total[C_FEED_LEAD],
+                        (unsigned)total[C_FEED_FULL], total[C_FEED_PTS] ? (unsigned)((uint64_t)total[C_FEED_KB] * 8192u /
+                        total[C_FEED_PTS]) : 0u, (unsigned)total[C_COPIES], (unsigned)total[C_COPY_RELEASES],
+                        (unsigned)total[C_COPIES_AHEAD]);
+      }
    }
    logInfo("%s\n", line);
    addResult(line);
@@ -860,6 +1043,13 @@ static void updateRun(uint64_t now)
    uint64_t lengthUs = (uint64_t)run->seconds * SECOND_US, extraUs = (uint64_t)STUCK_EXTRA_S * SECOND_US;
    if (bench.stage == BENCH_WARMUP) {
       uint64_t warmedUs = now - on->pictureUs;
+      // (V3.1.1 Test 9) seek=: a step ahead in the middle of the warmup, as the viewer's right does
+      if (run->seekSec && !on->seeked && player && warmedUs >= (uint64_t)run->seekSec * SECOND_US) {
+         on->seeked = 1;
+         float at = getVideoPositionSeconds(player) + BENCH_SEEK_STEP_S;
+         logInfo("[bench] run %d/%d: seek to %d s (seek=%d)\n", bench.current + 1, bench.runCount, (int)at, run->seekSec);
+         seekVideoPlayerPast(player, at);
+      }
       if (warmedUs >= (uint64_t)bench.warmup * SECOND_US && player && !on->failedSinceUs) startCounting(now);
       else if (warmedUs >= (uint64_t)bench.warmup * SECOND_US + lengthUs + extraUs) endRun(RESULT_STUCK, now);
       return;
@@ -892,6 +1082,7 @@ void updateBench(void)
    // the frame after a run: the textures its screen retired have gone back by now
    if (bench.memoryDue) { bench.memoryDue = 0; logMemory(bench.memoryRun); }
    if (!bench.jobStartUs) { bench.jobStartUs = now; bench.nextRunUs = now + (uint64_t)bench.startDelay * SECOND_US; }
+   if (xmbExportCount) startXmbExports();   // (Test 36) the export knows its folder by now
    // the XMB's Quit (or the console going off) in the middle of a job: not a crash, so no bench.crashed next start
    if (appExitRequested) { stopJob("stopped: the app is closing"); return; }
    if (bench.stage == BENCH_WAITING) updateWaiting(now);

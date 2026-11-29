@@ -320,3 +320,42 @@
 314	para digitar
 315	link ou ID não reconhecido
 316	±1 min
+317	Canais
+318	Vídeos novos
+319	Conexão lenta: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Todos
+321	Tema
+322	Concluídos
+323	Geral
+324	Dourado
+325	Em andamento
+326	Biblioteca
+327	MEUS
+328	Sair
+329	Sair do TEE Vanced?
+330	Abas
+331	O app fecha e você volta ao XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Toca no TEE Vanced (Downloads), com som Opus. Um vídeo sem 2160p vem em 1440p.
+333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	"%s" está em %dp: o XMB reproduz vídeos até 1080p, então este fica no TEE Vanced.
+335	480p  ·  MP4 para a XMB
+336	Um download 1080p60 vai para lá em 720p60, que o player do XMB aguenta.
+337	Para a XMB, o vídeo vai para a coluna Vídeo dela, e o sistema fica com o arquivo: o TEE Vanced não vai mais listá-lo nem reproduzi-lo.
+338	Vai para a coluna Vídeo do XMB: 1080p, ou 720p60 para um vídeo de 60 fps.
+339	Vai para a coluna Vídeo do XMB: 480p com até 30 fps.
+340	Mover "%s" para a coluna Vídeo da XMB? O sistema fica com o arquivo: o TEE Vanced não vai mais listá-lo nem reproduzi-lo.
+341	Toca no TEE Vanced (Downloads): 480p com até 30 fps, o menor arquivo.
+342	Até 1080p  ·  MP4 para a XMB
+343	O 4K60 é novo e ainda não é totalmente estável: muitas vezes volta para 1440p60. Escolha-o em START > Qualidade.
+344	Um novo visual: dourado sobre preto - o azul continua em Configurações > Geral > Tema - e uma nova barra com Biblioteca e Sair; segure SELECT para o botão PS.
+345	Uma conexão lenta pausa com um indicador de carregamento em vez de travar, e o Auto baixa a qualidade e depois sobe de novo.
+346	Downloads em 2160p e 480p. Os downloads para o XMB agora tocam até o fim, os Shorts também (vídeos de 60 fps vão para lá em 720p60).
+347	Corrigido: uma breve parada logo após um vídeo começar, um pouco de memória de vídeo perdida a cada vídeo e as setas em Configurações.
+348	Resoluções altas precisam de um cabo LAN - a partir de 1440p é obrigatório, o Wi-Fi do PS3 é fraco demais. Um bom HD deve bastar, um SSD é o ideal.
+349	Vídeos novos: os vídeos mais recentes dos canais que você segue, em Inscrições - que agora carrega muito mais rápido sem conta.
+350	Shorts: uma página própria na barra, e a busca por youtube shorts funciona de novo.
+351	A grande atualização de desempenho: o TEE VP9 decodifica até duas vezes mais rápido - 1440p60 e 4K30 devem funcionar agora em todos os vídeos do YouTube.
+352	Novo: 4K a 60 quadros por segundo, em beta - escolha 2160p60 em START > Qualidade. Ainda não é totalmente estável e muitas vezes volta para 1440p60.

@@ -54,7 +54,9 @@ echo "==> package (pkg_custom)"
 # pkg_custom waits for a key at its end: an empty stdin answers it. Its manifest asks for elevation, which it does not
 # need: RunAsInvoker starts it as the user.
 ( cd "$OUT" && __COMPAT_LAYER=RunAsInvoker "$PKG_CUSTOM" -c "$CONTENT_ID" content "$PKG_NAME.pkg" < /dev/null      | grep -E "Package size|Content ID" || true )
-[ -f "$OUT/$PKG_NAME.pkg" ] || { echo "no package was written" >&2; exit 1; }
+# (V3.1.1 Test 15) pkg_custom can crash (exit 139) and leave an empty .pkg - it did on an EBOOT.BIN of exactly
+# 1466304 bytes, another size of the same content packed: a changed string in the app and a new build get past it
+[ -s "$OUT/$PKG_NAME.pkg" ] || { echo "no package was written (pkg_custom left none, or an empty one)" >&2; exit 1; }
 
 if [ -n "${PPU_READELF:-}" ]; then
    echo "==> check: the signed EBOOT decrypts to the ELF's loaded segments"

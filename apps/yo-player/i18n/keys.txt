@@ -10,7 +10,7 @@
 7	Autoplay next video
 8	Back
 9	Cancel
-10	Category
+10	Category	*
 11	Change
 12	Channel
 13	Choose
@@ -30,7 +30,7 @@
 27	Interaction reminder
 28	Intro
 29	Keep
-30	Language
+30	Language	*
 31	Later
 32	Latest: %s
 33	Liked videos
@@ -39,7 +39,7 @@
 36	Loading...
 37	Login
 38	Menu
-39	Move "%s" into the XMB's Video column? The system takes the file: TEE Vanced will not list or play it afterwards. The XMB plays it at 720p60 or 1080p30 (a 1440p or 1080p60 download is fetched again in that form).
+39	Move "%s" into the XMB's Video column? The system takes the file: TEE Vanced will not list or play it afterwards. The XMB plays it at 720p60 or 1080p30 (a 1440p or 1080p60 download is fetched again in that form).	*
 40	Move to the XMB
 41	Music
 42	News
@@ -89,17 +89,17 @@
 86	What happens when a marked segment starts. Ask shows a skip button for as long as the segment runs.
 87	You can change it later in Settings.
 88	this channel
-89	1440p60 drops to 1080p60 within about two seconds in a busy scene, and a start too heavy for 1440p begins in 1080p60 at once.
-90	4K30 is a beta: it will very likely fall back to 1440p30 often. Busy scenes in 4K are more than the PS3 can decode in time.
-91	4K30 videos start in 1440p and go up to 4K where the video is light enough.
-92	Arabic and Hebrew video titles are shown now, right to left.
+89	1440p60 drops to 1080p60 within about two seconds in a busy scene, and a start too heavy for 1440p begins in 1080p60 at once.	*
+90	4K30 is a beta: it will very likely fall back to 1440p30 often. Busy scenes in 4K are more than the PS3 can decode in time.	*
+91	4K30 videos start in 1440p and go up to 4K where the video is light enough.	*
+92	Arabic and Hebrew video titles are shown now, right to left.	*
 93	Continue
-94	New: 4K videos at 30 frames a second, on the SPEs with the TEE VP9 decoder.
+94	New: 4K videos at 30 frames a second, on the SPEs with the TEE VP9 decoder.	*
 95	Please share your experience with it:
 96	Scan the code with your phone: links, streams and contact.
 97	Support TheErsysEnding:
 98	TEE Vanced %s  ·  what's new
-99	The app in 22 languages, Arabic right to left: choose yours at the first start, or later in Settings > Language.
+99	The app in 22 languages, Arabic right to left: choose yours at the first start, or later in Settings > Language.	*
 100	What's new
 101	%d audio track || %d audio tracks
 102	%d channel your account follows, A to Z. X opens a channel, Triangle unsubscribes. || %d channels your account follows, A to Z. X opens a channel, Triangle unsubscribes.
@@ -121,7 +121,7 @@
 118	%s watching || %s watching
 119	%s week ago || %s weeks ago
 120	%s year ago || %s years ago
-121	720p60 / 1080p30  ·  MP4 for the XMB
+121	720p60 / 1080p30  ·  MP4 for the XMB	*
 122	A to Z
 123	Access was not allowed on Google's page. Press X to try again.
 124	Add here
@@ -172,11 +172,11 @@
 169	Enter this code
 170	Every channel your account follows, A to Z.
 171	Finland
-172	For the XMB, the video goes to its Video column, and the system takes the file: TEE Vanced will not list or play it afterwards. The XMB plays it at 720p60 or 1080p30.
+172	For the XMB, the video goes to its Video column, and the system takes the file: TEE Vanced will not list or play it afterwards. The XMB plays it at 720p60 or 1080p30.	*
 173	France
 174	Germany
 175	Getting a code from Google...
-176	Goes to the XMB's Video column, which plays it with the console's own player.
+176	Goes to the XMB's Video column, which plays it with the console's own player.	*
 177	Google Translate refused the subtitles - try later
 178	Google could not be reached. Press X to try again.
 179	Greece
@@ -317,3 +317,39 @@
 314	to type
 315	unrecognised link or id
 316	±1 min
+317	Channels
+318	New videos
+319	Slow connection: %dp
+320	All
+321	Design
+322	Finished
+323	General
+324	Gold
+325	In progress
+326	Library
+327	MINE
+328	Quit
+329	Quit TEE Vanced?
+330	Tabs
+331	The app closes and you are back in the XMB.
+332	Plays in TEE Vanced (Downloads), with its Opus sound. A video without 2160p gets 1440p.
+333	Shorts
+334	"%s" is in %dp: the XMB plays videos up to 1080p, so this one stays in TEE Vanced.
+335	480p  ·  MP4 for the XMB
+336	A 1080p60 download goes there as 720p60, which the XMB's player keeps up with.
+337	For the XMB, the video goes to its Video column, and the system takes the file: TEE Vanced will not list or play it afterwards.
+338	Goes to the XMB's Video column: 1080p, or 720p60 for a 60-fps video.
+339	Goes to the XMB's Video column: 480p at up to 30 fps.
+340	Move "%s" into the XMB's Video column? The system takes the file: TEE Vanced will not list or play it afterwards.
+341	Plays in TEE Vanced (Downloads): 480p at up to 30 fps, the smallest file.
+342	Up to 1080p  ·  MP4 for the XMB
+343	4K60 is new and not fully stable yet: it often falls back to 1440p60. Choose it in START > Quality.
+344	A new design: gold on black - the blue one stays in Settings > General > Design - and a new rail with Library and Quit; hold SELECT for the PS button.
+345	A slow connection pauses with a spinner instead of stuttering, and Auto steps down for it and back up later.
+346	Downloads in 2160p and 480p. Downloads to the XMB play to their end now, Shorts too (60 fps videos go there as 720p60).
+347	Fixed: a short stop right after a video started, a little video memory lost with every video, and the arrows in Settings.
+348	High resolutions need a LAN cable - from 1440p on it is a must, the PS3's Wi-Fi is far too weak. A good HDD should do, an SSD is best.
+349	New videos: the newest videos of the channels you follow, under Subscriptions - which loads much faster without an account.
+350	Shorts: a page of their own in the rail, and searching for youtube shorts works again.
+351	The big performance update: TEE VP9 decodes up to twice as fast - 1440p60 and 4K30 should now work on every YouTube video.
+352	New: 4K at 60 frames a second, a beta - choose 2160p60 in START > Quality. It is not fully stable yet and often falls back to 1440p60.

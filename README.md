@@ -1,7 +1,7 @@
 # TEE Vanced PS3
 
 <p align="center">
-  <img src="branding/banner.png" alt="TEE Vanced PS3 - 1440p 60 fps support, the TEE Decoder - linktr.ee/theersysending" width="560">
+  <img src="branding/banner.png" alt="TEE Vanced V4 - 1440p60 and 4K30, 4K60 beta, the TEE Decoder - linktr.ee/theersysending" width="560">
 </p>
 
 A YouTube client for the PlayStation 3, built from source and run on real
@@ -9,31 +9,82 @@ hardware. A fork of **[mohasi's Yo! Player](https://github.com/mohasi/ps3-dev)**
 (Apache-2.0) — see [NOTICE](NOTICE); the application and its libraries are his
 work. The H.264 decoder it plays most videos with, and the VP9 decoder that plays 1440p and 4K, are TEE's own (below).
 
-**Status: v3.1.0 4K30 beta.** Every version up to v3.0.3 was installed and used
-on a real console before being called done; the v3.1.0 beta's 4K30 playback was,
-its languages were checked in RPCS3 only. See [CHANGELOG.md](CHANGELOG.md).
+**Status: V4.** Every version up to v3.0.3 was installed and used on a real
+console before being called done. V4's playback, its downloads to the XMB and its
+new design were played on TEE's console through 37 test builds (V3.1.1 Test 3 to
+Test 39) before the tag, and the release package itself there: its language question
+and welcome page in German, and 1440p60. See [CHANGELOG.md](CHANGELOG.md).
 
 ---
 
 ## What this fork adds
 
+**V4: the big performance update.** TEE VP9 - TEE's VP9 decoder, on the PS3's six
+SPEs - went from 0.3.2 to 0.4.11 in this version: eleven releases of TEE's VP9
+project, every picture bit-exact. On TEE's console it decodes 4K about twice as
+fast as in v3.1.0 (a 4K30 forest passage the decoder took at 25.5 pictures a
+second now goes at about 52) and 1440p60 about 1.6 times as fast (Elden Ring's
+busiest minute: from 52 to about 82 pictures a second). So **1440p60 and 4K30
+should now play every YouTube video**; a 4K video goes to 1440p for some seconds
+only for a key frame above 1.9 MB or a passage above 32 Mbit/s, a 1440p60 one to
+1080p60 only for a key frame above 600 KB or above 45 Mbit/s. 4K60 is new and not
+fully stable yet (below).
+
+What high resolutions want: **a LAN cable** - from 1440p on it is a must, the
+PS3's Wi-Fi is far too weak for these streams - and a good HDD; an SSD is best.
+
+**How V4 got faster.** In TEE VP9 (TEE's VP9 project; each release taken into this
+tree byte for byte, its checksums checked):
+- 0.4.1 rebuilt it for the SPEs alone: 1440p60 38 % and 4K 48 - 49 % faster than 0.3.2.
+- 0.4.2 - 0.4.6: the seam between a frame's two halves planned by their work, faster
+  intra prediction, a pixel program that predicts case by case and ends its rows
+  without loops, and room for big frames - a key frame or a hidden alt-ref above
+  700 - 780 KB gets the whole pool of records, so 4K key frames up to 1.9 MB decode
+  in 4K (1.2 MB in v3.1.0).
+- 0.4.7 fetches the reference windows of up to 8 blocks in one DMA list (19 - 33 %
+  fewer list elements), 0.4.8 brings a new pixel program - motion compensation and
+  loop filter - with 16 - 20 % less pixel time a frame, 0.4.9 and 0.4.10 two rounds on
+  the entropy program (the token tree, the motion vector trees, find_mv_refs), 1 - 4 %
+  each, and 0.4.11 a pixel round for 4K60.
+
+In the player (this repository):
+- **Copy ahead**: a 30 fps VP9 picture is copied into a surface of its own when it
+  comes, so its decoder buffer goes back about 25 ms later instead of when the
+  picture is due. The decoder keeps about 220 ms ahead at 4K30 and plays it without
+  a missing picture.
+- TEE VP9 runs on the SPEs alone: its RSX part is out of the build. It took 17 - 36 MB
+  of video memory and was not faster any more.
+- The limits that send a video to the lower stream are where the faster decoder
+  holds: 1440p at 45 / 38 Mbit/s (15 / 12 in v3.1.0), 4K at 32 / 26 (16 / 13).
+- A slow connection pauses picture and sound with a spinner instead of stuttering,
+  and Auto steps down for it and back up later; H.264 keeps up to 16 MB ahead (about
+  18 s of 1080p60 instead of 2.7).
+- The video memory every video left behind in the options menu (about 34 KB each)
+  is freed.
+
 **1440p at 60 fps, with sound.** YouTube's 1440p comes as VP9, which no part of
 the PS3 decodes. The TEE VP9 decoder - TEE's own, on all six SPEs - plays it at 60
 frames a second, scaled to 1080p by the RSX, and the TEE Opus building block
 plays its Opus sound on the PPU. Pick 1440p in START > Quality; Auto stays on
-1080p60 H.264. In the busiest moments a 1440p60 video drops to YouTube's 1080p60
-VP9 stream for a few seconds - on its own, at the next key frame - and comes back
-after them, so the picture keeps its 60 frames a second; 1440p30 very likely plays
-through without that.
+1080p60 H.264. Only for a key frame above 600 KB, or above 45 Mbit/s in the next 10
+seconds, does a 1440p60 video go to YouTube's 1080p60 VP9 stream for some seconds -
+on its own, at a key frame - and back below 38, so the picture keeps its 60 frames
+a second; 1440p30 keeps key frames up to 2 MB in 1440p.
 
-**4K at 30 fps, a beta (since v3.1.0).** YouTube's 2160p VP9 at 24, 25 and 30
-frames a second plays on the TEE VP9 decoder too, the SPEs alone. It will very
-likely fall back to 1440p30 often: busy passages start and stay in 1440p, lighter
-ones play in 4K, and a start too heavy for 1440p60 begins in 1080p60. 4K60 is not
-played. Experiences with it are welcome at linktr.ee/theersysending.
+**4K at 30 fps (since v3.1.0, out of its beta in V4).** YouTube's 2160p VP9 at 24, 25
+and 30 frames a second plays on the TEE VP9 decoder too, the SPEs alone. A passage
+above 32 Mbit/s, or a key frame above 1.9 MB, plays in 1440p30 for a few seconds;
+everything else stays in 4K.
+
+**4K at 60 fps, a beta (since V4).** YouTube's 2160p60 (VP9, not the HDR stream) can
+be picked in START > Quality - never by Auto. It is not fully stable yet: TEE VP9
+makes about 59.4 of its 59.94 pictures a second, so the picture falls behind and the
+player goes to 1440p60 within a second or so, and back to 4K where the video is
+lighter. Experiences with it are welcome at linktr.ee/theersysending.
 
 **22 languages (since v3.1.0).** The first start asks for the language, each with
-its flag; Settings > Language changes it later. English, German, Spanish, French,
+its flag - and since V4 a new version's first start too, before it shows what is new
+in that language, once; Settings > Language changes it later. English, German, Spanish, French,
 Italian, Portuguese (Brazil), Polish, Turkish, Dutch, Swedish, Czech, Romanian,
 Hungarian, Greek, Russian, Ukrainian, Vietnamese, Indonesian, Japanese, Korean,
 Simplified Chinese and Arabic - YouTube's view counts and dates included. Arabic
@@ -49,16 +100,26 @@ its quality and what else it has (subtitles, audio tracks, a live stream's
 rewind), and Channel and Subscribe buttons. UP off the first video or O goes back
 to the cards.
 
-**Downloads.** R3 downloads a video as 1440p60 VP9 or 1080p60 H.264 into the
-app's own Downloads page, which plays it from the disk, or as an MP4 into the
-XMB's Video column. The rail shows how far it is, a note says when it is in or
-failed, and one that did not finish is offered again at the next start.
+**Downloads.** R3 downloads a video into the app's own Downloads page - 2160p or
+1440p VP9, 1080p60 or 480p H.264 - which plays it from the disk, or as an MP4 into
+the XMB's Video column (album TEE Vanced): up to 1080p, a 60 fps video as 720p60 -
+1080p60 is more than the XMB's own player keeps up with -, or 480p. Since V4 those
+MP4s play to their end in the XMB, Shorts too (GitHub issue #10). The rail and the
+Downloads page (All, In progress, Finished) show how far each one is, a note says
+when it is in or failed, and one that did not finish is offered again at the next
+start.
 
-**A left icon rail.** Search, For you, Trending, Live, Subscriptions, Continue
-watching, Playlists, Watch Later, History, Downloads, Login and Settings, all on screen as
-icons instead of behind shoulder buttons you have to remember. LEFT or O opens it, X picks,
-O or RIGHT close it again; a held UP or DOWN walks through it. The icons come from the icon font already compiled into the upstream
-library — nothing extra is shipped.
+**Shorts (since V4).** A page of their own in the rail: YouTube's Shorts, page by
+page, played standing up.
+
+**A left icon rail.** Search, For you, Trending, Live and Shorts; under Mine
+Subscriptions, the Library (Continue watching, Watch Later, Playlists and History as
+its tabs) and Downloads; at the foot the account, Settings and Quit, which asks
+first. All on screen as icons instead of behind shoulder buttons you have to
+remember. LEFT or O opens it, X picks, O or RIGHT close it again; a held UP or DOWN
+walks through it, and L1 / R1 walk the tabs of the page on screen. The icons come
+from the icon font already compiled into the upstream library, the Shorts and Quit
+symbols are drawn — nothing extra is shipped.
 
 **Your YouTube account, optionally.** Login, at the foot of the rail, shows a
 code; type it at google.com/device on your phone and the app brings your
@@ -75,9 +136,11 @@ Trending, Live and the other lists. YouTube's own Live page lists the same
 world-wide mix for every country, so in Germany, Austria and Switzerland Popular
 is a German live search instead.
 
-**Subscriptions with their pictures.** Every channel you follow, as its picture
-and name; channel pictures are on the cards and in the lists too, wherever
-YouTube sends them.
+**Subscriptions with their pictures, and New videos.** Every channel you follow, as
+its picture and name, and New videos (since V4): the newest videos of all of them
+together, newest first. Signed out, both ask for four channels at a time and keep
+them for 15 minutes (GitHub issue #9). Channel pictures are on the cards and in the
+lists too, wherever YouTube sends them.
 
 **A settings screen.** Upstream has none: the options exist but the only way to
 reach them is editing `settings.txt` over FTP. Autoplay and all seven
@@ -91,7 +154,7 @@ about the intro" something you can actually say.
 
 **The PS button, on pads that do not have one.** A DualShock 4 or DualSense
 pairs with a PS3 but its PS button never reaches the console, so there is no way
-out of a running app. SELECT on the home screen and L3 during playback press it,
+out of a running app. SELECT held in every screen (since V4) and L3 during playback press it,
 using libpad's public LDD virtual-controller API — no CFW plugin, no syscall.
 This is believed to be the first PS3 *game*-context use of that API; every other
 known user is a VSH plugin.
@@ -138,9 +201,10 @@ chapters, autoplay and the subtitle style.
 and L2/R2 go back through the last 12 hours of a live stream and R1 returns to
 live; its quality can be switched like a video's.
 
-**Its own look.** A dark ground with an ice-blue accent (since V3.0.0; v1.0 and
-v2.0.0 were orange, "Ember"), the Manrope typeface, and a focus that can be seen
-from the sofa. A new version shows what it brings once, at its first start.
+**Its own look.** Gold on a warm black since V4 - the ice blue of V3 stays in
+Settings > General > Design; v1.0 and v2.0.0 were orange, "Ember" -, the Manrope
+typeface, and a focus that can be seen from the sofa. A new version shows what it
+brings once, at its first start.
 
 **The BD Remote Control.** The PS3's own remote works the app: Enter, Play and
 Pause are X, Return and Stop are O, the arrows and scan keys move and seek, PREV
@@ -187,7 +251,7 @@ The package lands in `pkg/out/`, named after `APP_VERSION` in
 python3 genbuild.py                 # generate build-ps3.bat from the .vcxproj files
 ./tools/sync-work.sh                # mirror sources onto the build machine
 ssh <vm> "cd /d C:\ps3-dev && build-ps3.bat"
-./build-pkg-fromsource.sh TEE-Vanced-PS3-V3.1.0-4K30-BETA "TEE Vanced PS3 V3.1.0 4K30 BETA"
+./build-pkg-fromsource.sh TEE-Vanced-PS3-V4 "TEE Vanced PS3 V4"
 ```
 
 Upstream is pinned (`UPSTREAM_REV` in `tools/build-env.sh`). mohasi's tree has
@@ -231,7 +295,7 @@ not contain the change. `build.sh` now checks this itself: it fetches the ELF to
 and that run's build stamp. By hand, on the build machine:
 
 ```sh
-ppu-lv2-strings yo-player.ppu.elf | grep "V3.1.0 4K30 BETA"
+ppu-lv2-strings yo-player.ppu.elf | grep -x "V4"
 ```
 
 ---
@@ -278,10 +342,11 @@ use it, in free or closed software, commercially too; changes to the decoder
 itself stay open. The TEE VP9 decoder (`libs/simple-lib-av/src/tee_vp9/`) and the
 TEE Opus building block (`libs/simple-lib-av/tee_opus/`) are TEE's own work and
 have no licence of their own yet; the code they contain from libvpx and libopus is
-under those projects' licences, reproduced in [NOTICE](NOTICE). Since V3.1.0 the TEE
-VP9 decoder's RSX part is in the program as well: its tables follow libvpx (the same
-licence), and its RSX command words (`rsx_emit.h`) are derived from PSL1GHT's librsx,
-under the MIT licence also reproduced in [NOTICE](NOTICE). Arabic and Hebrew text
+under those projects' licences, reproduced in [NOTICE](NOTICE). The TEE VP9 decoder's
+RSX part was in the program in V3.1.0 and is left out of the build since V4; its
+sources stay in the tree: its tables follow libvpx (the same licence), and its RSX
+command words (`rsx_emit.h`) are derived from PSL1GHT's librsx, under the MIT licence
+also reproduced in [NOTICE](NOTICE). Arabic and Hebrew text
 is drawn in a cut-down DejaVu Sans Bold, under the Bitstream Vera licence
 (`apps/yo-player/src/assets/DejaVu-LICENSE.txt`, see [NOTICE](NOTICE)). The TEE name, logo
 and the artwork in `branding/` are not part of any of these licences.

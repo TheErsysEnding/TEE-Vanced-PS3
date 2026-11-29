@@ -49,6 +49,24 @@
 #define REC_TILE_LO   0x4C45
 #define FRAME_KEY     0
 
+/* (0.4.0) where the time went (tvp9_stats), sums of timebase ticks. The decoder's thread, around its one wait
+   (tv9p_wait): what it waited for, as the last advance() left the pipeline - a wait may have several reasons (bits
+   1 << T_*); its work between two waits. Then the pixel SPEs' own waits from their answers */
+enum {
+	T_BUSY,                          /* it waited while an SPE had a job (tvp9_stats.fps) */
+	T_IDLE,                          /* ... no SPE had a job (the stream running: from its first frame to its end) */
+	T_BUFFERS,                       /* ... the next frame out of the entropy stage found no free picture buffer */
+	T_TASKS,                         /* ... it found no free task: the pixel stage was full */
+	T_POOLS,                         /* ... a frame found no room in a pool of records */
+	T_SLOTS,                         /* ... a pixel SPE was free, the next pixel job waited for a slot at the RSX */
+	T_INPUT,                         /* ... the entropy SPEs had nothing to do and nothing fed waited */
+	T_PPU,                           /* it worked between two waits */
+	T_RSX,                           /* the pixel SPEs: waiting for the RSX's rows (pix_result.ticks_wait_rsx) */
+	T_HALVES,                        /* ... one half of a split frame for the other (ticks_wait_half) */
+	T_REFS,                          /* ... for reference rows other jobs decode (ticks_wait_prog) */
+	T_N
+};
+
 typedef struct {
 	uint8_t *mem;
 	pix_frame pf;
@@ -170,6 +188,20 @@ struct tvp9 {
 	int mute;                        /* frames taken now are not shown: no key frame has come since */
 	int muted;                       /* pictures not handed out so far */
 
+	/* (0.4.0) A key frame puts its picture into all 8 reference slots, and YouTube's frames read only slots 0 - 2: the
+	   key frame's copy in slots 3 - 7 holds a picture buffer that no frame reads up to the next key frame - at 4K with
+	   6 buffers the one the pipeline lacks. take_frame gives such a buffer back when none is free (slot_give_back): a
+	   buffer only slots hold that a key frame set and no frame has read since, with an inter frame taken since that key
+	   frame. A slot given back is empty (slotfb -1) and marked gone. A frame that reads it after all has no reference:
+	   it and every frame up to the next key frame are decoded but not handed out (mute, as after rsx_lost) - never a
+	   wrong picture - and no buffer is given back any more until tvp9_close (slot_lost) */
+	uint8_t slot_key, slot_read, slot_gone;   /* bit k: slot k's picture came from a key frame; a frame read it since;
+	                                             its buffer was given back */
+	int key_inters;                  /* inter frames taken since the last key frame */
+	int gone_off;                    /* a frame read a slot given back: no more buffers given back (until tvp9_close) */
+	volatile int st_refs_freed, st_refs_lost;   /* buffers given back; frames that read a slot given back (tvp9_stats) */
+	int life_refs_freed, life_refs_lost;        /* ... before the last flush, for the line at tvp9_close */
+
 	/* (0.3.2) tvp9_skip_before: shown frames no other frame refers to, with a time stamp below it, are parsed only */
 	volatile int64_t skip_pts;           /* the app writes, the decoder reads (INT64_MIN: none) */
 	volatile int st_skipped;
@@ -178,7 +210,19 @@ struct tvp9 {
 	volatile int st_frames, st_pictures, st_dropped;
 	volatile int st_ent_waits, st_rec_waits;   /* (0.3.1) frames that waited for room in a pool */
 	uint32_t ewait_at, rwait_at;
-	volatile double st_entropy_ticks, st_pixel_ticks, st_busy_ticks;
+	volatile double st_entropy_ticks, st_pixel_ticks;
+	/* (0.4.0) where the time went since tvp9_open / tvp9_flush (T_*: the decoder thread writes, anyone reads); what
+	   held the pipeline up in the last advance() (1 << T_*, the decoder thread's); frames that waited for a picture
+	   buffer. For the line at tvp9_close the same since tvp9_open: the parts before the last flush (life_*) */
+	volatile double st_t[T_N];
+	unsigned held;
+	volatile int st_buf_waits;
+	uint32_t bwait_at;
+	double life_t[T_N];
+	int life_frames, life_pictures, life_buf_waits, flushes;
+	/* (0.4.0) the memory line: the total and the stream size it was logged for last (0: at tvp9_open) */
+	size_t mem_logged;
+	int mem_w, mem_h;
 
 	vp9_job jobs[MAX_ENT][DEPTH];
 	vp9_result results[MAX_ENT][DEPTH];
@@ -199,6 +243,33 @@ static void fail(tvp9 *d, const char *fmt, ...)
 	tv9p_sync();
 	d->failed = 1;
 	tv9p_log("TEE VP9 stops: %s", d->err);
+}
+
+/* (0.4.0) No floating point in this block's log lines (no %f, %e, %g): newlib converts such a number with Bigints it
+   takes from the heap (_dtoa_r, _Balloc) for the calling thread's own _reent, and PSL1GHT keeps one per thread (TLS)
+   and never gives them back when the thread ends (nothing calls _reclaim_reent). The decoder's thread ends with every
+   tvp9_close - in TEE Vanced the decode thread that may open and close it too - so each such thread left a few small
+   blocks in the middle of the heap: in the test application's run 3.82 (memory lines with %.2f from the decoder's
+   thread) 28 decoders found no room for their 1 MB aligned blocks any more, 3.80 had one. Numbers with decimals go
+   through these helpers: integer arithmetic and integer formatting only */
+static const char *mib_text(char buf[24], unsigned long long bytes, int dec)   /* bytes as MiB, 1 or 2 decimals */
+{
+	const unsigned long long u = dec == 1 ? 10 : 100, x = bytes * u, q = x >> 20, r = x & 0xFFFFF;
+	const unsigned long long t = q + (r > 0x80000 || (r == 0x80000 && (q & 1)));   /* (rounded as %.1f / %.2f would) */
+
+	if (dec == 1)
+		snprintf(buf, 24, "%llu.%llu", t / 10, t % 10);
+	else
+		snprintf(buf, 24, "%llu.%02llu", t / 100, t % 100);
+	return buf;
+}
+
+static const char *ms_text(char buf[24], double ticks, double mhz)   /* timebase ticks as ms, 1 decimal */
+{
+	const unsigned long long t = ticks > 0 && mhz > 0 ? (unsigned long long)(ticks / (mhz * 100.0) + 0.5) : 0;
+
+	snprintf(buf, 24, "%llu.%llu", t / 10, t % 10);
+	return buf;
 }
 
 /* ---- configuration and memory ------------------------------------------------------------------------------ */
@@ -229,6 +300,14 @@ static int cfg_pictures(const tvp9_config *c)
 	return c->pictures < 6 ? 6 : c->pictures > NFB_MAX ? NFB_MAX : c->pictures;
 }
 
+/* (0.4.0) a configuration for streams larger than 2560 x 1472 (more superblocks): cfg_caps' larger buffer sizes */
+static int cfg_big(const tvp9_config *c)
+{
+	const uint32_t sbc = (uint32_t)(c->max_width + 63) / 64, sbr = (uint32_t)(c->max_height + 63) / 64;
+
+	return sbc * sbr > 40u * 23u;
+}
+
 /* (0.3.0) the buffer sizes for streams up to max_width x max_height (see REC_CAP).
    (0.3.1) The pools of the records (struct tvp9: emem, rmem): up to 2560 x 1472 as large as the slots and task
    buffers of 0.3.0 together, so that every frame finds its place as before and nothing waits. Larger: a frame's worst
@@ -239,7 +318,7 @@ static void cfg_caps(const tvp9_config *c, uint32_t *rec, uint32_t *out, uint32_
                      uint32_t *rpool)
 {
 	const uint32_t sbc = (uint32_t)(c->max_width + 63) / 64, sbr = (uint32_t)(c->max_height + 63) / 64;
-	const int big = sbc * sbr > 40u * 23u;
+	const int big = cfg_big(c);
 	const uint32_t nt = (uint32_t)cfg_tasks(c);
 
 	*rec = big ? 9u << 20 : 5u << 20;
@@ -324,6 +403,57 @@ size_t tvp9_memory_size(const tvp9_config *c)
 	cfg_caps(c, &rec, &out, &mv, &scols, &epool, &rpool);
 	return sizeof(tvp9) + (size_t)nent * epool + (size_t)DEPTH * VP9_ROWOFF_BYTES + 2 * (size_t)mv + VP9_XCHG_BYTES + rpool +
 	       (size_t)cfg_tasks(c) * lfm_bytes(c) + (size_t)NFB_MAX * 256 + (c->input_bytes ? c->input_bytes : 6u << 20);
+}
+
+/* (0.4.0) the memory line (tee_vp9.h): what the decoder holds now - its allocations as asked for (not the allocator's
+   own overhead, not the threads' stacks), the picture buffers also when the app gave their block, the RSX part's main
+   memory (rsx_mc_memory). w 0: at tvp9_open, always logged; else a stream of w x h is set up (geometry), logged when
+   the total changed since the last line (the RSX part's set-up at the first key frame) or the size since the last
+   set-up */
+static void memory_note(tvp9 *d, int w, int h)
+{
+	const size_t ent = (size_t)d->nent * d->epool, recs = ent + d->rpool;
+	const size_t tabs = sizeof(tvp9) + (size_t)DEPTH * VP9_ROWOFF_BYTES + 2 * (size_t)MV_BYTES + VP9_XCHG_BYTES +
+	                    (size_t)d->ntask * lfm_bytes(&d->c) + (size_t)NFB_MAX * 256;
+	size_t sf = 0, ring = 0, rows = 0, more = 0, rsx, total;
+	char at[40], tail[256], m_total[24], m_fb[24], m_ep[24], m_rp[24];   /* (integers only: see mib_text) */
+
+#ifdef TV9_RSX
+	rsx_mc_memory(&sf, &ring, &rows, &more);
+#endif
+	rsx = d->rsx_on ? sf + ring + rows : 0;
+	total = d->pic_bytes + recs + tabs + d->in_cap + rsx;
+	if (w && total == d->mem_logged && (!d->mem_w || (d->mem_w == w && d->mem_h == h))) {
+		d->mem_w = w;
+		d->mem_h = h;
+		return;
+	}
+	if (w)
+		snprintf(at, sizeof(at), "set up for %d x %d", w, h);
+	else
+		snprintf(at, sizeof(at), "at tvp9_open");
+	tail[0] = 0;
+	if (d->rsx_on) {
+		char add[64], m_sf[24], m_ring[24], m_rows[24], m_more[24];
+
+		add[0] = 0;
+		if (more)
+			snprintf(add, sizeof(add), "; the first key frame adds %s MB", mib_text(m_more, more, 2));
+		snprintf(tail, sizeof(tail), " (prediction surfaces %s MB, vertex ring %s MB, rows %s MB%s)", mib_text(m_sf, sf, 2),
+		         mib_text(m_ring, ring, 2), mib_text(m_rows, rows, 2), add);
+	} else if (sf + ring)
+		snprintf(tail, sizeof(tail), "; the RSX part keeps %llu bytes of an earlier stream", (unsigned long long)(sf + ring));
+	tv9p_log("tee_vp9 memory: %llu bytes (%s MB) %s: pictures %llu (%d buffers of %s MB%s), records %llu (%d x %s MB "
+	         "entropy, %s MB tasks), tables %llu, input %llu, rsx %llu%s", (unsigned long long)total,
+	         mib_text(m_total, total, 2), at, (unsigned long long)d->pic_bytes, d->nfb, mib_text(m_fb, d->fb_cap, 2),
+	         d->pic_own ? "" : ", the app's block", (unsigned long long)recs, d->nent, mib_text(m_ep, d->epool, 2),
+	         mib_text(m_rp, d->rpool, 2), (unsigned long long)tabs, (unsigned long long)d->in_cap, (unsigned long long)rsx,
+	         tail);
+	d->mem_logged = total;
+	if (w) {
+		d->mem_w = w;
+		d->mem_h = h;
+	}
 }
 
 /* ---- a frame's header, as far as a player needs it ----------------------------------------------------------- */
@@ -786,6 +916,7 @@ static int geometry(tvp9 *d, int w, int h)
 	d->geo = 1;
 	tv9p_log("TEE VP9: a stream of %d x %d (frame buffers %d x %d, strides %d / %d)", w, h, d->aw, d->ah, d->sy, d->sc);
 	rsx_setup(d);
+	memory_note(d, w, h);               /* (0.4.0) the RSX part's set-up, another size */
 	return 0;
 }
 
@@ -819,7 +950,7 @@ static uint32_t rows_order(tvp9 *d, int s, uint8_t *dst, uint32_t cap, int seam,
 			const uint8_t *mem = d->emem[k] + d->eoff[k][s];
 			const uint32_t *tr = (const uint32_t *)(mem + start);
 
-			if (idx >= VP9_RES_TILES || t[idx].mem || ((start | end) & 15) || end < start + 32 || end > OUT_CAP ||
+			if (idx >= VP9_RES_TILES || t[idx].mem || ((start | end) & 15) || end < start + 32 || end > d->jobs[k][s].out_cap ||
 			    tr[0] != ((uint32_t)REC_TILE_HI << 16 | REC_TILE_LO))
 				return 0;
 			t[idx].mem = mem;
@@ -831,7 +962,13 @@ static uint32_t rows_order(tvp9 *d, int s, uint8_t *dst, uint32_t cap, int seam,
 		}
 	}
 	if (seam_out) {
-		uint32_t total = 0, best = 0xFFFFFFFFu;
+		/* (0.4.2) the seam by a cost model of the pixel SPEs' work instead of the records' bytes alone: a tile column
+		   costs about 58,800 cycles a superblock (its fixed work: prediction set-up, loop filter, borders) and 118
+		   cycles a record byte (leaf 3.1 of the feinschliff scope, fitted over 11 inter jobs of yt_forest4k and
+		   yt_london4k in the SPU emulator; it picked the best seam in all 11, the bytes in 9). Any tile column start is
+		   an exact seam: this only moves work from one half to the other */
+		uint64_t cost[VP9_RES_TILES], total = 0, left = 0, best = ~0ull;
+		const int sbc = d->aw / 64;
 
 		for (int idx = 0; idx < VP9_RES_TILES; idx++) {
 			int k;
@@ -856,10 +993,18 @@ static uint32_t rows_order(tvp9 *d, int s, uint8_t *dst, uint32_t cap, int seam,
 		for (int idx = 0; idx < VP9_RES_TILES; idx++)
 			for (int k = 0; t[idx].mem && k < nst; k++)
 				if (starts[k] == t[idx].c0)
-					cbytes[k] += t[idx].end - t[idx].start, total += t[idx].end - t[idx].start;
-		for (int k = 1, left = (int)cbytes[0]; k < nst; left += (int)cbytes[k], k++) {
-			const uint32_t dd = (uint32_t)abs(2 * left - (int)total);
+					cbytes[k] += t[idx].end - t[idx].start;
+		for (int k = 0; k < nst; k++) {
+			const int cols = (k + 1 < nst ? starts[k + 1] : sbc) - starts[k];
 
+			cost[k] = 58800ull * (uint64_t)(cols > 0 ? cols : 0) * (uint64_t)d->sbr + 118ull * cbytes[k];
+			total += cost[k];
+		}
+		for (int k = 1; k < nst; k++) {
+			uint64_t dd;
+
+			left += cost[k - 1];
+			dd = 2 * left > total ? 2 * left - total : total - 2 * left;
 			if (dd < best)
 				best = dd, *seam_out = starts[k];
 		}
@@ -884,6 +1029,16 @@ static uint32_t rows_order(tvp9 *d, int s, uint8_t *dst, uint32_t cap, int seam,
 	return n;
 }
 
+/* (after rsx_lost or slot_lost) a key frame is taken: it replaces all 8 reference slots, so everything is whole again
+   from it on */
+static void mute_end(tvp9 *d)
+{
+	if (!d->mute)
+		return;
+	d->mute = 0;
+	tv9p_log("TEE VP9: pictures again from this key frame on - %d were not handed out", d->muted);
+}
+
 /* a shown frame on its way out: its buffer stays until the app releases the picture. fb -1 (0.3.2): a frame that was
    skipped (tvp9_skip_before) - its number is used when it comes to the front, nothing is handed out */
 static int show_later(tvp9 *d, int fb, int key, int64_t pts)
@@ -892,10 +1047,8 @@ static int show_later(tvp9 *d, int fb, int key, int64_t pts)
 		fail(d, "too many shown frames wait for their pixels");
 		return -1;
 	}
-	if (d->mute && key) {               /* (after rsx_lost) a key frame: everything is whole again from here */
-		d->mute = 0;
-		tv9p_log("TEE VP9: pictures again from this key frame on - %d were not handed out", d->muted);
-	}
+	if (key)
+		mute_end(d);
 	d->dq[d->dq_w % DQ].fb = fb;
 	d->dq[d->dq_w % DQ].key = key;
 	d->dq[d->dq_w % DQ].bad = fb >= 0 && d->mute;
@@ -905,6 +1058,59 @@ static int show_later(tvp9 *d, int fb, int key, int64_t pts)
 	if (fb >= 0)
 		d->fb[fb].disp++;
 	return 0;
+}
+
+/* (0.4.0) no picture buffer is free: one that only reference slots hold which a key frame set and no frame has read
+   since (struct tvp9: slot_key), with an inter frame taken since that key frame, and that nothing decodes, reads or
+   shows now. Its slots are given back (empty, gone) - the frame being taken has marked its own reads already. The
+   buffer, or -1 */
+static int slot_give_back(tvp9 *d)
+{
+	const unsigned spare = (unsigned)d->slot_key & ~(unsigned)d->slot_read & 0xFFu;
+
+	if (d->gone_off || d->key_inters < 1 || !spare)
+		return -1;
+	for (int fb = 0; fb < d->nfb; fb++) {
+		unsigned mask = 0;              /* (the slots that hold it) */
+		int n = 0;
+
+		if (!d->fb[fb].refs || d->fb[fb].writing || d->fb[fb].readers || d->fb[fb].disp)
+			continue;
+		for (int k = 0; k < 8; k++)
+			if (d->slotfb[k] == fb) {
+				mask |= 1u << k;
+				n++;
+			}
+		if (n != d->fb[fb].refs || (mask & ~spare))
+			continue;                   /* (a slot another frame set, or one a frame read since the key frame) */
+		for (int k = 0; k < 8; k++)
+			if (mask >> k & 1)
+				d->slotfb[k] = -1;
+		d->slot_gone |= (uint8_t)mask;
+		d->slot_key &= (uint8_t)~mask;  /* (they hold nothing now: no more searching while frames wait) */
+		d->fb[fb].refs = 0;
+		d->st_refs_freed++;
+		return fb;
+	}
+	return -1;
+}
+
+/* (0.4.0) frame i reads the slots in mask lost, given back by slot_give_back: there is no reference there. decode 1:
+   it is decoded or shown - its picture and those of all frames up to the next key frame are not handed out; 0: a
+   skipped frame (tvp9_skip_before), nothing to hold back. No buffer is given back any more (until tvp9_close) */
+static void slot_lost(tvp9 *d, int i, unsigned lost, int decode)
+{
+	int s = 0;
+
+	while (s < 7 && !(lost >> s & 1))
+		s++;
+	d->st_refs_lost++;
+	d->gone_off = 1;
+	if (decode)
+		d->mute = 1;
+	tv9p_log("TEE VP9: frame %d reads reference slot %d, whose picture buffer was given back (a key frame's copy no frame "
+	         "had read)%s; no more buffers from such slots", i, s,
+	         decode ? " - no pictures until the next key frame" : " - a skipped frame, nothing held back");
 }
 
 /* the entropy stage is done with frame i (slot i % DEPTH): its pixel job(s). 1 taken, 0 not yet (no frame buffer or no
@@ -917,6 +1123,7 @@ static int take_frame(tvp9 *d, int i)
 	const int64_t pts = d->inq[d->slot_in[s] % INQ].pts;
 	int fb, t, refs[3], intra, seam = 0, tiles, store;
 	uint32_t n, na = 0, nb = 0, oa = 0, used, at;
+	unsigned rd = 0, lost = 0;          /* (0.4.0) the slots it reads; those of them given back (slot_give_back) */
 	uint8_t *rec;
 	ptask *tk;
 	pix_job *j;
@@ -932,7 +1139,15 @@ static int take_frame(tvp9 *d, int i)
 			return -1;
 		}
 	if (er->show_existing) {
-		fb = d->slotfb[er->existing_idx & 7];
+		const int x = er->existing_idx & 7;
+
+		fb = d->slotfb[x];
+		d->slot_read |= (uint8_t)(1u << x);   /* (0.4.0) */
+		if (fb < 0 && (d->slot_gone >> x & 1)) {
+			slot_lost(d, i, 1u << x, 1);    /* (0.4.0) its number is used, nothing is handed out */
+			d->muted++;
+			return show_later(d, -1, 0, pts) == 0 ? 1 : -1;
+		}
 		if (fb < 0) {
 			fail(d, "frame %d shows the empty reference slot %u", d->st_frames, (unsigned)er->existing_idx);
 			return -1;
@@ -953,10 +1168,22 @@ static int take_frame(tvp9 *d, int i)
 		     (unsigned)er->height, d->w, d->h);
 		return -1;
 	}
+	/* (0.4.0) the slots it reads are read from now on (also when it waits below and comes again): slot_give_back
+	   leaves them */
+	if (!intra) {
+		for (int k = 0; k < 3; k++)
+			rd |= 1u << (er->ref_frame_idx[k] & 7);
+		d->slot_read |= (uint8_t)rd;
+		lost = rd & d->slot_gone;
+	}
 	/* (0.3.2) the player is behind (tvp9_skip_before) and no frame refers to this one: its pixels are not made. The
 	   entropy stage has parsed it all the same - its probabilities and motion vectors go on to the next frame - and
 	   no reference slot changes, so every later picture stays exact */
 	if (er->show_frame && !er->refresh_frame_flags && pts < d->skip_pts) {
+		if (lost)
+			slot_lost(d, i, lost, 0);   /* (0.4.0: nothing decoded, nothing to hold back) */
+		if (!intra)
+			d->key_inters++;
 		d->st_skipped++;
 		return show_later(d, -1, 0, pts) == 0 ? 1 : -1;
 	}
@@ -964,14 +1191,48 @@ static int take_frame(tvp9 *d, int i)
 		;
 	for (t = 0; t < d->ntask && d->tasks[t].used; t++)
 		;
-	if (fb == d->nfb || t == d->ntask)
+	if (fb == d->nfb && t < d->ntask) { /* (0.4.0) none free: a buffer only unread key frame slots hold */
+		const int g = slot_give_back(d);
+
+		if (g >= 0)
+			fb = g;
+	}
+	if (fb == d->nfb || t == d->ntask) {
+		if (fb == d->nfb) {             /* (0.4.0) what it waits for (tvp9_stats) */
+			d->held |= 1u << T_BUFFERS;
+			if (d->bwait_at != (uint32_t)i + 1) {
+				d->bwait_at = (uint32_t)i + 1;
+				d->st_buf_waits++;
+			}
+		}
+		if (t == d->ntask)
+			d->held |= 1u << T_TASKS;
 		return 0;
+	}
 	for (int k = 0; k < 3; k++) {
 		refs[k] = intra ? -1 : d->slotfb[er->ref_frame_idx[k] & 7];
-		if (!intra && refs[k] < 0) {
+		if (!intra && refs[k] < 0 && !(lost >> (er->ref_frame_idx[k] & 7) & 1)) {
 			fail(d, "frame %d: reference slot %u is empty", d->st_frames, (unsigned)er->ref_frame_idx[k]);
 			return -1;
 		}
+	}
+	if (lost) {
+		/* (0.4.0) a slot it reads was given back: another reference stands in for it - one a frame before this one
+		   decodes or decoded, so the job waits for nothing that does not come. The picture is not handed out
+		   (slot_lost below), nor those of the frames up to the next key frame that build on it */
+		int sub = -1;
+
+		for (int k = 0; k < 3 && sub < 0; k++)
+			sub = refs[k];
+		for (int k = 0; k < 8 && sub < 0; k++)
+			sub = d->slotfb[k];
+		if (sub < 0) {
+			fail(d, "frame %d: no reference slot holds a picture", d->st_frames);
+			return -1;
+		}
+		for (int k = 0; k < 3; k++)
+			if (refs[k] < 0)
+				refs[k] = sub;
 	}
 	tk = &d->tasks[t];
 	/* (0.3.1) the records counted first, then copied once into the task's place in the records pool */
@@ -981,8 +1242,14 @@ static int take_frame(tvp9 *d, int i)
 		     (unsigned)d->results[0][s].out_bytes, d->nent > 1 ? (unsigned)d->results[1][s].out_bytes : 0);
 		return -1;
 	}
-	/* split by tile columns: the left half's records first, the right half's after them (the same bytes in all) */
-	tiles = d->npix >= 2 && seam > 0;
+	/* split by tile columns: the left half's records first, the right half's after them (the same bytes in all).
+	   (0.4.8) Only a key frame, an intra-only frame or a hidden one (an alt-ref: about twice an inter frame's work,
+	   the frame after it reads it in every row) is split; a shown inter frame goes to one pixel SPE whole, so that
+	   the frames run side by side instead of each pair of halves waiting for the other's rows (the pipeline model of
+	   2026-11-28: +4 to +10 % on the pixel-bound clips). Only with at least as many tasks as pixel SPEs, though:
+	   fewer tasks hold fewer whole frames than there are SPEs, and every frame is split as before (measured on the
+	   console with 3 tasks and 4 pixel SPEs, 4K: whole frames 5 - 16 % slower than halves) */
+	tiles = d->npix >= 2 && seam > 0 && (intra || !er->show_frame || d->ntask < d->npix);
 	if (tiles) {
 		na = rows_order(d, s, NULL, 0xFFFFFFFFu, seam, 0, NULL);
 		oa = (na + 127) & ~127u;
@@ -1024,6 +1291,7 @@ static int take_frame(tvp9 *d, int i)
 				d->rwait_at = (uint32_t)i + 1;
 				d->st_rec_waits++;
 			}
+			d->held |= 1u << T_POOLS;
 			return 0;
 		} else {
 			fail(d, "frame %d: its records (%u bytes) do not fit the records pool (%u bytes)", d->st_frames, (unsigned)used,
@@ -1033,6 +1301,8 @@ static int take_frame(tvp9 *d, int i)
 		d->roff[t] = at;
 		d->rlen[t] = store ? with : plain;
 	}
+	if (lost)                           /* (0.4.0: it is taken now - see the stand-in above) */
+		slot_lost(d, i, lost, 1);
 	rec = d->rmem + at;
 	if (tiles ? rows_order(d, s, rec, oa, seam, 0, NULL) != na || rows_order(d, s, rec + oa, nb, seam, 1, NULL) != nb
 	          : rows_order(d, s, rec, n, 0, -1, NULL) != n) {
@@ -1129,6 +1399,21 @@ static int take_frame(tvp9 *d, int i)
 			d->slotfb[k] = fb;
 			d->fb[fb].refs++;
 		}
+	{                                   /* (0.4.0) the slots it set hold its picture now: unread, not gone */
+		const uint8_t m = er->refresh_frame_flags;
+
+		if (er->frame_type == FRAME_KEY) {
+			d->slot_key = m;            /* (0xFF) */
+			d->key_inters = 0;
+			if (!er->show_frame)
+				mute_end(d);            /* (a hidden one; a shown one in show_later) */
+		} else {
+			d->slot_key &= (uint8_t)~m;
+			d->key_inters += !intra;
+		}
+		d->slot_read &= (uint8_t)~m;
+		d->slot_gone &= (uint8_t)~m;
+	}
 	if (er->show_frame && show_later(d, fb, er->frame_type == FRAME_KEY, pts) != 0)
 		return -1;
 	return 1;
@@ -1148,6 +1433,9 @@ static void pixel_done(tvp9 *d, int p, uint32_t word)
 	tk = &d->tasks[t];
 	d->run[p] = -1;
 	d->st_pixel_ticks += pr->ticks_total;
+	d->st_t[T_RSX] += pr->ticks_wait_rsx;   /* (0.4.0) the SPE's own waits (tvp9_stats) */
+	d->st_t[T_HALVES] += pr->ticks_wait_half;
+	d->st_t[T_REFS] += pr->ticks_wait_prog;
 	tk->ticks += pr->ticks_total;
 	if (pr->status == PIX_RSX_TIMEOUT && d->rsx_started)
 		rsx_lost(d, "a pixel SPE waited for a row of the RSX in vain");   /* (its frame is not shown; the stream goes on) */
@@ -1198,6 +1486,8 @@ static void soft_restart(tvp9 *d)
 	}
 	for (int k = 0; k < 8; k++)
 		d->slotfb[k] = -1;
+	d->slot_key = d->slot_read = d->slot_gone = 0;   /* (0.4.0: empty, the key frame next fills them all) */
+	d->key_inters = 0;
 	d->geo = 0;
 	d->reset_next = 1;
 	d->resizes++;
@@ -1206,9 +1496,36 @@ static void soft_restart(tvp9 *d)
 }
 
 /* everything that can go on without an answer; returns 1 when something did */
-/* (0.3.1) room for the next frame (slot) in every entropy SPE's pool: OUT_CAP each, beside the frames sent and not
-   taken yet. 1 found (at[k]) */
-static int ent_place(const tvp9 *d, int slot, uint32_t *at)
+/* (0.4.4) the room a frame's part of the records gets in an entropy SPE's pool: OUT_CAP; a large key frame of a stream
+   above 2560 x 1472 the whole pool (by default 10 MB instead of 5). YouTube's 4K key frames have 7.3 - 9.0 bytes of
+   records per byte of the frame (yt_forest4k 951 KB -> 7.20 MB, yt_fw4k 716 KB -> 6.17 MB, Norway 1 781 KB -> 6.99 MB),
+   and the two SPEs share them by their 8 tile columns as each gets free, not always evenly: with 5 MB a SPE a key
+   frame of about 1.2 MB could stop the decoder (RES_OUT_FULL). Such a frame waits until the frames before it are taken
+   (no more memory), and that wait costs the pipeline a gap (London 4K, key frames of 330 KB: 58.7 -> 58.0 pictures/s).
+   So only a key frame that could need more than OUT_CAP on one SPE takes it - at up to 9 bytes of records a byte and up
+   to 3/4 of them on one SPE, one above OUT_CAP * 4 / 27 bytes (776 KB); a smaller one gets OUT_CAP as in 0.4.3.
+   (0.4.5) The same up to 2560 x 1472: OUT_CAP is 4.5 MB there and the pool 13.5 MB (its slots of OUT_CAP, 0.3.1), so a
+   key frame above 699 KB gets the 13.5 MB (1440p key frames: 7.0 - 8.4 bytes of records a byte, 8 tile columns). The
+   slots stay the other frames' first choice; pool_place checks every place against the blocks in use.
+   (0.4.6) Every frame above OUT_CAP * 4 / 27 bytes, a key frame or not, gets what it may need: size * 27 / 4 (9 bytes
+   of records a byte, 3/4 of them on one SPE), at most the whole pool. Large inter frames have as many records a byte
+   as key frames (hidden alt-refs with film grain: 7.4 - 8.3): TEE Vanced's Blackmagic 4K stream has one of 1579296
+   bytes with 11630256 bytes of records, and 0.4.5 stopped there (5 MB a SPE). And a large key frame that needs less
+   than the whole pool no longer waits for every frame before it, only until its need is free (1440p: one of 1 MB
+   needs 6.75 of the 13.5 MB). Smaller frames get OUT_CAP as before */
+static uint32_t ent_need(const tvp9 *d, const in_frame *f)
+{
+	uint64_t need;
+
+	if (d->epool <= OUT_CAP || (uint64_t)f->size * 27 <= (uint64_t)OUT_CAP * 4)
+		return OUT_CAP;
+	need = ((uint64_t)f->size * 27 / 4 + 127) & ~(uint64_t)127;
+	return need < d->epool ? (uint32_t)need : d->epool;
+}
+
+/* (0.3.1) room for the next frame (slot) in every entropy SPE's pool: need bytes each (ent_need), beside the frames
+   sent and not taken yet. 1 found (at[k]) */
+static int ent_place(const tvp9 *d, int slot, uint32_t need, uint32_t *at)
 {
 	for (int k = 0; k < d->nent; k++) {
 		uint32_t off[DEPTH], len[DEPTH];
@@ -1218,11 +1535,42 @@ static int ent_place(const tvp9 *d, int slot, uint32_t *at)
 			off[nl] = d->eoff[k][i % DEPTH];
 			len[nl++] = d->elen[k][i % DEPTH];
 		}
-		if (!pool_place(off, len, nl, d->epool, d->epool >= DEPTH * OUT_CAP ? (uint32_t)slot * OUT_CAP : POOL_NO_HOME, OUT_CAP,
-		                &at[k]))
+		if (!pool_place(off, len, nl, d->epool, need == OUT_CAP && d->epool >= DEPTH * OUT_CAP ? (uint32_t)slot * OUT_CAP : POOL_NO_HOME,
+		                need, &at[k]))
 			return 0;
 	}
 	return 1;
+}
+
+/* (0.4.8) the queued pixel jobs to the free pixel SPEs, in decode order: from advance before take_frame copies the next
+   frame's records (an SPE that came free waited through that copy: 1.5 ms a 4K frame, 9 - 12 ms a 4K alt-ref or key
+   frame) and again after it. -1: a mailbox refused a job (the decoder is hung) */
+static int pix_dispatch(tvp9 *d, int *moved)
+{
+	for (int p = 0; p < d->npix && d->qn > 0 && !d->hung; p++)
+		if (d->run[p] < 0) {
+			const int e = d->q[0];
+			ptask *tk = &d->tasks[e >> 1];
+			pix_job *j = (e & 1) ? &tk->job2 : &tk->job;
+
+			if (tk->rsx_want && !tk->rsx_slot1) {
+				d->held |= 1u << T_SLOTS;   /* (0.4.0) */
+				break;                      /* its slot at the RSX comes with another frame's end */
+			}
+
+			memmove(d->q, d->q + 1, sizeof(int) * (size_t)(--d->qn));
+			j->seq = ++d->seq;
+			j->result_ea = (uint64_t)tv9p_ea(&d->mres[p]);
+			tv9p_sync();
+			if (tv9p_spe_send(d->nent + p, tv9p_ea(j)) != 0) {
+				fail(d, "pixel SPE %d's mailbox refused a job", p);
+				d->hung = 1;
+				return -1;
+			}
+			d->run[p] = e;
+			*moved = 1;
+		}
+	return 0;
 }
 
 static int advance(tvp9 *d)
@@ -1230,6 +1578,7 @@ static int advance(tvp9 *d)
 	const int stopping = d->failed || d->cmd_flush || d->cmd_close;
 	int moved = 0;
 
+	d->held = 0;                        /* (0.4.0) what holds the pipeline up: as this call leaves it (tvp9_stats) */
 	/* pictures the app is done with */
 	while (d->rel_r != d->rel_w) {
 		const int fb = d->relq[d->rel_r % RELQ].fb, gen = d->relq[d->rel_r % RELQ].gen;
@@ -1252,7 +1601,7 @@ static int advance(tvp9 *d)
 		const int slot = d->e_next % DEPTH;
 		in_frame *const f = &d->inq[d->in_sent % INQ];
 
-		uint32_t at[MAX_ENT];
+		uint32_t at[MAX_ENT], need;
 
 		if (f->newsize) {                   /* (0.2.2) the frames before it go through first, then the size changes */
 			if (!pipeline_idle(d))
@@ -1260,11 +1609,13 @@ static int advance(tvp9 *d)
 			soft_restart(d);
 			f->newsize = 0;
 		}
-		if (!ent_place(d, slot, at)) {      /* (0.3.1) room comes with an answer or a frame taken */
+		need = ent_need(d, f);              /* (0.4.6: a large frame what it may need, at most the whole pool) */
+		if (!ent_place(d, slot, need, at)) {   /* (0.3.1) room comes with an answer or a frame taken */
 			if (d->ewait_at != (uint32_t)d->e_next + 1) {
 				d->ewait_at = (uint32_t)d->e_next + 1;
 				d->st_ent_waits++;
 			}
+			d->held |= 1u << T_POOLS;
 			break;
 		}
 
@@ -1279,9 +1630,9 @@ static int advance(tvp9 *d)
 			j->data_size = f->padded;
 			j->data_ea = (uint64_t)tv9p_ea(d->inbuf + f->off);
 			d->eoff[k][slot] = at[k];
-			d->elen[k][slot] = OUT_CAP;
+			d->elen[k][slot] = need;
 			j->out_ea = (uint64_t)tv9p_ea(d->emem[k] + at[k]);
-			j->out_cap = OUT_CAP;
+			j->out_cap = need;
 			j->part = (uint32_t)k;
 			j->parts = (uint32_t)d->nent;
 			j->fseq = d->fseq;
@@ -1305,6 +1656,9 @@ static int advance(tvp9 *d)
 		d->in_sent++;
 		moved = 1;
 	}
+	/* (0.4.8) the jobs already queued first: a free pixel SPE does not wait for the next frame's record copy */
+	if (!d->rsx_started && pix_dispatch(d, &moved) < 0)
+		return 1;
 	/* the frames all entropy SPEs have answered, in order */
 	while (!stopping && !d->failed && d->e_done < d->e_next && d->e_got[d->e_done % DEPTH] == d->nent) {
 		const int rc = take_frame(d, d->e_done);
@@ -1329,27 +1683,8 @@ static int advance(tvp9 *d)
 	if (!stopping && d->rsx_started)
 		moved |= rsx_assign(d);
 	/* pixel jobs to the free pixel SPEs, in decode order */
-	for (int p = 0; p < d->npix && d->qn > 0 && !d->hung; p++)
-		if (d->run[p] < 0) {
-			const int e = d->q[0];
-			ptask *tk = &d->tasks[e >> 1];
-			pix_job *j = (e & 1) ? &tk->job2 : &tk->job;
-
-			if (tk->rsx_want && !tk->rsx_slot1)
-				break;                      /* its slot at the RSX comes with another frame's end */
-
-			memmove(d->q, d->q + 1, sizeof(int) * (size_t)(--d->qn));
-			j->seq = ++d->seq;
-			j->result_ea = (uint64_t)tv9p_ea(&d->mres[p]);
-			tv9p_sync();
-			if (tv9p_spe_send(d->nent + p, tv9p_ea(j)) != 0) {
-				fail(d, "pixel SPE %d's mailbox refused a job", p);
-				d->hung = 1;
-				return 1;
-			}
-			d->run[p] = e;
-			moved = 1;
-		}
+	if (pix_dispatch(d, &moved) < 0)
+		return 1;
 	/* the shown frames whose pixels are done, in order, to the app */
 	while (!stopping && d->dq_r != d->dq_w && (d->dq[d->dq_r % DQ].fb < 0 || !d->fb[d->dq[d->dq_r % DQ].fb].writing)) {
 		out_pic *o = &d->outq[d->out_w % OUTQ];
@@ -1415,6 +1750,8 @@ static void restart(tvp9 *d)
 		d->fb[k].refs = d->fb[k].writing = d->fb[k].readers = d->fb[k].disp = 0;
 	for (int k = 0; k < 8; k++)
 		d->slotfb[k] = -1;
+	d->slot_key = d->slot_read = d->slot_gone = 0;   /* (0.4.0; gone_off stays until tvp9_close) */
+	d->key_inters = 0;
 	d->dq_r = d->dq_w = 0;
 	d->pic_index = 0;
 	d->geo = 0;
@@ -1422,24 +1759,60 @@ static void restart(tvp9 *d)
 	d->drained = 0;
 	d->mute = 0;                        /* (the next stream starts with a key frame; rsx_lost stays) */
 	d->muted = 0;
+	d->life_frames += d->st_frames;     /* (0.4.0) what came before, for the line at tvp9_close */
+	d->life_pictures += d->st_pictures;
+	d->life_buf_waits += d->st_buf_waits;
+	d->life_refs_freed += d->st_refs_freed;
+	d->life_refs_lost += d->st_refs_lost;
+	d->st_refs_freed = d->st_refs_lost = 0;
+	for (int k = 0; k < T_N; k++) {
+		d->life_t[k] += d->st_t[k];
+		d->st_t[k] = 0;
+	}
 	d->st_frames = d->st_pictures = d->st_dropped = d->st_rsx_frames = 0;
 	d->st_ent_waits = d->st_rec_waits = 0;
 	d->st_skipped = 0;
-	d->ewait_at = d->rwait_at = 0;
-	d->st_entropy_ticks = d->st_pixel_ticks = d->st_busy_ticks = 0;
+	d->st_buf_waits = 0;
+	d->ewait_at = d->rwait_at = d->bwait_at = 0;
+	d->st_entropy_ticks = d->st_pixel_ticks = 0;
 	d->gen++;                           /* pictures of before are not the app's any more */
 	tv9p_sync();
+}
+
+/* (0.4.0) what the decoder's thread waits for now (1 << T_*; tvp9_stats): advance() could not go on. Nothing while it
+   stops; the stream's own reasons (idle, input) from its first frame on and up to its end */
+static unsigned waits_for(const tvp9 *d, int out)
+{
+	unsigned w = out ? 1u << T_BUSY : 0;
+
+	if (d->failed || d->cmd_flush || d->cmd_close)
+		return w;
+	w |= d->held;
+	if (d->e_next > 0 && !d->eos) {
+		int ent_idle = 1;
+
+		for (int k = 0; k < d->nent; k++)
+			ent_idle &= d->e_ans[k] == d->e_next;
+		if (!out)
+			w |= 1u << T_IDLE;
+		if (ent_idle && d->in_sent == d->in_w && d->e_next - d->e_done < d->lead &&
+		    (!d->c.max_pictures || d->st_pictures + (int)(d->dq_w - d->dq_r) < d->c.max_pictures))
+			w |= 1u << T_INPUT;
+	}
+	return w;
 }
 
 static void decoder_thread(void *arg)
 {
 	tvp9 *d = arg;
 	const int timeout_us = (d->c.timeout_ms > 0 ? d->c.timeout_ms : 10000) * 1000;
+	uint64_t t_end = 0;                 /* (0.4.0) when its last wait ended */
 
 	for (;;) {
 		int spe = 0, r, out;
 		uint32_t word = 0;
 		uint64_t t0;
+		unsigned why;
 
 		while (advance(d))
 			;
@@ -1449,6 +1822,7 @@ static void decoder_thread(void *arg)
 				break;
 			if (d->cmd_flush && !d->flush_ack) {
 				restart(d);
+				d->flushes++;
 				d->flush_ack = 1;
 				tv9p_sync();
 			}
@@ -1460,10 +1834,15 @@ static void decoder_thread(void *arg)
 		}
 		if (d->hung && d->cmd_close)
 			break;
+		why = waits_for(d, out);
 		t0 = tv9p_ticks();
+		if (t_end)
+			d->st_t[T_PPU] += (double)(t0 - t_end);
 		r = tv9p_wait(out && !d->hung ? timeout_us : 20000, &spe, &word);
-		if (out)
-			d->st_busy_ticks += (double)(tv9p_ticks() - t0);
+		t_end = tv9p_ticks();
+		for (int k = 0; why; k++, why >>= 1)   /* (0.4.0) the wait to its reasons */
+			if (why & 1)
+				d->st_t[k] += (double)(t_end - t0);
 		if (r == 1) {
 			if (spe < d->nent) {
 				const int slot = d->e_ans[spe] % DEPTH;
@@ -1472,9 +1851,10 @@ static void decoder_thread(void *arg)
 					fail(d, "an unexpected answer 0x%x from entropy SPE %d", (unsigned)word, spe);
 					d->hung = 1;
 				} else {
-					const uint32_t ob = d->results[spe][slot].out_bytes;
+					const uint32_t ob = d->results[spe][slot].out_bytes, cap = d->jobs[spe][slot].out_cap;
 
-					d->elen[spe][slot] = ob < OUT_CAP ? (ob + 127) & ~127u : OUT_CAP;   /* (0.3.1) the rest is free */
+					d->elen[spe][slot] = ob < cap ? (ob + 127) & ~127u : cap;   /* (0.3.1) the rest is free (0.4.4: of its
+					                                                               room, ent_need) */
 					d->e_got[slot]++;
 					d->e_ans[spe]++;
 				}
@@ -1526,6 +1906,12 @@ tvp9 *tvp9_open(const tvp9_config *c, char *err, int errlen)
 	    c->entropy_spes + c->pixel_spes > TV9P_MAX_SPES || c->max_width < 64 || c->max_height < 64 ||
 	    c->max_width > 4096 || c->max_height > 2304)
 		OPEN_FAIL("the configuration is not one the decoder takes");
+	/* (0.4.0) one entropy SPE writes a whole frame's records into its OUT_CAP: above 2560 x 1472 that is 5 MB, and
+	   YouTube's 4K key frames need up to 7198608 bytes on one SPE (yt_forest4k's first frame; yt_fw4k's 6169936) -
+	   such a stream would stop at its first frame (RES_OUT_FULL). Refused here rather than there */
+	if (c->entropy_spes == 1 && cfg_big(c))
+		OPEN_FAIL("one entropy SPE takes up to 2560 x 1472 (it has 5 MB for a larger frame's records, a 4K key frame up "
+		          "to 7 MB): entropy_spes = 2 for %d x %d", c->max_width, c->max_height);
 	d = tv9p_alloc(sizeof(*d), 128);
 	if (!d)
 		OPEN_FAIL("no memory");
@@ -1604,11 +1990,41 @@ tvp9 *tvp9_open(const tvp9_config *c, char *err, int errlen)
 		OPEN_FAIL("the decoder's thread did not start");
 	}
 #undef OPEN_FAIL
-	tv9p_log("TEE VP9 %s: %d entropy + %d pixel SPEs, %d picture buffers (%u MB), %u MB beside them (records: %d x %.1f MB "
-	         "entropy, %.1f MB tasks); %d frames ahead, %d tasks", TEE_VP9_VERSION, d->nent, d->npix, d->nfb,
-	         (unsigned)(d->pic_bytes >> 20), (unsigned)(tvp9_memory_size(c) >> 20), d->nent, d->epool / 1048576.0,
-	         d->rpool / 1048576.0, d->lead, d->ntask);
+	{
+		char m_ep[24], m_rp[24];        /* (0.4.0: integers only, the caller's thread may end - see mib_text) */
+
+		tv9p_log("TEE VP9 %s: %d entropy + %d pixel SPEs, %d picture buffers (%u MB), %u MB beside them (records: %d x %s MB "
+		         "entropy, %s MB tasks); %d frames ahead, %d tasks", TEE_VP9_VERSION, d->nent, d->npix, d->nfb,
+		         (unsigned)(d->pic_bytes >> 20), (unsigned)(tvp9_memory_size(c) >> 20), d->nent, mib_text(m_ep, d->epool, 1),
+		         mib_text(m_rp, d->rpool, 1), d->lead, d->ntask);
+	}
+	memory_note(d, 0, 0);               /* (0.4.0; the thread touches it only from the first key frame on) */
 	return d;
+}
+
+/* (0.4.0) the line at tvp9_close (tee_vp9.h): where the time went since tvp9_open - the parts before the flushes and
+   since the last one together (tvp9_stats has the last part) */
+static void waits_line(const tvp9 *d)
+{
+	const double mhz = tv9p_tick_mhz();
+	char t[T_N][24];                    /* (integers only, also in the app's thread: see mib_text) */
+
+	for (int k = 0; k < T_N; k++)
+		ms_text(t[k], d->life_t[k] + d->st_t[k], mhz);
+	tv9p_log("tee_vp9 waits: buffers %s ms, input %s ms, rsx %s ms, halves %s ms, idle %s ms; tasks %s ms, pools %s ms, "
+	         "rsx slots %s ms, refs %s ms; ppu %s ms, busy %s ms - %d frames (%d waited for a buffer), %d pictures since "
+	         "tvp9_open, %d flushes (rsx, halves, refs: the pixel SPEs' time, summed)", t[T_BUFFERS], t[T_INPUT], t[T_RSX],
+	         t[T_HALVES], t[T_IDLE], t[T_TASKS], t[T_POOLS], t[T_SLOTS], t[T_REFS], t[T_PPU], t[T_BUSY],
+	         d->life_frames + d->st_frames, d->life_buf_waits + d->st_buf_waits, d->life_pictures + d->st_pictures,
+	         d->flushes);
+}
+
+/* (0.4.0) ... and the picture buffers given back from key frame slots no frame read (slot_give_back), since tvp9_open */
+static void refs_line(const tvp9 *d)
+{
+	tv9p_log("tee_vp9 refs: %d picture buffers given back from key frame slots no frame had read, %d frames read such a "
+	         "slot later (their pictures and those up to the next key frame not handed out) since tvp9_open",
+	         d->life_refs_freed + d->st_refs_freed, d->life_refs_lost + d->st_refs_lost);
 }
 
 void tvp9_close(tvp9 *d)
@@ -1619,6 +2035,8 @@ void tvp9_close(tvp9 *d)
 	tv9p_sync();
 	tv9p_wake();
 	tv9p_thread_join(d->thread);
+	waits_line(d);                      /* (0.4.0) */
+	refs_line(d);
 #ifdef TV9_RSX
 	if (d->rsx_on) {
 		for (int k = 0; k < NTASK_MAX; k++)
@@ -1780,12 +2198,30 @@ void tvp9_get_stats(const tvp9 *d, tvp9_stats *s)
 	s->entropy_waits = d->st_ent_waits;
 	s->records_waits = d->st_rec_waits;
 	s->skipped = d->st_skipped;
+	s->buffer_waits = d->st_buf_waits;
+	s->refs_freed = d->st_refs_freed;
+	s->refs_lost = d->st_refs_lost;
 	if (s->frames > 0 && mhz > 0) {
 		/* the SPEs count decrementer ticks, the PPU its timebase: the same 79.8 MHz on the PS3. (0.3.2) The entropy
 		   stage parses the skipped frames too */
 		s->entropy_ms = d->st_entropy_ticks / (s->frames + s->skipped) / mhz / 1000.0;
 		s->pixel_ms = d->st_pixel_ticks / s->frames / mhz / 1000.0;
-		if (d->st_busy_ticks > 0)
-			s->fps = s->frames / (d->st_busy_ticks / mhz / 1e6);
+		if (d->st_t[T_BUSY] > 0)
+			s->fps = s->frames / (d->st_t[T_BUSY] / mhz / 1e6);
+	}
+	if (mhz > 0) {                      /* (0.4.0) where the time went */
+		const double f = 1.0 / (mhz * 1000.0);
+
+		s->wait_buffers_ms = d->st_t[T_BUFFERS] * f;
+		s->wait_input_ms = d->st_t[T_INPUT] * f;
+		s->idle_ms = d->st_t[T_IDLE] * f;
+		s->wait_tasks_ms = d->st_t[T_TASKS] * f;
+		s->wait_pools_ms = d->st_t[T_POOLS] * f;
+		s->wait_slots_ms = d->st_t[T_SLOTS] * f;
+		s->busy_ms = d->st_t[T_BUSY] * f;
+		s->ppu_ms = d->st_t[T_PPU] * f;
+		s->wait_rsx_ms = d->st_t[T_RSX] * f;
+		s->wait_halves_ms = d->st_t[T_HALVES] * f;
+		s->wait_refs_ms = d->st_t[T_REFS] * f;
 	}
 }

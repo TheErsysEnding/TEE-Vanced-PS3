@@ -320,3 +320,42 @@
 314	untuk mengetik
 315	tautan atau ID tidak dikenal
 316	±1 mnt
+317	Kanal
+318	Video baru
+319	Koneksi lambat: %dp
+# V3.1.1 Test 33: the design update (Library, Quit, the Downloads tabs, Settings > General > Design)
+320	Semua
+321	Tema
+322	Selesai
+323	Umum
+324	Emas
+325	Berjalan
+326	Koleksi
+327	MILIKKU
+328	Keluar
+329	Keluar dari TEE Vanced?
+330	Tab
+331	Aplikasi ditutup dan kamu kembali ke XMB.
+# V3.1.1 Test 34: the 2160p download and the Shorts page
+332	Diputar di TEE Vanced (Unduhan), dengan suara Opus. Video tanpa 2160p mendapat 1440p.
+333	Shorts
+# V3.1.1 Test 35: the XMB rows, 480p, and the move to the XMB
+334	"%s" dalam %dp: XMB memutar video hingga 1080p, jadi yang ini tetap di TEE Vanced.
+335	480p  ·  MP4 untuk XMB
+336	Unduhan 1080p60 masuk ke sana sebagai 720p60, yang sanggup diputar pemutar XMB.
+337	Untuk XMB, video masuk ke kolom Video-nya dan sistem mengambil filenya: TEE Vanced tidak akan menampilkan atau memutarnya lagi.
+338	Masuk ke kolom Video XMB: 1080p, atau 720p60 untuk video 60 fps.
+339	Masuk ke kolom Video XMB: 480p hingga 30 fps.
+340	Pindahkan "%s" ke kolom Video XMB? Sistem mengambil filenya: TEE Vanced tidak akan menampilkan atau memutarnya lagi.
+341	Diputar di TEE Vanced (Unduhan): 480p hingga 30 fps, file terkecil.
+342	Hingga 1080p  ·  MP4 untuk XMB
+343	4K60 masih baru dan belum sepenuhnya stabil: sering turun ke 1440p60. Pilih di START > Kualitas.
+344	Desain baru: emas di atas hitam - yang biru tetap ada di Pengaturan > Umum > Tema - dan bilah baru dengan Koleksi dan Keluar; tahan SELECT untuk tombol PS.
+345	Koneksi lambat kini berhenti sejenak dengan ikon memuat alih-alih tersendat, dan Auto menurunkan kualitas lalu menaikkannya lagi nanti.
+346	Unduhan dalam 2160p dan 480p. Unduhan ke XMB kini diputar sampai selesai, Shorts juga (video 60 fps masuk ke sana sebagai 720p60).
+347	Diperbaiki: jeda singkat tepat setelah video dimulai, sedikit memori video yang hilang di setiap video, dan tombol panah di Pengaturan.
+348	Resolusi tinggi butuh kabel LAN - mulai 1440p wajib, Wi-Fi PS3 terlalu lemah. HDD yang bagus seharusnya cukup, SSD paling baik.
+349	Video baru: video terbaru dari channel yang kamu ikuti, di Subscription - kini dimuat jauh lebih cepat tanpa akun.
+350	Shorts: halaman sendiri di bilah, dan pencarian youtube shorts berfungsi lagi.
+351	Pembaruan performa besar: TEE VP9 mendekode hingga dua kali lebih cepat - 1440p60 dan 4K30 kini seharusnya berjalan di setiap video YouTube.
+352	Baru: 4K dengan 60 frame per detik, versi beta - pilih 2160p60 di START > Kualitas. Belum sepenuhnya stabil dan sering turun ke 1440p60.

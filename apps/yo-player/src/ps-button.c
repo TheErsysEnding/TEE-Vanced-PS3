@@ -7,6 +7,10 @@
 
 #include "dbg.h"
 #include "thread.h"   // sleepMs
+#include "pad.h"      // (Test 33) SELECT's state, held back
+#include "i18n.h"     // ... and the word when the press fails
+#include "ui-toast.h"
+#include <sys/sys_time.h>
 
 // How long the PS bit stays set. webMAN-MOD's virtual pad uses 70 ms for the same job on real hardware, so
 // that is the number with evidence behind it. Sony's sample sets the bit for a single frame (~17 ms), which
@@ -61,4 +65,30 @@ int pressPsButton(void)
    cellPadLddUnregisterController(handle);
    logInfo("[ps] PS button sent (press rc=0x%x, release rc=0x%x)\n", (unsigned)rc, (unsigned)releaseRc);
    return rc == 0 ? 0 : -1;
+}
+
+// (V3.1.1 Test 33) SELECT for the PS button in every screen. Before, only Home's SELECT did it: Search sorts with it, the
+// player shows the description, and a DualShock 4 had no way to the XMB there (L3 in the player excepted). Now SELECT's
+// press is held back from the screens: let go before SELECT_HOLD_MS, they get it then, as a press; held that long, the
+// PS button goes, and the screens never see this SELECT at all.
+void updatePsButtonHold(void)
+{
+   static uint64_t downAt;
+   static int sent;
+   PadButtonState state = getPadButtonState(PAD_BTN_SELECT);
+   if (state == PAD_BUTTON_STATE_PRESSED) {
+      downAt = sys_time_get_system_time();
+      sent = 0;
+      overridePadButtonState(PAD_BTN_SELECT, PAD_BUTTON_STATE_UP);
+   } else if (state == PAD_BUTTON_STATE_HELD) {
+      overridePadButtonState(PAD_BTN_SELECT, PAD_BUTTON_STATE_UP);
+      if (!sent && sys_time_get_system_time() - downAt >= (uint64_t)SELECT_HOLD_MS * 1000u) {
+         sent = 1;
+         logInfo("[ps] SELECT held %d ms: the PS button\n", SELECT_HOLD_MS);
+         if (pressPsButton() != 0)
+            uiShowToast(ICON_INFO_CIRCLED_ALT, tr("The PS button could not be sent: this console refused to register a virtual controller."));
+      }
+   } else if (state == PAD_BUTTON_STATE_RELEASED) {
+      overridePadButtonState(PAD_BTN_SELECT, sent ? PAD_BUTTON_STATE_UP : PAD_BUTTON_STATE_PRESSED);
+   }
 }

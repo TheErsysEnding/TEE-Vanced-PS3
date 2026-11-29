@@ -19,14 +19,20 @@ void shutdownDownloads(void);   // cancel + clear the queue, join the worker, fr
 
 void enqueueDownload(const SearchResult *item);   // add a video to the download queue (spawns the worker if idle)
 
-// (V3.0.0) in which form a video is downloaded (the R3 page, download-choice.h). Keep the order: it is the page's
-// rows and settings.txt's download-quality= values (0, 1, 2).
+// (V3.0.0) in which form a video is downloaded (the R3 page, download-choice.h). Keep the numbers: a job file keeps
+// them (quality=, an interrupted download starts again in its form). (Test 34) The page lists its rows in an order of
+// its own (2160p first), and settings.txt's download-quality= is a word (2160, 1440, 1080, xmb).
 typedef enum {
-   DOWNLOAD_1440P,      // 1440p60 VP9 (+ AAC) for the app's Downloads page; a video without it gets DOWNLOAD_1080P60
+   DOWNLOAD_1440P,      // 1440p60 VP9 (+ Opus) for the app's Downloads page; a video without it gets DOWNLOAD_1080P60
    DOWNLOAD_1080P60,    // 1080p60 H.264 (+ AAC) for the Downloads page (the TEE Decoder plays it)
    DOWNLOAD_XMB,        // the MP4 the XMB's own player keeps up with (1080p30 / 720p60), into its Video column
+   DOWNLOAD_2160P,      // (V3.1.1 Test 34) 2160p VP9 (+ Opus) for the Downloads page; a video without it gets 1440p's
+   DOWNLOAD_480P,       // (Test 35) 480p H.264 (+ AAC) for the Downloads page, at up to 30 fps: the smallest file
+   DOWNLOAD_XMB_480P,   // (Test 35) the XMB's MP4 in 480p, at up to 30 fps
    DOWNLOAD_QUALITY_COUNT
 } DownloadQuality;
+// (Test 35) the two forms that go to the XMB
+static inline int isXmbQuality(int quality) { return quality == DOWNLOAD_XMB || quality == DOWNLOAD_XMB_480P; }
 void enqueueDownloadAs(const SearchResult *item, DownloadQuality quality);
 
 // The app's downloads: one folder each under getDownloadsDir(), the streams as YouTube served them (no remux: the
@@ -58,6 +64,9 @@ void deleteInterruptedDownloads(void);    // throw them away, half-written files
 // (VP9 and 1080p60 do not play there). Once the XMB has it, the app's copy is deleted - the app does not see what the
 // system took. 0 when it was queued.
 int  moveDownloadToXmb(const char *videoId);
+// (V3.1.1 Test 36) the bench's xmb-export=: an MP4 with its H.264 and its AAC remuxed as the XMB's downloads are ("x" in
+// front of its name, in the staging folder), then handed to the XMB under title. Blocks while it remuxes. 0 when queued.
+int  remuxFileForXmb(const char *path, const char *title);
 
 void updateDownloadOverlay(void);         // refresh the "Downloading ..." label; call each frame in a screen update
 // draws it bottom-right, above the hint row (UI_HINTS_BOTTOM_Y), if a download is active; call in a screen draw

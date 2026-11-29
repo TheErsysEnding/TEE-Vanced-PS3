@@ -21,8 +21,10 @@
 #define SIDEBAR_WIDTH      112   // the collapsed rail; only it may reach the screen's edge
 #define SIDEBAR_CONTENT_X  176   // where a page's content starts next to the collapsed rail (UEBERGABE 3.4)
 
-// Order is top-to-bottom on screen. Search first because it is the one you reach for cold; Settings last
-// because it is the one you reach for rarely. For you - the signed-in account's recommendations - comes next, as
+// Order is top-to-bottom on screen. Search first because it is the one you reach for cold; Quit last because it
+// is the one you reach for least. (V3.1.1 Test 33, TEE's mockup B) The rail is in three groups: what YouTube picks
+// (Search, For you, Trending, Live), what is yours under "MINE" (Subscriptions, Library - Continue watching, Watch
+// Later, Playlists and History as its tabs - and Downloads), and at the foot the account, Settings and Quit. For you - the signed-in account's recommendations - comes next, as
 // YouTube's own Home does; signed out it leads to the sign-in. Live sits with Trending: both are lists YouTube
 // picks for you. The account sits at the foot with Settings: "Login" while signed out (the sign-in), "Account"
 // while signed in (the account's page: its lists, and signing out) - its name and icon follow the sign-in.
@@ -31,14 +33,13 @@ typedef enum {
    SIDE_FORYOU,
    SIDE_TRENDING,
    SIDE_LIVE,
+   SIDE_SHORTS,      // (V3.1.1 Test 34) YouTube Shorts, last of what YouTube picks
    SIDE_SUBS,
-   SIDE_CONTINUE,
-   SIDE_PLAYLISTS,
-   SIDE_LATER,
-   SIDE_HISTORY,
+   SIDE_LIBRARY,     // (Test 33) Continue watching, Watch Later, Playlists and History, as tabs of one page
    SIDE_DOWNLOADS,   // (V3.0.0) the app's own downloads; the running download shows on this entry
-   SIDE_ACCOUNT,
+   SIDE_ACCOUNT,     // the foot's three: the account ...
    SIDE_SETTINGS,
+   SIDE_QUIT,        // (Test 33) ... and Quit, which asks first (home.c)
    SIDE_COUNT
 } SidebarItem;
 
