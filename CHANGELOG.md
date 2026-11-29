@@ -11,6 +11,21 @@ V3.1.1 Test 1 and Test 2 (the first message of every TLS connection in pieces, f
 blocks YouTube) stay on the branch tls-split: on his line no way got through - the filter there reassembles the
 pieces, sometimes drops the connection itself - and the pieces cost him GitHub, which answers him in one piece.
 
+**V3.1.1 Test 37 XMB-Sync** (2026-11-29): only IDR pictures are the XMB MP4's sync samples; a second round of XMB tests.
+- TEE with Test 36's six: the Short as itag 18 (360p Baseline) played to its end. YouTube's 480p Short and the same
+  re-encoded without weighted prediction both stopped at their first picture (80028801), so weighted prediction is not
+  it. The three 1080p60 files (CAVLC, CABAC, YouTube's) played, but the XMB's time display stayed at 0:00 until a pause
+  or a speed change. Their sound is silence made for the test (AAC at 2 kbit/s). The 3:31 video the app moved shows
+  its time as it plays.
+- YouTube's Shorts mark recovery-point pictures (SEI 6, I but not IDR) as keyframes, and mux-mp4 listed them in stss.
+  A player that resyncs to one starts without the pictures they refer to. stss now lists IDR pictures only: each
+  sample's NALs are looked at.
+- Six more tests on TEE's console (album TEE Vanced, registered 15:47, 262-188f05e):
+  - 1080p60, 30 s, with a frame counter and a flash and a beep at each full second, once in CABAC and once in CAVLC;
+  - the same in 720p60;
+  - YouTube's 480p Short cropped to 856 lines and to 864. It is 854: its SPS crops the last 10 of 864 coded lines;
+  - the square Ronaldo Short in the XMB's form (720x720, 60 fps) with the new stss.
+
 **V3.1.1 Test 36 XMB-Test** (2026-11-29): test files in the XMB's own player; XMB exports after a start through webMAN.
 - TEE with Test 35: the Shorts still stop in the XMB. Their H.264 (YouTube's Shorts encodes, Main 4D401F) uses weighted
   prediction (PPS weighted_pred 1, weighted_bipred 2); every landscape file that plays there has none (High, 1080p60 too).
