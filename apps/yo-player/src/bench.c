@@ -22,6 +22,8 @@
 //   xmb-export=<file>|<title>   (V3.1.1 Test 36) a video put into the app's USRDIR beforehand (FTP), handed to the XMB's
 //                    Video column at the job's start, under <title> (the file's name without one) - test files for the
 //                    XMB's own player, in the album TEE Vanced. The file name: letters, digits, '-', '_' and '.' only
+//   xmb-export-raw=<file>|<title>   (V3.1.1 Test 38) the same, but the file goes to the XMB as it is: a copy ("r" in
+//                    front of its name) without the XMB downloads' remux - to tell that remux from the file's own streams
 // The seconds are whole ones, 0 to 3600 (timeout 1 to 3600). An unknown key, or a value its key does not take, is said
 // in the log and left at its default.
 //
@@ -395,19 +397,37 @@ static void readSeconds(int number, const char *key, const char *value, int *tar
 // (V3.1.1 Test 36) the job's xmb-export= lines: read when the job starts, which is before the export knows its folder
 // (main.c starts the bench first) - so handed to it on the job's first frame (startXmbExports)
 #define MAX_XMB_EXPORTS 16
-static struct { char name[96], title[128]; } xmbExports[MAX_XMB_EXPORTS];
+static struct { char name[96], title[128]; int raw; } xmbExports[MAX_XMB_EXPORTS];
 static int xmbExportCount;
+
+#define RAW_COPY_BUFFER (256 * 1024)
 
 static void startXmbExports(void)
 {
+   void *copyBuffer = NULL;
    for (int i = 0; i < xmbExportCount; i++) {
       char path[PATH_CAP];
       snprintf(path, sizeof path, "%s/%s", getVideoStagingDir(), xmbExports[i].name);
       if (!getVideoStagingDir()[0] || !fileExists(path)) { logWarn("[bench] xmb-export: %s is not there\n", path); continue; }
-      // through the XMB downloads' own remux: the export refused ffmpeg's MP4s as they came (0x8002ca03, bad parameter)
+      if (xmbExports[i].raw) {
+         // (Test 38) as it is: the export moves what it is handed, so it gets a copy and the file stays for the next job.
+         // (The 0x8002ca03 that once made every export go through the remux was the /app_home folder, not the files.)
+         char copy[PATH_CAP];
+         snprintf(copy, sizeof copy, "%s/r%s", getVideoStagingDir(), xmbExports[i].name);
+         if (!copyBuffer) copyBuffer = malloc(RAW_COPY_BUFFER);
+         if (!copyBuffer || copyFile(path, copy, copyBuffer, RAW_COPY_BUFFER) != 0) {
+            logError("[bench] xmb-export-raw: %s could not be copied to %s\n", xmbExports[i].name, copy);
+            continue;
+         }
+         queueVideoExport(copy, xmbExports[i].title);
+         logInfo("[bench] xmb-export-raw: %s to the XMB as it is, as \"%s\"\n", xmbExports[i].name, xmbExports[i].title);
+         continue;
+      }
+      // through the XMB downloads' own remux, as a download moved there goes
       if (remuxFileForXmb(path, xmbExports[i].title) == 0)
          logInfo("[bench] xmb-export: %s to the XMB as \"%s\"\n", xmbExports[i].name, xmbExports[i].title);
    }
+   free(copyBuffer);
    xmbExportCount = 0;
 }
 
@@ -430,7 +450,7 @@ static void readGlobal(int number, const char *key, const char *value)
       bench.logAsync = strcmp(value, "sync") != 0;
       if (bench.logAsync && strcmp(value, "async") != 0)
          logWarn("[bench] line %d: log takes async or sync, not \"%.24s\" - async\n", number, value);
-   } else if (strcmp(key, "xmb-export") == 0) {   // (V3.1.1 Test 36) see the header: kept for the first frame
+   } else if (strcmp(key, "xmb-export") == 0 || strcmp(key, "xmb-export-raw") == 0) {   // (Test 36/38) kept for the first frame
       char name[96];
       const char *bar = strchr(value, '|');
       int nameLength = bar ? (int)(bar - value) : (int)strlen(value);
@@ -445,6 +465,7 @@ static void readGlobal(int number, const char *key, const char *value)
       if (xmbExportCount >= MAX_XMB_EXPORTS) { logWarn("[bench] line %d: more than %d xmb-export lines - left out\n", number, MAX_XMB_EXPORTS); return; }
       snprintf(xmbExports[xmbExportCount].name, sizeof xmbExports[0].name, "%s", name);
       snprintf(xmbExports[xmbExportCount].title, sizeof xmbExports[0].title, "%s", bar && bar[1] ? bar + 1 : name);
+      xmbExports[xmbExportCount].raw = strcmp(key, "xmb-export-raw") == 0;
       xmbExportCount++;
    } else {
       logWarn("[bench] line %d: \"%.24s\" is no key of a job - ignored\n", number, key);
