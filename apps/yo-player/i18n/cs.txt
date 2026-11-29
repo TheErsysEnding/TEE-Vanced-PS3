@@ -349,3 +349,12 @@
 340	Přesunout „%s“ do sloupce Video v XMB? Systém si soubor převezme: TEE Vanced ho pak už nebude ukazovat ani přehrávat.
 341	Přehrává se v TEE Vanced (Stažené): 480p až s 30 fps, nejmenší soubor.
 342	Až 1080p  ·  MP4 pro XMB
+343	4K60 je nové a ještě není úplně stabilní: často spadne na 1440p60. Zvol ho v START > Kvalita.
+344	Nový vzhled: zlatá na černé - modrý zůstává v Nastavení > Obecné > Vzhled - a nový panel s Knihovnou a Ukončit; podržením SELECT stiskneš tlačítko PS.
+345	Pomalé připojení se pozastaví s ukazatelem načítání místo sekání a Auto kvůli němu sníží kvalitu a později ji zase zvýší.
+346	Stahování ve 2160p a 480p. Videa stažená do XMB se teď přehrají až do konce, i Shorts (videa s 60 fps tam jdou jako 720p60).
+347	Opraveno: krátké zastavení hned po spuštění videa, trocha video paměti ztracená s každým videem a šipky v Nastavení.
+348	Vysoká rozlišení potřebují LAN kabel - od 1440p je nutný, Wi-Fi PS3 je příliš slabé. Dobrý HDD by měl stačit, nejlepší je SSD.
+349	Nová videa: nejnovější videa kanálů, které sleduješ, v Odběrech - které se bez účtu teď načítají mnohem rychleji.
+350	Shorts: vlastní stránka v panelu a hledání youtube shorts zase funguje.
+351	Velká aktualizace výkonu: TEE VP9 dekóduje až dvakrát rychleji - 1440p60 a 4K30 by teď měly fungovat u každého videa z YouTube.

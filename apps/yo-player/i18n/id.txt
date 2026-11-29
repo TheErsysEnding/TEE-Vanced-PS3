@@ -349,3 +349,12 @@
 340	Pindahkan "%s" ke kolom Video XMB? Sistem mengambil filenya: TEE Vanced tidak akan menampilkan atau memutarnya lagi.
 341	Diputar di TEE Vanced (Unduhan): 480p hingga 30 fps, file terkecil.
 342	Hingga 1080p  ·  MP4 untuk XMB
+343	4K60 masih baru dan belum sepenuhnya stabil: sering turun ke 1440p60. Pilih di START > Kualitas.
+344	Desain baru: emas di atas hitam - yang biru tetap ada di Pengaturan > Umum > Tema - dan bilah baru dengan Koleksi dan Keluar; tahan SELECT untuk tombol PS.
+345	Koneksi lambat kini berhenti sejenak dengan ikon memuat alih-alih tersendat, dan Auto menurunkan kualitas lalu menaikkannya lagi nanti.
+346	Unduhan dalam 2160p dan 480p. Unduhan ke XMB kini diputar sampai selesai, Shorts juga (video 60 fps masuk ke sana sebagai 720p60).
+347	Diperbaiki: jeda singkat tepat setelah video dimulai, sedikit memori video yang hilang di setiap video, dan tombol panah di Pengaturan.
+348	Resolusi tinggi butuh kabel LAN - mulai 1440p wajib, Wi-Fi PS3 terlalu lemah. HDD yang bagus seharusnya cukup, SSD paling baik.
+349	Video baru: video terbaru dari channel yang kamu ikuti, di Subscription - kini dimuat jauh lebih cepat tanpa akun.
+350	Shorts: halaman sendiri di bilah, dan pencarian youtube shorts berfungsi lagi.
+351	Pembaruan performa besar: TEE VP9 mendekode hingga dua kali lebih cepat - 1440p60 dan 4K30 kini seharusnya berjalan di setiap video YouTube.

@@ -1,11 +1,11 @@
 // welcome-screen - a new version's changes and the support page, once per version (see welcome-screen.h).
 //
 // Three pages on the app's ground, inside the safe area, in the language chosen at the first start (V3.1.0: Home asks
-// for it before this). Page 1: 4K30, new and still a beta - it will very likely fall back to 1440p30 often - with the
-// link and QR code to tell TEE how it went (TEE: "es soll ein zusätzliches Bild am Anfang kommen in dem steht das 4K30
-// fps hinzugefügt wurde es aber sehr wahrscheinlich oft fallbacken wird auf 1440p30 bitte teilt eure Erfahrung mit:
-// linktr.ee/theersysending"). Page 2: the version's other changes. Page 3: "Support TheErsysEnding:" with the link and
-// the QR code the About card shows. X goes on (and closes the last page), O closes at once.
+// for it before this). Page 1 (V4): the performance update - 1440p60 and 4K30 "should" work on every YouTube video,
+// 4K60 is not fully stable yet, and high resolutions want a LAN cable and a good HDD or an SSD (TEE: "eine LAN
+// verbindung ist ab 1440p definitiv meiner meinung nach nötig da der wlan chip der ps3 viel zu schwach ist") - with
+// the link to tell TEE how it went. Page 2: the version's other changes. Page 3: "Support TheErsysEnding:" with the link
+// and the QR code the About card shows. X goes on (and closes the last page), O closes at once.
 
 #include "screens/welcome-screen.h"
 #include "app-paths.h"          // APP_VERSION, getAppDataDir
@@ -27,7 +27,7 @@
 #define LEFT_X        176                  // where every Ember page's content starts
 #define TEXT_W        (UI_SAFE_RIGHT - LEFT_X)
 #define VERSION_Y     110                  // the version line's baseline
-#define TITLE_SIZE    104                  // "4K 30 FPS"
+#define TITLE_SIZE    104                  // "1440p60 · 4K30"
 #define TITLE_GAP     118                  // version baseline -> the title's baseline
 #define HEADING_SIZE  72                   // page 2's "What's new"
 #define LEAD_SIZE     30
@@ -36,8 +36,7 @@
 #define BLOCK_GAP     34                   // between the blocks of text
 #define NOTE_PAD      28                   // inside the notes' panel
 #define QR_SCALE      12                   // page 3: 37 modules -> 444 px
-#define QR_SCALE_4K   10                   // page 1: 370 px, beside the text
-#define QR_GAP        64                   // page 1: the text -> the code
+#define QR_GAP        64                   // page 3: the text -> the code
 #define LINK_SIZE     40
 #define ITEM_GAP      12                   // between two points of a list
 #define BULLET        "\xE2\x80\xA2  "     // "•  "
@@ -46,19 +45,24 @@
 
 // one label each; translated, a point may pass a Label's 255 bytes (uiInitLongLabel)
 static const char *CHANGES[] = {
-   N_("The app in 22 languages, Arabic right to left: choose yours at the first start, or later in Settings > Language."),
-   N_("1440p60 drops to 1080p60 within about two seconds in a busy scene, and a start too heavy for 1440p begins in 1080p60 "
-      "at once."),
-   N_("4K30 videos start in 1440p and go up to 4K where the video is light enough."),
-   N_("Arabic and Hebrew video titles are shown now, right to left."),
+   N_("A new design: gold on black - the blue one stays in Settings > General > Design - and a new rail with Library and "
+      "Quit; hold SELECT for the PS button."),
+   N_("Shorts: a page of their own in the rail, and searching for youtube shorts works again."),
+   N_("New videos: the newest videos of the channels you follow, under Subscriptions - which loads much faster without an "
+      "account."),
+   N_("Downloads in 2160p and 480p. Downloads to the XMB play to their end now, Shorts too (60 fps videos go there as "
+      "720p60)."),
+   N_("A slow connection pauses with a spinner instead of stuttering, and Auto steps down for it and back up later."),
+   N_("Fixed: a short stop right after a video started, a little video memory lost with every video, and the arrows in "
+      "Settings."),
 };
 #define CHANGE_COUNT ((int)(sizeof CHANGES / sizeof CHANGES[0]))
 
-static Label   versionLabel, titleLabel, leadLabel, noteLabel, askLabel, link4kLabel;   // page 1
+static Label   versionLabel, titleLabel, leadLabel, noteLabel, needLabel, askLabel, link4kLabel;   // page 1
 static Label   headingLabel, changesLabels[CHANGE_COUNT];                              // page 2
 static Label   supportLabel, linkLabel, scanLabel;                                     // page 3
 static UiHints nextHints, closeHints;
-static int     page;   // 0 4K30, 1 the changes, 2 the support page
+static int     page;   // 0 the performance update, 1 the changes, 2 the support page
 
 // "V3.1.0 Test 13" -> "3.1.0", "V3.1.0 4K30 BETA" -> "3.1.0 4K30 BETA": a version is welcomed once, its test builds with it
 static void baseVersion(char *out, int cap)
@@ -103,17 +107,21 @@ static void initWelcome(void)
    snprintf(version, sizeof version, tr("TEE Vanced %s  \xC2\xB7  what's new"), APP_VERSION);
    uiInitLabel(&versionLabel, UI_WEIGHT_BOLD, 0, 0, TEXT_W, 26, activeTheme->textSecondary, TEXT_NOWRAP_ELLIPSIS, version);
 
-   // page 1: 4K30
-   int columnW = TEXT_W - qrSpan(QR_SCALE_4K) - QR_GAP;
-   uiInitTextLabel(&titleLabel, UI_WEIGHT_EXTRABOLD, 0, 0, columnW, TITLE_SIZE, activeTheme->accent, TEXT_NOWRAP, "4K 30 FPS");
-   uiInitLongLabel(&leadLabel, UI_WEIGHT_SEMIBOLD, 0, 0, columnW, LEAD_SIZE, activeTheme->textPrimary, TEXT_WRAP,
-                   tr("New: 4K videos at 30 frames a second, on the SPEs with the TEE VP9 decoder."));
-   uiInitLongLabel(&noteLabel, UI_WEIGHT_SEMIBOLD, 0, 0, columnW - 2 * NOTE_PAD, NOTE_SIZE, activeTheme->textPrimary,
-                   TEXT_WRAP, tr("4K30 is a beta: it will very likely fall back to 1440p30 often. Busy scenes in 4K are "
-                                 "more than the PS3 can decode in time."));
-   uiInitLongLabel(&askLabel, UI_WEIGHT_SEMIBOLD, 0, 0, columnW, LEAD_SIZE, activeTheme->textSecondary, TEXT_WRAP,
+   // page 1: the performance update, across the whole width (page 3 has the QR code)
+   uiInitTextLabel(&titleLabel, UI_WEIGHT_EXTRABOLD, 0, 0, TEXT_W, TITLE_SIZE, activeTheme->accent, TEXT_NOWRAP,
+                   "1440p60 \xC2\xB7 4K30");
+   uiInitLongLabel(&leadLabel, UI_WEIGHT_SEMIBOLD, 0, 0, TEXT_W, LEAD_SIZE, activeTheme->textPrimary, TEXT_WRAP,
+                   tr("The big performance update: TEE VP9 decodes up to twice as fast - 1440p60 and 4K30 should now work "
+                      "on every YouTube video."));
+   uiInitLongLabel(&noteLabel, UI_WEIGHT_SEMIBOLD, 0, 0, TEXT_W - 2 * NOTE_PAD, NOTE_SIZE, activeTheme->textPrimary,
+                   TEXT_WRAP, tr("4K60 is new and not fully stable yet: it often falls back to 1440p60. Choose it in "
+                                 "START > Quality."));
+   uiInitLongLabel(&needLabel, UI_WEIGHT_SEMIBOLD, 0, 0, TEXT_W - 2 * NOTE_PAD, NOTE_SIZE, activeTheme->textPrimary,
+                   TEXT_WRAP, tr("High resolutions need a LAN cable - from 1440p on it is a must, the PS3's Wi-Fi is far "
+                                 "too weak. A good HDD should do, an SSD is best."));
+   uiInitLongLabel(&askLabel, UI_WEIGHT_SEMIBOLD, 0, 0, TEXT_W, LEAD_SIZE, activeTheme->textSecondary, TEXT_WRAP,
                    tr("Please share your experience with it:"));
-   uiInitTextLabel(&link4kLabel, UI_WEIGHT_EXTRABOLD, 0, 0, columnW, LINK_SIZE, activeTheme->accent, TEXT_NOWRAP, QR_URL);
+   uiInitTextLabel(&link4kLabel, UI_WEIGHT_EXTRABOLD, 0, 0, TEXT_W, LINK_SIZE, activeTheme->accent, TEXT_NOWRAP, QR_URL);
 
    // page 2: the changes
    uiInitLabel(&headingLabel, UI_WEIGHT_EXTRABOLD, 0, 0, TEXT_W, HEADING_SIZE, activeTheme->accent, TEXT_NOWRAP_ELLIPSIS,
@@ -162,17 +170,18 @@ static void drawWelcome(void)
    if (page == 0) {
       int base = drawAt(&versionLabel, LEFT_X, VERSION_Y);
       base = drawAt(&titleLabel, LEFT_X, base + TITLE_GAP);
-      int qrTop = base + 40;
       base = drawAt(&leadLabel, LEFT_X, base + 66);
-      // the beta note on a panel of its own: it is what to expect of 4K30
+      // what to expect, each on a panel of its own: 4K60, then the connection and the disk it wants
       int panelY = base + BLOCK_GAP;
-      int columnW = TEXT_W - qrSpan(QR_SCALE_4K) - QR_GAP;
-      int panelH = 2 * NOTE_PAD + noteLabel.tt.tex.h;
-      uiFillRounded(LEFT_X - 4, panelY, columnW + 8, panelH, UI_RADIUS_PANEL, activeTheme->surface);
-      uiDrawLabelAt(&noteLabel, LEFT_X + NOTE_PAD, panelY + NOTE_PAD);
-      base = drawAt(&askLabel, LEFT_X, panelY + panelH + BLOCK_GAP + 30);
+      Label *notes[2] = { &noteLabel, &needLabel };
+      for (int i = 0; i < 2; i++) {
+         int panelH = 2 * NOTE_PAD + notes[i]->tt.tex.h;
+         uiFillRounded(LEFT_X - 4, panelY, TEXT_W + 8, panelH, UI_RADIUS_PANEL, activeTheme->surface);
+         uiDrawLabelAt(notes[i], LEFT_X + NOTE_PAD, panelY + NOTE_PAD);
+         panelY += panelH + ITEM_GAP * 2;
+      }
+      base = drawAt(&askLabel, LEFT_X, panelY + BLOCK_GAP + 6);
       drawAt(&link4kLabel, LEFT_X, base + 60);
-      drawQrCode(UI_SAFE_RIGHT - qrSpan(QR_SCALE_4K), qrTop, QR_SCALE_4K);
       uiDrawHints(&nextHints, UI_SAFE_RIGHT, UI_HINTS_BOTTOM_Y, UI_ALIGN_RIGHT);
    } else if (page == 1) {
       int base = drawAt(&versionLabel, LEFT_X, VERSION_Y);
@@ -196,7 +205,8 @@ static void drawWelcome(void)
 
 static void termWelcome(void)
 {
-   freeLabel(&versionLabel); freeLabel(&titleLabel); freeLabel(&leadLabel); freeLabel(&noteLabel); freeLabel(&askLabel);
+   freeLabel(&versionLabel); freeLabel(&titleLabel); freeLabel(&leadLabel); freeLabel(&noteLabel); freeLabel(&needLabel);
+   freeLabel(&askLabel);
    freeLabel(&link4kLabel); freeLabel(&headingLabel);
    for (int i = 0; i < CHANGE_COUNT; i++) freeLabel(&changesLabels[i]);
    freeLabel(&supportLabel); freeLabel(&linkLabel); freeLabel(&scanLabel);

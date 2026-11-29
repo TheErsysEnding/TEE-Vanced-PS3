@@ -89,17 +89,17 @@
 86	What happens when a marked segment starts. Ask shows a skip button for as long as the segment runs.
 87	You can change it later in Settings.
 88	this channel
-89	1440p60 drops to 1080p60 within about two seconds in a busy scene, and a start too heavy for 1440p begins in 1080p60 at once.
-90	4K30 is a beta: it will very likely fall back to 1440p30 often. Busy scenes in 4K are more than the PS3 can decode in time.
-91	4K30 videos start in 1440p and go up to 4K where the video is light enough.
-92	Arabic and Hebrew video titles are shown now, right to left.
+89	1440p60 drops to 1080p60 within about two seconds in a busy scene, and a start too heavy for 1440p begins in 1080p60 at once.	*
+90	4K30 is a beta: it will very likely fall back to 1440p30 often. Busy scenes in 4K are more than the PS3 can decode in time.	*
+91	4K30 videos start in 1440p and go up to 4K where the video is light enough.	*
+92	Arabic and Hebrew video titles are shown now, right to left.	*
 93	Continue
-94	New: 4K videos at 30 frames a second, on the SPEs with the TEE VP9 decoder.
+94	New: 4K videos at 30 frames a second, on the SPEs with the TEE VP9 decoder.	*
 95	Please share your experience with it:
 96	Scan the code with your phone: links, streams and contact.
 97	Support TheErsysEnding:
 98	TEE Vanced %s  ·  what's new
-99	The app in 22 languages, Arabic right to left: choose yours at the first start, or later in Settings > Language.
+99	The app in 22 languages, Arabic right to left: choose yours at the first start, or later in Settings > Language.	*
 100	What's new
 101	%d audio track || %d audio tracks
 102	%d channel your account follows, A to Z. X opens a channel, Triangle unsubscribes. || %d channels your account follows, A to Z. X opens a channel, Triangle unsubscribes.
@@ -343,3 +343,12 @@
 340	Move "%s" into the XMB's Video column? The system takes the file: TEE Vanced will not list or play it afterwards.
 341	Plays in TEE Vanced (Downloads): 480p at up to 30 fps, the smallest file.
 342	Up to 1080p  ·  MP4 for the XMB
+343	4K60 is new and not fully stable yet: it often falls back to 1440p60. Choose it in START > Quality.
+344	A new design: gold on black - the blue one stays in Settings > General > Design - and a new rail with Library and Quit; hold SELECT for the PS button.
+345	A slow connection pauses with a spinner instead of stuttering, and Auto steps down for it and back up later.
+346	Downloads in 2160p and 480p. Downloads to the XMB play to their end now, Shorts too (60 fps videos go there as 720p60).
+347	Fixed: a short stop right after a video started, a little video memory lost with every video, and the arrows in Settings.
+348	High resolutions need a LAN cable - from 1440p on it is a must, the PS3's Wi-Fi is far too weak. A good HDD should do, an SSD is best.
+349	New videos: the newest videos of the channels you follow, under Subscriptions - which loads much faster without an account.
+350	Shorts: a page of their own in the rail, and searching for youtube shorts works again.
+351	The big performance update: TEE VP9 decodes up to twice as fast - 1440p60 and 4K30 should now work on every YouTube video.

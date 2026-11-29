@@ -349,3 +349,12 @@
 340	Chuyển "%s" vào cột Video của XMB? Hệ thống sẽ lấy tệp: TEE Vanced sẽ không còn hiển thị hay phát nó.
 341	Phát trong TEE Vanced (Nội dung tải xuống): 480p, tối đa 30 fps, tệp nhỏ nhất.
 342	Tối đa 1080p  ·  MP4 cho XMB
+343	4K60 là tính năng mới và chưa hoàn toàn ổn định: thường quay về 1440p60. Chọn nó trong START > Chất lượng.
+344	Giao diện mới: vàng trên nền đen - giao diện xanh vẫn ở Cài đặt > Chung > Chủ đề - và thanh bên mới có Thư viện và Thoát; giữ SELECT để bấm nút PS.
+345	Khi kết nối chậm, video tạm dừng với biểu tượng tải thay vì giật, và Auto giảm chất lượng rồi sau đó tăng lại.
+346	Tải xuống ở 2160p và 480p. Video tải vào XMB giờ phát đến hết, cả Shorts (video 60 fps được lưu ở đó dưới dạng 720p60).
+347	Đã sửa: một lần dừng ngắn ngay sau khi video bắt đầu, một ít bộ nhớ video bị mất sau mỗi video và các phím mũi tên trong Cài đặt.
+348	Độ phân giải cao cần cáp LAN - từ 1440p trở lên là bắt buộc, Wi-Fi của PS3 quá yếu. Một ổ HDD tốt là đủ, SSD là tốt nhất.
+349	Video mới: các video mới nhất của những kênh bạn theo dõi, trong Kênh đăng ký - giờ tải nhanh hơn nhiều khi không có tài khoản.
+350	Shorts: một trang riêng trong thanh bên, và tìm kiếm youtube shorts hoạt động trở lại.
+351	Bản cập nhật hiệu năng lớn: TEE VP9 giải mã nhanh gấp tới hai lần - 1440p60 và 4K30 giờ sẽ chạy được với mọi video YouTube.

@@ -349,3 +349,12 @@
 340	„%s“ in die Video-Spalte des XMB verschieben? Das System übernimmt die Datei: TEE Vanced zeigt und spielt sie danach nicht mehr.
 341	Läuft in TEE Vanced (Downloads): 480p mit bis zu 30 fps, die kleinste Datei.
 342	Bis 1080p  ·  MP4 fürs XMB
+343	4K60 ist neu und noch nicht ganz stabil: Es fällt oft auf 1440p60 zurück. Wähle es unter START > Qualität.
+344	Ein neues Design: Gold auf Schwarz - das blaue bleibt unter Einstellungen > Allgemein > Design - und eine neue Leiste mit Bibliothek und Beenden; SELECT gedrückt halten ist die PS-Taste.
+345	Eine langsame Verbindung pausiert mit einem Ladekreis, statt zu ruckeln, und Auto schaltet dafür herunter und später wieder hoch.
+346	Downloads in 2160p und 480p. Downloads ins XMB laufen jetzt bis zum Ende, auch Shorts (60-fps-Videos kommen dort als 720p60 an).
+347	Behoben: ein kurzer Halt direkt nach dem Start eines Videos, etwas Videospeicher, der mit jedem Video verloren ging, und die Pfeiltasten in den Einstellungen.
+348	Hohe Auflösungen brauchen ein LAN-Kabel - ab 1440p ist es Pflicht, das WLAN der PS3 ist viel zu schwach. Eine gute HDD dürfte reichen, eine SSD ist am besten.
+349	Neue Videos: die neuesten Videos der Kanäle, denen du folgst, unter Abos - die ohne Konto jetzt viel schneller laden.
+350	Shorts: eine eigene Seite in der Leiste, und die Suche nach youtube shorts klappt wieder.
+351	Das große Performance-Update: TEE VP9 decodiert bis zu doppelt so schnell - 1440p60 und 4K30 sollten jetzt bei jedem YouTube-Video funktionieren.

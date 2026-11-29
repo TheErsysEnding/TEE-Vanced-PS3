@@ -349,3 +349,12 @@
 340	"%s" XMB'nin Video sütununa taşınsın mı? Dosyayı sistem alır: TEE Vanced onu artık listelemez ve oynatmaz.
 341	TEE Vanced'de (İndirilenler) oynatılır: 480p, en fazla 30 fps, en küçük dosya.
 342	1080p'ye kadar  ·  XMB için MP4
+343	4K60 yeni ve henüz tam kararlı değil: sık sık 1440p60'a düşer. START > Kalite içinden seçebilirsin.
+344	Yeni bir tasarım: siyah üzerine altın - mavi olan Ayarlar > Genel > Tema'da duruyor - ve Kitaplık ile Çıkış içeren yeni bir kenar çubuğu; PS tuşu için SELECT'i basılı tut.
+345	Yavaş bir bağlantı takılmak yerine bir yükleme simgesiyle duraklar ve Auto kaliteyi düşürür, sonra yeniden yükseltir.
+346	2160p ve 480p indirme. XMB'ye indirilenler artık sonuna kadar oynuyor, Shorts da (60 fps videolar oraya 720p60 olarak gider).
+347	Düzeltildi: bir video başladıktan hemen sonraki kısa duraklama, her videoda kaybolan biraz video belleği ve Ayarlar'daki ok tuşları.
+348	Yüksek çözünürlükler LAN kablosu ister - 1440p'den itibaren şart, PS3'ün Wi-Fi'ı çok zayıf. İyi bir HDD yeterli olmalı, en iyisi SSD.
+349	Yeni videolar: takip ettiğin kanalların en yeni videoları, Abonelikler altında - hesapsız artık çok daha hızlı yükleniyor.
+350	Shorts: kenar çubuğunda kendi sayfası ve youtube shorts araması yeniden çalışıyor.
+351	Büyük performans güncellemesi: TEE VP9 iki kata kadar hızlı çözüyor - 1440p60 ve 4K30 artık her YouTube videosunda çalışmalı.
