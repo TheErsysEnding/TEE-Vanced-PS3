@@ -17,7 +17,8 @@ typedef struct {
 // recurses, deeper than the app's threads have stack for. The string `input` (inputLength bytes) is the global
 // __input. The script's completion value, as a string, comes back in *output (malloc'd, 0-terminated; NULL when the
 // run failed). limitBytes caps QuickJS's heap (at least 8 MB): the run takes that much and an eighth more of the
-// console's free memory as pages of its own while it lasts, and gives them all back. A `stop` that turns non-zero
+// console's free memory as pages of its own while it lasts, and gives them all back - or, when there is not that
+// much free (right after a video), it takes malloc's blocks. A `stop` that turns non-zero
 // ends the script where it is (QuickJS asks between its instructions; not while it parses). Returns 0, or -1 with
 // info->error said.
 int runJs(const char *script, size_t length, const char *input, size_t inputLength, size_t limitBytes,

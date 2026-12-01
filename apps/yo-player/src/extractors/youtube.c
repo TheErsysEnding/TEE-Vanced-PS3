@@ -2220,16 +2220,34 @@ static int postTvPlayer(const char *videoId, int sts, char *resp, int cap, int *
    return rc;
 }
 
-static int resolveAgeGatedLocked(const char *videoId, StreamInfo *out, int quiet)
+// the version whose prepared player the disk has (dropOtherTvPlayers keeps one): 0, or -1 when there is none
+static int findPreparedVersion(char *version, int cap)
 {
-   if (!isAccountSignedIn()) {
-      logInfo("[age] %s is age-restricted, and no account is signed in\n", videoId);
-      out->ageGate = AGE_GATE_SIGN_IN;
-      return -1;
+   char folder[PATH_CAP_TV], name[96];
+   snprintf(folder, sizeof folder, "%s/" TV_PLAYER_DIR, getAppDataDir());
+   VfsDir dir;
+   if (openDir(folder, &dir) != 0) return -1;
+   VfsEntryType type;
+   int rc = -1;
+   while (rc != 0 && readDir(&dir, name, sizeof name, &type) == 1) {
+      int n = 0;
+      while (n < 8 && isHexDigit(name[n])) n++;
+      if (type == VFS_ENTRY_FILE && n == 8 && strcmp(name + 8, ".sts") == 0 && cap > 8) {
+         memcpy(version, name, 8);
+         version[8] = 0;
+         rc = 0;
+      }
    }
-   out->ageGate = AGE_GATE_SCRIPT;   // until it is through
-   char version[16];
-   if (currentPlayerVersion(version, sizeof version) != 0) return -1;
+   closeDir(&dir);
+   return rc;
+}
+
+// One go with the player script of `version`. YouTube takes the timestamps of several versions at a time - two
+// player requests a minute apart named e7620c75 and b485e332 (2026-12-01) - so the prepared one serves until
+// YouTube calls it too old: then *stale, and its files are gone.
+static int tryTvResolve(const char *videoId, const char *version, StreamInfo *out, int quiet, int *stale)
+{
+   *stale = 0;
    char stsPath[PATH_CAP_TV], scriptPath[PATH_CAP_TV];
    tvPlayerPath(stsPath, sizeof stsPath, version, ".sts");
    tvPlayerPath(scriptPath, sizeof scriptPath, version, ".js");
@@ -2263,7 +2281,7 @@ static int resolveAgeGatedLocked(const char *videoId, StreamInfo *out, int quiet
       logError("[age] %s: the TV client with the sign-in: %s (%s)\n", videoId, playStatus[0] ? playStatus : "-",
                reason[0] ? reason : "-");
       // "The page needs to be reloaded": the timestamp - the prepared script is no good any more
-      if (strstr(reason, "reloaded")) { deleteFile(scriptPath); deleteFile(stsPath); }
+      if (strstr(reason, "reloaded")) { deleteFile(scriptPath); deleteFile(stsPath); *stale = !prepare; }
       else out->ageGate = AGE_GATE_REFUSED;
       free(resp);
       free(script);
@@ -2287,7 +2305,8 @@ static int resolveAgeGatedLocked(const char *videoId, StreamInfo *out, int quiet
              &answer, &info) != 0) {
       logError("[age] %s: the solver failed after %u ms (heap up to %u KB): %s\n", videoId, info.ms,
                (unsigned)(info.peakBytes >> 10), info.error);
-      if (!prepare && !resolveStopped) { deleteFile(scriptPath); deleteFile(stsPath); }   // prepared anew next time
+      // a prepared script that throws is prepared anew next time - not one the memory ran out for
+      if (!prepare && !resolveStopped && !strstr(info.error, "memory")) { deleteFile(scriptPath); deleteFile(stsPath); }
       goto done;
    }
    char *prepared = NULL;
@@ -2339,6 +2358,29 @@ done:
    free(c);
    free(resp);
    free(script);
+   return rc;
+}
+
+static int resolveAgeGatedLocked(const char *videoId, StreamInfo *out, int quiet)
+{
+   if (!isAccountSignedIn()) {
+      logInfo("[age] %s is age-restricted, and no account is signed in\n", videoId);
+      out->ageGate = AGE_GATE_SIGN_IN;
+      return -1;
+   }
+   out->ageGate = AGE_GATE_SCRIPT;   // until it is through
+   // the prepared player on the disk first (no 50 s of preparing, no version to ask for); the current one when
+   // there is none, or when YouTube calls the prepared one too old
+   char version[16];
+   int fromDisk = findPreparedVersion(version, sizeof version) == 0;
+   if (!fromDisk && currentPlayerVersion(version, sizeof version) != 0) return -1;
+   int stale = 0;
+   int rc = tryTvResolve(videoId, version, out, quiet, &stale);
+   if (rc != 0 && stale && !resolveStopped) {
+      logInfo("[age] the prepared player %s is too old for YouTube now - preparing the current one\n", version);
+      out->ageGate = AGE_GATE_SCRIPT;
+      if (currentPlayerVersion(version, sizeof version) == 0) rc = tryTvResolve(videoId, version, out, quiet, &stale);
+   }
    return rc;
 }
 

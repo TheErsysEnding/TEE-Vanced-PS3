@@ -14,7 +14,7 @@
 // the end, so a script nested too deep is a RangeError, not a crash.
 #define JS_THREAD_STACK  (2 * 1024 * 1024)
 #define JS_STACK_MARGIN  (128 * 1024)
-#define JS_PAGE          (1024 * 1024)        // sys_memory_allocate's 1 MB pages
+#define JS_PAGE          (64 * 1024)          // sys_memory_allocate's 64 KB pages
 #define JS_MIN_LIMIT     (8u * 1024 * 1024)
 
 // ---- the heap: an mspace of its own, with the size in front of each block ----
@@ -23,10 +23,19 @@
 // 190 MB free before two runs, 85 MB after). So each run gets memory pages of its own (sys_memory_allocate), an
 // mspace on them (the SDK's dlmalloc), and gives the pages back at its end. The size in front of each block keeps
 // QuickJS's accounting - and its cap, a little short of the pages - true.
+// Right after a video, though, the pages are not there (RPCS3, 1080p: 35 MB free of 213) - the player's memory is
+// in malloc's keeping, free for malloc's next blocks. The run then takes its blocks from malloc too (space NULL).
 
 #define HEAD 16   // keeps the mspace's 16-byte alignment for what QuickJS gets
 
 typedef struct { mspace space; size_t peak; } Heap;
+
+static void *blockAlloc(Heap *heap, size_t size) { return heap->space ? mspace_malloc(heap->space, size) : malloc(size); }
+static void  blockFree(Heap *heap, void *block)  { if (heap->space) mspace_free(heap->space, block); else free(block); }
+static void *blockRealloc(Heap *heap, void *block, size_t size)
+{
+   return heap->space ? mspace_realloc(heap->space, block, size) : realloc(block, size);
+}
 
 static void noteSize(JSMallocState *s)
 {
@@ -37,7 +46,7 @@ static void noteSize(JSMallocState *s)
 static void *heapMalloc(JSMallocState *s, size_t size)
 {
    if (s->malloc_size + size + HEAD > s->malloc_limit) return NULL;
-   size_t *block = (size_t *)mspace_malloc(((Heap *)s->opaque)->space, size + HEAD);
+   size_t *block = (size_t *)blockAlloc((Heap *)s->opaque, size + HEAD);
    if (!block) return NULL;
    block[0] = size;
    s->malloc_count++;
@@ -52,7 +61,7 @@ static void heapFree(JSMallocState *s, void *ptr)
    size_t *block = (size_t *)((char *)ptr - HEAD);
    s->malloc_count--;
    s->malloc_size -= block[0] + HEAD;
-   mspace_free(((Heap *)s->opaque)->space, block);
+   blockFree((Heap *)s->opaque, block);
 }
 
 static void *heapRealloc(JSMallocState *s, void *ptr, size_t size)
@@ -62,7 +71,7 @@ static void *heapRealloc(JSMallocState *s, void *ptr, size_t size)
    size_t old = block[0];
    if (size == 0) { heapFree(s, ptr); return NULL; }
    if (s->malloc_size - old + size > s->malloc_limit) return NULL;
-   size_t *moved = (size_t *)mspace_realloc(((Heap *)s->opaque)->space, block, size + HEAD);
+   size_t *moved = (size_t *)blockRealloc((Heap *)s->opaque, block, size + HEAD);
    if (!moved) return NULL;
    moved[0] = size;
    s->malloc_size = s->malloc_size - old + size;
@@ -176,19 +185,18 @@ int runJs(const char *script, size_t length, const char *input, size_t inputLeng
    if (output) *output = NULL;
    if (!script) { snprintf(info->error, sizeof info->error, "no script"); return -1; }
    if (limitBytes < JS_MIN_LIMIT) limitBytes = JS_MIN_LIMIT;
-   // the pages: the cap, an eighth more for the mspace's own and for what lies between the blocks, whole MBs
+   // the pages: the cap, an eighth more for the mspace's own and for what lies between the blocks, whole 64 KBs -
+   // or, when the console has not that much free, malloc's blocks (see Heap)
    size_t pages = (limitBytes + limitBytes / 8 + JS_PAGE - 1) / JS_PAGE * JS_PAGE;
    sys_addr_t address = 0;
-   if (sys_memory_allocate(pages, SYS_MEMORY_PAGE_SIZE_1M, &address) != CELL_OK || !address) {
-      snprintf(info->error, sizeof info->error, "no %u MB of memory free for the script", (unsigned)(pages >> 20));
-      return -1;
+   mspace space = NULL;
+   if (sys_memory_allocate(pages, SYS_MEMORY_PAGE_SIZE_64K, &address) == CELL_OK && address) {
+      space = mspace_create((void *)(uintptr_t)address, pages);
+      if (!space) { sys_memory_free(address); address = 0; }
+   } else {
+      address = 0;
    }
-   mspace space = mspace_create((void *)(uintptr_t)address, pages);
-   if (!space) {
-      sys_memory_free(address);
-      snprintf(info->error, sizeof info->error, "no mspace on the %u MB", (unsigned)(pages >> 20));
-      return -1;
-   }
+   if (!space) logInfo("[js] no %u MB of pages free: the script takes malloc's blocks\n", (unsigned)(pages >> 20));
    JsJob job;
    memset(&job, 0, sizeof job);
    job.script = script;
@@ -203,8 +211,10 @@ int runJs(const char *script, size_t length, const char *input, size_t inputLeng
    sys_ppu_thread_t tid;
    int spawned = spawnJoinableThread(&tid, jsThread, (uint64_t)(uintptr_t)&job, THREAD_PRIORITY_LOW, JS_THREAD_STACK, "js") == 0;
    if (spawned) joinThread(tid);
-   mspace_destroy(space);
-   sys_memory_free(address);
+   if (space) {
+      mspace_destroy(space);
+      sys_memory_free(address);
+   }
    if (!spawned) {
       snprintf(info->error, sizeof info->error, "no thread for the script (%u KB of stack)", JS_THREAD_STACK / 1024);
       return -1;
