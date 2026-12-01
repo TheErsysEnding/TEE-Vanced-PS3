@@ -2,6 +2,8 @@
 #include "qjs_ps3.h"
 
 #include <sys/sys_time.h>   // sys_time_get_current_time
+#include <pthread.h>
+#include <errno.h>          // ETIMEDOUT
 
 int gettimeofday(struct timeval *tv, void *tz)
 {
@@ -33,8 +35,17 @@ int clock_gettime(clockid_t id, struct timespec *ts)
    return 0;
 }
 
-size_t malloc_usable_size(void *ptr)
+// The SDK declares POSIX threads (pthread.h) but links no library with them. QuickJS's only use is Atomics.wait and
+// Atomics.notify, for SharedArrayBuffers between workers - neither of which TEE Vanced has: with one thread there is
+// nothing to lock or to wake, and a wait would never end, so it says it timed out.
+int pthread_mutex_lock(pthread_mutex_t *mutex) { (void)mutex; return 0; }
+int pthread_mutex_unlock(pthread_mutex_t *mutex) { (void)mutex; return 0; }
+int pthread_cond_init(pthread_cond_t *cond, const pthread_condattr_t *attr) { (void)cond; (void)attr; return 0; }
+int pthread_cond_destroy(pthread_cond_t *cond) { (void)cond; return 0; }
+int pthread_cond_signal(pthread_cond_t *cond) { (void)cond; return 0; }
+int pthread_cond_wait(pthread_cond_t *cond, pthread_mutex_t *mutex) { (void)cond; (void)mutex; return ETIMEDOUT; }
+int pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex, const struct timespec *at)
 {
-   (void)ptr;
-   return 0;
+   (void)cond; (void)mutex; (void)at;
+   return ETIMEDOUT;
 }

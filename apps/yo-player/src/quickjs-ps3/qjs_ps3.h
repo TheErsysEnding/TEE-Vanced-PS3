@@ -20,7 +20,7 @@
 int gettimeofday(struct timeval *tv, void *tz);
 struct tm *localtime_r(const time_t *t, struct tm *out);
 int clock_gettime(clockid_t id, struct timespec *ts);
-size_t malloc_usable_size(void *ptr);   // js-engine.c hands QuickJS its own allocator; this one only has to link
+size_t malloc_usable_size(void *ptr);   // in the SDK's libc, only not declared (js-engine.c brings its own allocator)
 
 // The SDK's struct tm has no tm_gmtoff (a BSD/glibc field). Its one reader, getTimezoneOffset, then counts the
 // console's clock as UTC: `-tm.tm_gmtoff / 60` becomes `-tm.tm_sec * 0 / 60`.
