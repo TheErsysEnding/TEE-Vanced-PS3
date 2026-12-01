@@ -436,7 +436,7 @@ static void startXmbExports(void)
 // the job's first frame - how long, how much heap. The answer goes beside the input, as <input>.out
 #define MAX_JS_TESTS   4
 #define JS_TEST_MAX    (16 * 1024 * 1024)
-#define JS_TEST_LIMIT  (200u * 1024 * 1024)
+#define JS_TEST_LIMIT  (120u * 1024 * 1024)   // ejs on the whole TV player needed 103 MB in RPCS3
 static struct { char script[64], input[64]; } jsTests[MAX_JS_TESTS];
 static int jsTestCount;
 
