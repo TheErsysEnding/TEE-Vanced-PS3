@@ -24,7 +24,9 @@ extern const size_t TLS_TRUST_ANCHORS_COUNT;
 #define SOCKET_TIMEOUT    10       // seconds; bounds a stalled recv/send (also the dead-connection detector)
 #define DAYS_0AD_TO_EPOCH 719528   // days from 0000-01-01 to 1970-01-01 (BearSSL's day count is from 0 AD)
 #define SECONDS_PER_DAY   86400     // split the unix clock into BearSSL's (days, seconds-of-day) time
-#define HEAD_MAX          8192     // response header block cap; larger is treated as a malformed response
+// response header block cap; larger is treated as a malformed response. (V4.0.1 Age) 32 KB: YouTube's iframe API
+// (the player version, for an age-restricted video) comes with 10.5 KB of headers - CSP, origin trials - since 2026
+#define HEAD_MAX          32768
 
 // (TEE Vanced V3.0.0 Test 12) No SO_RCVBUF here. Test 10 and 11 asked for 256 KB a connection, and on the console
 // every connection then failed after about 256 KB ("recv failed", the offsets 262144 bytes apart); each was replaced
