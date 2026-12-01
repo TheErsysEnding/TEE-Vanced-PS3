@@ -468,7 +468,7 @@ static void runJsTests(void)
               (unsigned)(scriptLength >> 10), jsTests[i].input, (unsigned)(inputLength >> 10), freeBefore);
       char *output = NULL;
       JsRunInfo info;
-      int rc = runJs(script, scriptLength, input, inputLength, JS_TEST_LIMIT, &output, &info);
+      int rc = runJs(script, scriptLength, input, inputLength, JS_TEST_LIMIT, NULL, &output, &info);
       if (rc == 0) {
          snprintf(outPath, sizeof outPath, "%s.out", inputPath);
          VfsFile file;

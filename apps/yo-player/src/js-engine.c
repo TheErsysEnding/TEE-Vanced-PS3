@@ -83,10 +83,19 @@ typedef struct {
    const char *script, *input;
    size_t length, inputLength, limitBytes;
    mspace space;
+   volatile int *stop;
    char *output;
    int result;
    JsRunInfo *info;
 } JsJob;
+
+// QuickJS asks this between instructions: non-zero ends the script with an "interrupted" exception
+static int interruptAsked(JSRuntime *rt, void *opaque)
+{
+   (void)rt;
+   volatile int *stop = (volatile int *)opaque;
+   return stop && *stop;
+}
 
 static uint64_t nowUs(void) { return sys_time_get_system_time(); }
 
@@ -119,6 +128,7 @@ static void jsThread(uint64_t arg)
    if (!rt) { snprintf(info->error, sizeof info->error, "no QuickJS runtime (out of memory)"); exitThread(); return; }
    JS_SetMemoryLimit(rt, job->limitBytes);
    JS_SetMaxStackSize(rt, JS_THREAD_STACK - JS_STACK_MARGIN);
+   if (job->stop) JS_SetInterruptHandler(rt, interruptAsked, (void *)job->stop);
    JSContext *ctx = JS_NewContext(rt);
    if (!ctx) {
       snprintf(info->error, sizeof info->error, "no QuickJS context (out of memory)");
@@ -158,7 +168,7 @@ static void jsThread(uint64_t arg)
 }
 
 int runJs(const char *script, size_t length, const char *input, size_t inputLength, size_t limitBytes,
-          char **output, JsRunInfo *info)
+          volatile int *stop, char **output, JsRunInfo *info)
 {
    JsRunInfo spare;
    if (!info) info = &spare;
@@ -187,6 +197,7 @@ int runJs(const char *script, size_t length, const char *input, size_t inputLeng
    job.inputLength = inputLength;
    job.limitBytes = limitBytes;
    job.space = space;
+   job.stop = stop;
    job.info = info;
    uint64_t start = nowUs();
    sys_ppu_thread_t tid;

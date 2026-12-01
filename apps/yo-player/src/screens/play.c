@@ -308,9 +308,11 @@ typedef struct { int itag, width, height, fps, isVp9; char url[MAX_STREAM_URL]; 
 
 static struct {
    volatile Stage   stage;
-   char             message[128];     // failure reason (worker writes, UI reads)
+   char             message[256];     // failure reason (worker writes, UI reads)
    VideoPlayer     *pendingPlayer;    // built by the worker, adopted by the UI thread
    volatile int     workerDone;
+   volatile int     leaving;          // (V4.0.1 Age) termPlay: the worker's waits end, its resolve stops
+   volatile int     adWaitLeft;       // (V4.0.1 Age) seconds until YouTube's ads before the video have had their time
    int              threadActive;
    sys_ppu_thread_t workerTid;
    VideoPlayer     *player;
@@ -688,7 +690,19 @@ static void worker(uint64_t arg)
    if (!info || !extractor) { fail(tr("unrecognised link or id")); goto done; }
 
    // resolve (stage stays STAGE_LOADING, set by initPlay's memset, until we adopt or fail)
-   if (extractor->extract(requestedInput, info) != 0 || info->formatCount == 0) { fail(tr("resolve failed")); goto done; }
+   if (extractor->extract(requestedInput, info) != 0 || info->formatCount == 0) {
+      // (V4.0.1 Age) a video YouTube plays only to a signed-in adult says why it does not play
+      if (state.leaving) goto done;
+      if (info->ageGate == AGE_GATE_SIGN_IN)
+         fail(tr("This video is age-restricted: sign in with an adult account to watch it."));
+      else if (info->ageGate == AGE_GATE_REFUSED)
+         fail(tr("YouTube does not unlock this age-restricted video for your account."));
+      else if (info->ageGate == AGE_GATE_SCRIPT)
+         fail(tr("The age-restricted video could not be unlocked: YouTube's player script did not work out."));
+      else
+         fail(tr("resolve failed"));
+      goto done;
+   }
    strCopy(state.title, sizeof state.title, info->title);
    strCopy(state.description, sizeof state.description, info->description);
    // the resolve keeps the first 2047 bytes of a description, so one that fills them was cut there (one of
@@ -809,6 +823,17 @@ static void worker(uint64_t arg)
    // the streams, kept: a video played to its end is reopened from them (reopenAt), not resolved again
    strCopy(state.videoUrl, sizeof state.videoUrl, video->url);
    strCopy(state.audioUrl, sizeof state.audioUrl, audio ? audio->url : "");
+
+   // (V4.0.1 Age) through YouTube's TV client: googlevideo answers the urls only once the ads YouTube put in front of
+   // the video have had their time (403 before) - the line under the spinner counts the seconds down
+   while (info->streamsFromUs && !state.leaving) {
+      uint64_t now = sys_time_get_system_time();
+      if (now >= info->streamsFromUs) break;
+      state.adWaitLeft = (int)((info->streamsFromUs - now + 999999) / 1000000);
+      sleepMs(100);
+   }
+   state.adWaitLeft = 0;
+   if (state.leaving) goto done;
 
    // open the decoder: both streams ride the http module by range request. an audio open
    // failure inside the player just means silent playback. NULL if it can't be demuxed/decoded.
@@ -2691,8 +2716,14 @@ static void updatePlay(void)
 
    // status text: the failure reason, or "Loading..." until playback. setLabelText skips unchanged
    // text, so calling it each frame only rasterises on a real change.
+   // (V4.0.1 Age) an age-restricted video says what takes it longer: the TV player being prepared, the ads' time
    if (state.stage == STAGE_FAILED) setLabelText(&statusLabel, state.message);
-   else if (state.stage != STAGE_PLAYING) setLabelText(&statusLabel, tr("Loading..."));
+   else if (state.stage != STAGE_PLAYING) {
+      char note[256];
+      if (state.adWaitLeft > 0) snprintf(note, sizeof note, tr("YouTube's ad time before this video: %d s"), state.adWaitLeft);
+      else getResolveNote(note, sizeof note);
+      setLabelText(&statusLabel, note[0] ? note : tr("Loading..."));
+   }
 }
 
 // measure the real presented frame rate: a changed frame pointer is a new frame; tally them per second.
@@ -3660,6 +3691,9 @@ static void drawPlay(void)
 
 static void termPlay(void)
 {
+   // (V4.0.1 Age) an age-restricted video's worker may be in its minute of QuickJS or the ads' seconds: both end now
+   state.leaving = 1;
+   if (state.threadActive) stopResolve();
    if (state.threadActive) { joinThread(state.workerTid); state.threadActive = 0; }
    if (state.sbThreadActive) { joinThread(state.sbWorkerTid); state.sbThreadActive = 0; }   // usually already done
    if (state.subThreadActive) {   // (V3.0.3) a translation would go on to the end of the track: stop it

@@ -359,3 +359,10 @@
 350	Shorts : une page à eux dans la barre, et la recherche youtube shorts fonctionne à nouveau.
 351	La grande mise à jour des performances : TEE VP9 décode jusqu'à deux fois plus vite - la 1440p60 et la 4K30 devraient maintenant marcher sur chaque vidéo YouTube.
 352	Nouveau : la 4K à 60 images par seconde, en bêta - choisis 2160p60 dans START > Qualité. Elle n'est pas encore tout à fait stable et repasse souvent en 1440p60.
+353	Chargement du lecteur TV de YouTube...
+354	Préparation du lecteur TV de YouTube – une seule fois, environ une minute...
+355	Impossible de débloquer la vidéo soumise à une limite d'âge : le script du lecteur YouTube a échoué.
+356	Cette vidéo est soumise à une limite d'âge : connecte-toi avec un compte adulte pour la regarder.
+357	Déblocage de la vidéo soumise à une limite d'âge...
+358	YouTube ne débloque pas cette vidéo soumise à une limite d'âge pour ton compte.
+359	Temps de publicité YouTube avant cette vidéo : %d s

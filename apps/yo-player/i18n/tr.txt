@@ -359,3 +359,10 @@
 350	Shorts: kenar çubuğunda kendi sayfası ve youtube shorts araması yeniden çalışıyor.
 351	Büyük performans güncellemesi: TEE VP9 iki kata kadar hızlı çözüyor - 1440p60 ve 4K30 artık her YouTube videosunda çalışmalı.
 352	Yeni: saniyede 60 kare ile 4K, beta olarak - START > Kalite içinden 2160p60'ı seç. Henüz tam kararlı değil ve sık sık 1440p60'a düşer.
+353	YouTube'un TV oynatıcısı yükleniyor...
+354	YouTube'un TV oynatıcısı hazırlanıyor – yalnızca bir kez, yaklaşık bir dakika...
+355	Yaş sınırlı video açılamadı: YouTube'un oynatıcı betiği çalışmadı.
+356	Bu video yaş sınırlı: izlemek için yetişkin bir hesapla giriş yap.
+357	Yaş sınırlı video açılıyor...
+358	YouTube bu yaş sınırlı videoyu hesabın için açmıyor.
+359	Bu videodan önceki YouTube reklam süresi: %d sn

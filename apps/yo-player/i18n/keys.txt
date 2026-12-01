@@ -353,3 +353,10 @@
 350	Shorts: a page of their own in the rail, and searching for youtube shorts works again.
 351	The big performance update: TEE VP9 decodes up to twice as fast - 1440p60 and 4K30 should now work on every YouTube video.
 352	New: 4K at 60 frames a second, a beta - choose 2160p60 in START > Quality. It is not fully stable yet and often falls back to 1440p60.
+353	Loading YouTube's TV player...
+354	Preparing YouTube's TV player - once, about a minute...
+355	The age-restricted video could not be unlocked: YouTube's player script did not work out.
+356	This video is age-restricted: sign in with an adult account to watch it.
+357	Unlocking the age-restricted video...
+358	YouTube does not unlock this age-restricted video for your account.
+359	YouTube's ad time before this video: %d s

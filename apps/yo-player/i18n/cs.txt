@@ -359,3 +359,10 @@
 350	Shorts: vlastní stránka v panelu a hledání youtube shorts zase funguje.
 351	Velká aktualizace výkonu: TEE VP9 dekóduje až dvakrát rychleji - 1440p60 a 4K30 by teď měly fungovat u každého videa z YouTube.
 352	Nové: 4K s 60 snímky za sekundu, jako beta - zvol 2160p60 v START > Kvalita. Ještě není úplně stabilní a často spadne na 1440p60.
+353	Načítám TV přehrávač YouTube...
+354	Připravuji TV přehrávač YouTube – jen jednou, asi minutu...
+355	Video s věkovým omezením se nepodařilo odemknout: skript přehrávače YouTube selhal.
+356	Toto video má věkové omezení: přihlas se účtem dospělé osoby a pusť si ho.
+357	Odemykám video s věkovým omezením...
+358	YouTube toto video s věkovým omezením pro tvůj účet neodemkne.
+359	Reklamní čas YouTube před tímto videem: %d s

@@ -53,6 +53,25 @@ License of this project.
 The flags of the language picker (apps/yo-player/src/assets/flags.c) are drawn
 from their geometry by tools/make-flags.py; no image is taken from anywhere.
 
+To work out the stream urls of a video YouTube plays only to a signed-in adult,
+the app includes QuickJS (apps/yo-player/src/quickjs/, unchanged; the few POSIX
+stand-ins the Cell SDK build needs are apart, in apps/yo-player/src/quickjs-ps3/):
+
+  QuickJS Javascript Engine 2026-06-04 - https://bellard.org/quickjs/
+  Copyright (c) 2017-2021 Fabrice Bellard
+  Copyright (c) 2017-2021 Charlie Gordon
+  Licensed under the MIT License (see apps/yo-player/src/quickjs/LICENSE)
+
+It runs yt-dlp's ejs challenge solver (apps/yo-player/src/ejs-solver.c, made by
+tools/embed-ejs.py from the ejs 0.8.0 release), which bundles two libraries:
+
+  ejs - https://github.com/yt-dlp/ejs - The Unlicense (public domain)
+  meriyah 6.1.4 - Copyright (c) 2019 and later, KFlash and others - ISC License
+  astring - Copyright (c) 2015, David Bonnet - MIT License
+
+Their license texts are in the solver script's own header (ejs-solver.c). None
+of these is covered by the Apache License of this project.
+
 The app includes the TEE Decoder (libs/simple-lib-av/src/tee_decoder/), an
 H.264 decoder for the PS3's SPEs. It is TheErsysEnding's own work, not part of
 the upstream project, and not covered by the Apache License of this project:

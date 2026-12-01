@@ -359,3 +359,10 @@
 350	Shorts: o pagină proprie în bară, iar căutarea youtube shorts merge din nou.
 351	Marea actualizare de performanță: TEE VP9 decodează de până la două ori mai repede - 1440p60 și 4K30 ar trebui să meargă acum la orice videoclip YouTube.
 352	Nou: 4K la 60 de cadre pe secundă, în beta - alege 2160p60 din START > Calitate. Încă nu e complet stabil și revine des la 1440p60.
+353	Se încarcă playerul TV YouTube...
+354	Se pregătește playerul TV YouTube – o singură dată, cam un minut...
+355	Videoclipul cu restricție de vârstă nu a putut fi deblocat: scriptul playerului YouTube nu a funcționat.
+356	Acest videoclip are restricție de vârstă: conectează-te cu un cont de adult ca să-l vezi.
+357	Se deblochează videoclipul cu restricție de vârstă...
+358	YouTube nu deblochează acest videoclip cu restricție de vârstă pentru contul tău.
+359	Timpul de reclame YouTube înaintea acestui videoclip: %d s

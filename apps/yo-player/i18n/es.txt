@@ -360,3 +360,10 @@
 350	Shorts: una página propia en la barra, y buscar youtube shorts vuelve a funcionar.
 351	La gran actualización de rendimiento: TEE VP9 decodifica hasta el doble de rápido - 1440p60 y 4K30 deberían funcionar ahora en todos los videos de YouTube.
 352	Nuevo: 4K a 60 imágenes por segundo, en beta - elige 2160p60 en START > Calidad. Aún no es del todo estable y a menudo vuelve a 1440p60.
+353	Cargando el reproductor de TV de YouTube...
+354	Preparando el reproductor de TV de YouTube – una sola vez, cerca de un minuto...
+355	No se pudo desbloquear el vídeo con restricción de edad: el script del reproductor de YouTube falló.
+356	Este vídeo tiene restricción de edad: inicia sesión con una cuenta de adulto para verlo.
+357	Desbloqueando el vídeo con restricción de edad...
+358	YouTube no desbloquea este vídeo con restricción de edad para tu cuenta.
+359	Tiempo de anuncios de YouTube antes de este vídeo: %d s
