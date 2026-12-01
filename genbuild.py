@@ -79,6 +79,13 @@ VENDORED = [
     ("src/tee_vp9", "src/tee_vp9/tee_vp9.sha256",
      {"tv9_plat_ps3.c", "rsx_mc.c", "vp9_rsxmc.c", "vp9_tables.c", "tv9_rsx_programs.c"},
      {"tee_vp9.sha256", "tee_vp9.NOTICE", "libvpx.LICENSE", "libvpx.PATENTS", "PSL1GHT.LICENSE"}, "-std=gnu99"),
+    # (V4.0.1 Age) QuickJS 2026-06-04 (Fabrice Bellard, MIT), unchanged, for YouTube's stream-url challenges (js-engine.c).
+    # QuickJS's own flags (-fwrapv: it relies on signed overflow wrapping; -funsigned-char), its warnings off (third-party
+    # code, the build's "warnings 0" is about ours), and src/quickjs-ps3 for what the Cell SDK's libc lacks: qjs_ps3.h
+    # force-included, a stdatomic.h there for GCC 4.1.1
+    ("src/quickjs", "src/quickjs/quickjs.sha256", set(), {"quickjs.sha256"},
+     "-std=gnu99 -w -fwrapv -funsigned-char -D_GNU_SOURCE -DCONFIG_VERSION=\\\"2026-06-04\\\" "
+     f"-include \"{WIN_REPO}\\apps\\yo-player\\src\\quickjs-ps3\\qjs_ps3.h\" -I\"{WIN_REPO}\\apps\\yo-player\\src\\quickjs-ps3\""),
 ]
 
 # TEE's Opus building block (libs/simple-lib-av/tee_opus, vendored unchanged): a library built with the SDK, linked
