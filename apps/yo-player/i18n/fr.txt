@@ -366,3 +366,9 @@
 357	Déblocage de la vidéo soumise à une limite d'âge...
 358	YouTube ne débloque pas cette vidéo soumise à une limite d'âge pour ton compte.
 359	Temps de publicité YouTube avant cette vidéo : %d s
+360	Choisis ton compte Google, pas une chaîne
+361	Cette PS3 est connectée en tant que chaîne, et YouTube ne confirme l'âge que pour un compte Google. Déconnecte-toi dans Compte et reconnecte-toi en choisissant ton compte Google, pas la chaîne – tu pourras ensuite passer à la chaîne dans Compte.
+362	Cette PS3 est connectée en tant que chaîne, et YouTube ne confirme l'âge que pour un compte Google : pour les vidéos soumises à une limite d'âge, déconnecte-toi et reconnecte-toi en choisissant ton compte Google.
+363	Détermine de qui cette PS3 affiche les abonnements, À regarder plus tard, l'historique et les playlists. Les vidéos soumises à une limite d'âge passent de toute façon par ton compte Google.
+364	YouTube n'a pas indiqué quelles chaînes ce compte gère. O revient en arrière.
+365	Ton compte Google

@@ -366,3 +366,9 @@
 357	Odblokowywanie filmu z ograniczeniem wiekowym...
 358	YouTube nie odblokowuje tego filmu z ograniczeniem wiekowym dla Twojego konta.
 359	Czas reklam YouTube przed tym filmem: %d s
+360	Wybierz konto Google, nie kanał
+361	Ta PS3 jest zalogowana jako kanał, a YouTube potwierdza wiek tylko dla konta Google. Wyloguj się w sekcji Konto i zaloguj się ponownie, wybierając swoje konto Google, nie kanał – potem możesz przełączyć się na kanał w sekcji Konto.
+362	Ta PS3 jest zalogowana jako kanał, a YouTube potwierdza wiek tylko dla konta Google: aby oglądać filmy z ograniczeniem wiekowym, wyloguj się i zaloguj się ponownie, wybierając swoje konto Google.
+363	Określa, czyje subskrypcje, Do obejrzenia, historię i playlisty pokazuje ta PS3. Filmy z ograniczeniem wiekowym i tak są odtwarzane przez Twoje konto Google.
+364	YouTube nie podał, którymi kanałami zarządza to konto. O wraca.
+365	Twoje konto Google

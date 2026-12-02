@@ -366,3 +366,9 @@
 357	Membuka video dengan batasan usia...
 358	YouTube tidak membuka video dengan batasan usia ini untuk akunmu.
 359	Waktu iklan YouTube sebelum video ini: %d dtk
+360	Pilih akun Google-mu, bukan channel
+361	PS3 ini login sebagai channel, dan YouTube hanya mengonfirmasi usia untuk akun Google. Buka Akun, keluar akun, lalu login lagi dengan memilih akun Google-mu, bukan channel – setelah itu kamu bisa beralih ke channel di Akun.
+362	PS3 ini login sebagai channel, dan YouTube hanya mengonfirmasi usia untuk akun Google: untuk video dengan batasan usia, keluar akun lalu login lagi dengan memilih akun Google-mu.
+363	Menentukan subscription, Tonton Nanti, histori, dan playlist milik siapa yang ditampilkan PS3 ini. Video dengan batasan usia tetap diputar lewat akun Google-mu.
+364	YouTube tidak memberi tahu channel mana saja yang dikelola akun ini. O untuk kembali.
+365	Akun Google-mu

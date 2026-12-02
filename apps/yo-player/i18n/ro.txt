@@ -366,3 +366,9 @@
 357	Se deblochează videoclipul cu restricție de vârstă...
 358	YouTube nu deblochează acest videoclip cu restricție de vârstă pentru contul tău.
 359	Timpul de reclame YouTube înaintea acestui videoclip: %d s
+360	Alege contul Google, nu un canal
+361	Acest PS3 este conectat ca un canal, iar YouTube confirmă vârsta doar pentru conturile Google. Deconectează-te din Cont și conectează-te din nou alegând contul tău Google, nu canalul – apoi poți trece la canal din Cont.
+362	Acest PS3 este conectat ca un canal, iar YouTube confirmă vârsta doar pentru conturile Google: pentru videoclipuri cu restricție de vârstă, deconectează-te și conectează-te din nou alegând contul tău Google.
+363	Stabilește de la cine vin abonamentele, Vizionează mai târziu, istoricul și playlisturile de pe acest PS3. Videoclipurile cu restricție de vârstă se redau oricum prin contul tău Google.
+364	YouTube nu a indicat ce canale gestionează acest cont. O revine.
+365	Contul tău Google

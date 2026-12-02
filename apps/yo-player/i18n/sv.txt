@@ -366,3 +366,9 @@
 357	Låser upp den åldersbegränsade videon...
 358	YouTube låser inte upp den här åldersbegränsade videon för ditt konto.
 359	YouTubes annonstid före den här videon: %d s
+360	Välj ditt Google-konto, inte en kanal
+361	Den här PS3:an är inloggad som en kanal, och YouTube bekräftar åldern bara för Google-konton. Logga ut under Konto och logga in igen med ditt Google-konto, inte kanalen – sedan kan du byta till kanalen under Konto.
+362	Den här PS3:an är inloggad som en kanal, och YouTube bekräftar åldern bara för Google-konton: logga ut och logga in igen med ditt Google-konto för att se åldersbegränsade videor.
+363	Avgör vems prenumerationer, Titta senare, historik och spellistor den här PS3:an visar. Åldersbegränsade videor spelas upp via ditt Google-konto i båda fallen.
+364	YouTube angav inte vilka kanaler det här kontot hanterar. O går tillbaka.
+365	Ditt Google-konto

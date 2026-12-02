@@ -366,3 +366,9 @@
 357	Odemykám video s věkovým omezením...
 358	YouTube toto video s věkovým omezením pro tvůj účet neodemkne.
 359	Reklamní čas YouTube před tímto videem: %d s
+360	Vyber svůj účet Google, ne kanál
+361	Tato PS3 je přihlášená jako kanál a YouTube ověřuje věk jen u účtu Google. Odhlas se v sekci Účet a přihlas se znovu svým účtem Google, ne kanálem – na kanál pak můžeš přepnout v sekci Účet.
+362	Tato PS3 je přihlášená jako kanál a YouTube ověřuje věk jen u účtu Google: pro videa s věkovým omezením se odhlas a znovu se přihlas svým účtem Google.
+363	Určuje, čí odběry, Přehrát později, historii a playlisty tato PS3 zobrazuje. Videa s věkovým omezením se tak jako tak přehrávají přes tvůj účet Google.
+364	YouTube neuvedl, které kanály tento účet spravuje. O se vrátí.
+365	Tvůj účet Google

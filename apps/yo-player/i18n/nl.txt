@@ -366,3 +366,9 @@
 357	Video met leeftijdsbeperking ontgrendelen...
 358	YouTube ontgrendelt deze video met leeftijdsbeperking niet voor je account.
 359	Advertentietijd van YouTube vóór deze video: %d s
+360	Kies je Google-account, geen kanaal
+361	Deze PS3 is ingelogd als kanaal, en YouTube bevestigt de leeftijd alleen voor een Google-account. Meld je af onder Account en log opnieuw in met je Google-account in plaats van het kanaal – daarna kun je onder Account naar het kanaal overschakelen.
+362	Deze PS3 is ingelogd als kanaal, en YouTube bevestigt de leeftijd alleen voor een Google-account: voor video's met leeftijdsbeperking meld je je af en log je opnieuw in met je Google-account.
+363	Bepaalt van wie deze PS3 de abonnementen, Later bekijken, geschiedenis en afspeellijsten toont. Video's met leeftijdsbeperking spelen hoe dan ook af via je Google-account.
+364	YouTube gaf niet aan welke kanalen dit account beheert. O gaat terug.
+365	Je Google-account

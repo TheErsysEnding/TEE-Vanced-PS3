@@ -366,3 +366,9 @@
 357	Sblocco del video con limiti di età...
 358	YouTube non sblocca questo video con limiti di età per il tuo account.
 359	Tempo pubblicitario di YouTube prima di questo video: %d s
+360	Scegli il tuo account Google, non un canale
+361	Questa PS3 ha eseguito l'accesso come canale, e YouTube conferma l'età solo per gli account Google. In Account esci e accedi di nuovo scegliendo il tuo account Google, non il canale – poi, sempre in Account, potrai passare al canale.
+362	Questa PS3 ha eseguito l'accesso come canale, e YouTube conferma l'età solo per gli account Google: per i video con limiti di età, esci e accedi di nuovo scegliendo il tuo account Google.
+363	Stabilisce di chi sono le iscrizioni, Guarda più tardi, la cronologia e le playlist che mostra questa PS3. I video con limiti di età passano comunque dal tuo account Google.
+364	YouTube non ha indicato quali canali gestisce questo account. O torna indietro.
+365	Il tuo account Google

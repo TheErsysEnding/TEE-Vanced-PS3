@@ -367,3 +367,9 @@
 357	Desbloqueando el vídeo con restricción de edad...
 358	YouTube no desbloquea este vídeo con restricción de edad para tu cuenta.
 359	Tiempo de anuncios de YouTube antes de este vídeo: %d s
+360	Elige tu cuenta de Google, no un canal
+361	Esta PS3 tiene la sesión iniciada como canal y YouTube solo confirma la edad de las cuentas de Google. Cierra sesión en Cuenta y vuelve a iniciarla eligiendo tu cuenta de Google, no el canal. Después puedes cambiar al canal en Cuenta.
+362	Esta PS3 tiene la sesión iniciada como canal y YouTube solo confirma la edad de las cuentas de Google: para videos con restricción de edad, cierra sesión y vuelve a iniciarla eligiendo tu cuenta de Google.
+363	Elige de quién son las suscripciones, Ver más tarde, el historial y las listas que muestra esta PS3. Los videos con restricción de edad se reproducen con tu cuenta de Google en cualquier caso.
+364	YouTube no indicó qué canales administra esta cuenta. O vuelve atrás.
+365	Tu cuenta de Google

@@ -366,3 +366,9 @@
 357	Đang mở khóa video giới hạn độ tuổi...
 358	YouTube không mở khóa video giới hạn độ tuổi này cho tài khoản của bạn.
 359	Thời gian quảng cáo của YouTube trước video này: %d giây
+360	Chọn tài khoản Google, không phải kênh
+361	PS3 này đang đăng nhập bằng một kênh, và YouTube chỉ xác minh độ tuổi cho tài khoản Google. Hãy đăng xuất trong Tài khoản rồi đăng nhập lại, chọn tài khoản Google của bạn chứ không phải kênh – sau đó bạn có thể chuyển sang kênh trong Tài khoản.
+362	PS3 này đang đăng nhập bằng một kênh, và YouTube chỉ xác minh độ tuổi cho tài khoản Google: để xem video giới hạn độ tuổi, hãy đăng xuất rồi đăng nhập lại và chọn tài khoản Google của bạn.
+363	Quyết định PS3 này hiển thị kênh đăng ký, Xem sau, lịch sử và danh sách phát của ai. Dù chọn bên nào, video giới hạn độ tuổi vẫn phát qua tài khoản Google của bạn.
+364	YouTube không cho biết tài khoản này quản lý những kênh nào. O để quay lại.
+365	Tài khoản Google của bạn

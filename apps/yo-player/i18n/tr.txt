@@ -366,3 +366,9 @@
 357	Yaş sınırlı video açılıyor...
 358	YouTube bu yaş sınırlı videoyu hesabın için açmıyor.
 359	Bu videodan önceki YouTube reklam süresi: %d sn
+360	Kanalı değil, Google hesabını seç
+361	Bu PS3'te kanal olarak giriş yapılmış ve YouTube yaşı yalnızca Google hesapları için doğrular. Hesap altında çıkış yap, ardından kanalı değil, Google hesabını seçerek yeniden giriş yap – sonra Hesap altında kanala geçebilirsin.
+362	Bu PS3'te kanal olarak giriş yapılmış ve YouTube yaşı yalnızca Google hesapları için doğrular: yaş sınırlı videolar için çıkış yap ve Google hesabını seçerek yeniden giriş yap.
+363	Bu PS3'ün kimin aboneliklerini, Daha sonra izle listesini, geçmişini ve oynatma listelerini gösterdiğini belirler. Yaş sınırlı videolar her iki durumda da Google hesabın üzerinden oynatılır.
+364	YouTube bu hesabın hangi kanalları yönettiğini bildirmedi. O geri döner.
+365	Google hesabın

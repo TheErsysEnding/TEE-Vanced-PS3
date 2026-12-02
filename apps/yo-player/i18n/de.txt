@@ -366,3 +366,9 @@
 357	Schalte das altersbeschränkte Video frei...
 358	YouTube schaltet dieses altersbeschränkte Video für dein Konto nicht frei.
 359	YouTubes Werbezeit vor diesem Video: %d s
+360	Wähle dein Google-Konto, keinen Kanal
+361	Diese PS3 ist als Kanal angemeldet, und YouTube bestätigt das Alter nur für ein Google-Konto. Melde dich unter Konto ab und wieder an und wähle dabei dein Google-Konto, nicht den Kanal – danach kannst du unter Konto zum Kanal wechseln.
+362	Diese PS3 ist als Kanal angemeldet, und YouTube bestätigt das Alter nur für ein Google-Konto: Für altersbeschränkte Videos melde dich ab und wieder an und wähle dabei dein Google-Konto.
+363	Legt fest, wessen Abos, Später ansehen, Verlauf und Playlists diese PS3 zeigt. Altersbeschränkte Videos laufen so oder so über dein Google-Konto.
+364	YouTube hat nicht mitgeteilt, welche Kanäle dieses Konto verwaltet. O geht zurück.
+365	Dein Google-Konto

@@ -366,3 +366,9 @@
 357	A korhatáros videó feloldása...
 358	A YouTube ezt a korhatáros videót nem oldja fel a fiókodhoz.
 359	A YouTube reklámideje a videó előtt: %d mp
+360	Válaszd ki a Google-fiókodat, ne egy csatornát
+361	Ez a PS3 csatornaként van bejelentkezve, a YouTube pedig csak Google-fióknál erősíti meg az életkort. Jelentkezz ki a Fiók alatt, majd jelentkezz be újra, és a csatorna helyett a Google-fiókodat válaszd – utána a Fiók alatt átválthatsz a csatornára.
+362	Ez a PS3 csatornaként van bejelentkezve, a YouTube pedig csak Google-fióknál erősíti meg az életkort: a korhatáros videókhoz jelentkezz ki, majd jelentkezz be újra a Google-fiókodat választva.
+363	Meghatározza, hogy ez a PS3 kinek a fiókjából mutatja a feliratkozásokat, a Megnézendőt, az előzményeket és a lejátszási listákat. A korhatáros videók így is, úgy is a Google-fiókodon keresztül játszódnak le.
+364	A YouTube nem közölte, mely csatornákat kezeli ez a fiók. Az O visszalép.
+365	A Google-fiókod
