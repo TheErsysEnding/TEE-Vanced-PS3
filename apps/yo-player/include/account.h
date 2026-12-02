@@ -58,6 +58,42 @@ void dropAccountAccess(void);
 // UI thread: forgets the sign-in at once (file and memory); Google is told on a worker of its own.
 void signOutAccount(void);
 
+// ---- (V4.0.1 Age) who speaks: the Google account itself, or one of the channels it manages ----
+//
+// A Google account can manage channels that are accounts of their own - brand accounts. YouTube confirms the age only
+// for the Google account (a brand account has no birthday): signed in as a channel, an age-restricted video is
+// UNPLAYABLE "Sign in to your primary account to confirm your age". So the sign-in should be the Google account's,
+// and the channel whose subscriptions and lists the app shows is picked under Account: its page id then goes with
+// every signed-in request (X-Goog-PageId, as SmartTube does it), and age-restricted videos still play - YouTube asks
+// the Google account behind the channel. Kept in <data>/account-channel.txt (the page id and the name, no secret);
+// it goes with the sign-in.
+
+#define ACCOUNT_PAGE_ID_CAP 40
+#define ACCOUNT_NAME_CAP    96
+
+// the channel picked: its page id ("" = the Google account itself) and its name ("" when none was picked); name may
+// be NULL
+void getAccountChannel(char *pageId, int pageCap, char *name, int nameCap);
+// UI thread: picks one ("" = the Google account itself); kept, and the account's pages and lists reload
+// (getAccountRevision moves on)
+void setAccountChannel(const char *pageId, const char *name);
+
+// one of the identities a sign-in can speak as (getAccountIdentities, youtube.c)
+typedef struct {
+   char pageId[ACCOUNT_PAGE_ID_CAP];   // the channel's page id; "" for the signed-in account itself
+   char name[ACCOUNT_NAME_CAP];        // as YouTube names it
+   char handle[64];                    // "@name"; "" when it has none
+   int  hasChannel;                    // it has a YouTube channel of its own
+} AccountIdentity;
+
+#define MAX_ACCOUNT_IDENTITIES 16
+
+// What the sign-in can speak as - YouTube's accounts_list: the signed-in account first, then the channels it manages.
+// *brandSignIn = 1 when the sign-in itself is a channel's - a brand account picked on Google's page, which can manage
+// none and has no birthday (YouTube then names it "...@pages.plusgoogle.com"). Blocks on the network (a worker): the
+// count, or -1 when YouTube could not be asked.
+int getAccountIdentities(AccountIdentity *out, int max, int *brandSignIn);
+
 // ---- what the screens need to know of the account's own lists ----
 //
 // Which channels the account follows and which videos are in its Watch Later: loaded on a worker once per sign-in

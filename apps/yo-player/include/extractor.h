@@ -103,7 +103,9 @@ enum {
    AGE_GATE_NONE = 0,    // no age restriction (or not one this resolve met)
    AGE_GATE_SIGN_IN,     // age-restricted, and no account is signed in
    AGE_GATE_REFUSED,     // ... signed in, but YouTube did not unlock it for this account
-   AGE_GATE_SCRIPT,      // ... unlocked, but its stream urls could not be worked out (the player script)
+   AGE_GATE_CHANNEL,     // ... signed in as a channel - a brand account, which has no birthday: YouTube confirms the
+                         // age only for a Google account ("Sign in to your primary account to confirm your age")
+   AGE_GATE_SCRIPT,     // ... unlocked, but its stream urls could not be worked out (the player script)
    AGE_GATE_OPEN         // ... unlocked and resolved through the TV client: plays (after streamsFromUs)
 };
 

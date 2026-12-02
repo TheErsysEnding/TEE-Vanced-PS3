@@ -153,7 +153,7 @@
 150	Chapters
 151	Chapters: none
 152	Checking the quality...
-153	Choose your Google account and allow access
+153	Choose your Google account and allow access	*
 154	Could not read this file, so nothing was changed:\n\n%s
 155	Couldn't rebuild the stream
 156	Croatia
@@ -360,3 +360,9 @@
 357	Unlocking the age-restricted video...
 358	YouTube does not unlock this age-restricted video for your account.
 359	YouTube's ad time before this video: %d s
+360	Choose your Google account, not a channel, and allow access
+361	This PS3 is signed in as a channel, and YouTube confirms the age only for a Google account. Sign out under Account and sign in again choosing your Google account, not the channel - you can switch to the channel under Account afterwards.
+362	This PS3 is signed in as a channel, and YouTube confirms the age only for a Google account: for age-restricted videos, sign out and sign in again choosing your Google account.
+363	Whose subscriptions, Watch Later, history and playlists this PS3 shows. Age-restricted videos play through your Google account either way.
+364	YouTube did not say which channels this account manages. O goes back.
+365	Your Google account

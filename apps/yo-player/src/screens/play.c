@@ -198,6 +198,7 @@
 // "Loading..." and the failure reason, centred on the black screen
 #define STATUS_TEXT_SIZE   24
 #define STATUS_TEXT_WEIGHT UI_WEIGHT_BOLD
+#define FAIL_TEXT_W        1400   // (V4.0.1 Age) a failure reason wraps here, its lines centred under each other
 
 // subtitles: triangle cycles off -> track 1 -> track 2 -> ... -> off; the active cue draws low on the
 // picture, above the bottom block while the HUD is up (and above the skip offer while that stands too), and
@@ -308,7 +309,9 @@ typedef struct { int itag, width, height, fps, isVp9; char url[MAX_STREAM_URL]; 
 
 static struct {
    volatile Stage   stage;
-   char             message[256];     // failure reason (worker writes, UI reads)
+   char             message[768];     // failure reason (worker writes, UI reads); (V4.0.1 Age) a translated one
+                                      // runs to a few hundred bytes (what an age-restricted video needs)
+   int              failShown;        // (V4.0.1 Age) the reason is in statusLabel's texture (showFailText)
    VideoPlayer     *pendingPlayer;    // built by the worker, adopted by the UI thread
    volatile int     workerDone;
    volatile int     leaving;          // (V4.0.1 Age) termPlay: the worker's waits end, its resolve stops
@@ -697,6 +700,10 @@ static void worker(uint64_t arg)
          fail(tr("This video is age-restricted: sign in with an adult account to watch it."));
       else if (info->ageGate == AGE_GATE_REFUSED)
          fail(tr("YouTube does not unlock this age-restricted video for your account."));
+      else if (info->ageGate == AGE_GATE_CHANNEL)
+         fail(tr("This PS3 is signed in as a channel, and YouTube confirms the age only for a Google account. Sign out "
+                 "under Account and sign in again choosing your Google account, not the channel - you can switch to "
+                 "the channel under Account afterwards."));
       else if (info->ageGate == AGE_GATE_SCRIPT)
          fail(tr("The age-restricted video could not be unlocked: YouTube's player script did not work out."));
       else
@@ -1069,6 +1076,26 @@ static void setSubtitleText(const char *text)
    }
    escaped[length] = 0;
    renderFontAligned(&subtitleLabel.tt, subtitleLabel.font, subtitleLabel.size, escaped, 0xFFFFFFFFu, SUBTITLE_MAX_W,
+                     TEXT_WRAP, NULL, NULL, TEXT_ALIGN_CENTER);
+}
+
+// (V4.0.1 Age) The failure reason into statusLabel's texture, wrapped at FAIL_TEXT_W with its lines centred - as a cue
+// is (setSubtitleText): what an age-restricted video needs (which account to sign in with) takes two lines, and in
+// Russian or Arabic more bytes than a Label holds. Called once: after a failure the screen shows nothing else.
+static void showFailText(const char *text)
+{
+   static char clean[sizeof state.message], escaped[2 * sizeof state.message];
+   uiCleanText(clean, sizeof clean, text);
+   int length = 0;
+   for (const char *c = clean; *c && length < (int)sizeof escaped - 3; c++) {
+      if (*c == '{' || *c == '[') escaped[length++] = *c;
+      escaped[length++] = *c;
+   }
+   escaped[length] = 0;
+   strCopy(statusLabel.text, sizeof statusLabel.text, clean);   // its start: nothing compares it after a failure
+   statusLabel.font = uiPickFont(STATUS_TEXT_WEIGHT, clean);
+   statusLabel.raw  = 1;
+   renderFontAligned(&statusLabel.tt, statusLabel.font, statusLabel.size, escaped, activeTheme->textPrimary, FAIL_TEXT_W,
                      TEXT_WRAP, NULL, NULL, TEXT_ALIGN_CENTER);
 }
 
@@ -2717,8 +2744,9 @@ static void updatePlay(void)
    // status text: the failure reason, or "Loading..." until playback. setLabelText skips unchanged
    // text, so calling it each frame only rasterises on a real change.
    // (V4.0.1 Age) an age-restricted video says what takes it longer: the TV player being prepared, the ads' time
-   if (state.stage == STAGE_FAILED) setLabelText(&statusLabel, state.message);
-   else if (state.stage != STAGE_PLAYING) {
+   if (state.stage == STAGE_FAILED) {
+      if (!state.failShown) { showFailText(state.message); state.failShown = 1; }
+   } else if (state.stage != STAGE_PLAYING) {
       char note[256];
       if (state.adWaitLeft > 0) snprintf(note, sizeof note, tr("YouTube's ad time before this video: %d s"), state.adWaitLeft);
       else getResolveNote(note, sizeof note);

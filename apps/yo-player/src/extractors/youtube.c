@@ -1663,31 +1663,76 @@ static void parseTileResults(const char *resp, int respLen, int channels, Search
    if (channels) logInfo("[yt] channel tiles: %d of %d with a picture\n", pictures, out->count);
 }
 
-// POST a signed-in TV browse and parse its tiles. A 401 - the access token refused before its time - is answered
-// once with a fresh one.
+// ---- (V4.0.1 Age) the channel picked under Account speaks (account.h) ----
+//
+// As YouTube's TV app sends it for a channel the Google account manages (a brand account): the Google account's own
+// token, and the channel's page id both in the header X-Goog-PageId and in the body as context.user.onBehalfOfUser -
+// read from the TV app's script (2026-12-02); SmartTube sends the header, Playlet the body. The Google account itself
+// sends neither, and accounts_list is asked without them.
+
+typedef struct {
+   char  pageId[ACCOUNT_PAGE_ID_CAP];   // "" = the Google account speaks: header and body as they are
+   char *body;                          // the body with the user object put in (malloc'd), or NULL
+   int   bodyLength;                    // the length of what is sent
+} Speaker;
+
+// who speaks for the signed-in request `body`: the channel picked (speaker->body, freed with dropSpeaker) - or, with
+// asGoogleAccount or none picked, the Google account (the body as it is)
+static void speakAs(Speaker *speaker, const char *body, int bodyLength, int asGoogleAccount)
+{
+   static const char CONTEXT[] = "\"context\":{";
+   speaker->body = NULL;
+   speaker->bodyLength = bodyLength;
+   speaker->pageId[0] = 0;
+   if (asGoogleAccount) return;
+   getAccountChannel(speaker->pageId, sizeof speaker->pageId, NULL, 0);
+   const char *at = speaker->pageId[0] ? strstr(body, CONTEXT) : NULL;
+   if (!at) { speaker->pageId[0] = 0; return; }
+   at += sizeof CONTEXT - 1;
+   char user[96];
+   int userLength = snprintf(user, sizeof user, "\"user\":{\"onBehalfOfUser\":\"%s\"},", speaker->pageId);
+   int head = (int)(at - body);
+   char *out = (char *)malloc((size_t)(bodyLength + userLength + 1));
+   if (!out) { speaker->pageId[0] = 0; return; }
+   memcpy(out, body, (size_t)head);
+   memcpy(out + head, user, (size_t)userLength);
+   memcpy(out + head + userLength, at, (size_t)(bodyLength - head));
+   out[bodyLength + userLength] = 0;
+   speaker->body = out;
+   speaker->bodyLength = bodyLength + userLength;
+}
+
+static void dropSpeaker(Speaker *speaker) { free(speaker->body); speaker->body = NULL; }
+
 // POST a signed-in TV request. The reply's body comes back in a buffer of its own (the caller frees it), NULL on any
-// failure. A 401 - the access token refused before its time - is answered once with a fresh one.
-static char *postAccountRaw(const char *url, const char *body, int bodyLen, const char *what, int cap, int *respLen)
+// failure. A 401 - the access token refused before its time - is answered once with a fresh one. (V4.0.1 Age) As the
+// channel picked under Account, unless asGoogleAccount.
+static char *postAccountRawAs(const char *url, const char *body, int bodyLen, const char *what, int cap, int *respLen,
+                              int asGoogleAccount)
 {
    char *authorization = (char *)malloc(AUTHORIZATION_CAP);
    char *resp = (char *)malloc(cap);
    if (!authorization || !resp) { free(authorization); free(resp); return NULL; }
+   Speaker speaker;
+   speakAs(&speaker, body, bodyLen, asGoogleAccount);
    int ok = 0;
    for (int attempt = 0; attempt < 2; attempt++) {
       if (getAccountAuthorization(authorization, AUTHORIZATION_CAP) != 0) {
          logWarn("[yt] account %s: not signed in, or the sign-in could not be renewed\n", what);
          break;
       }
-      HttpHeader headers[6] = {
+      HttpHeader headers[7] = {
          { "Content-Type", "application/json" },
          { "User-Agent", ACCOUNT_TV_USER_AGENT },
          { "X-YouTube-Client-Name", "7" },
          { "X-YouTube-Client-Version", ACCOUNT_TV_CLIENT_VERSION },
          { "Authorization", authorization },
          { "Accept-Encoding", "identity" },
+         { "X-Goog-PageId", speaker.pageId },
       };
       int status = 0;
-      int rc = fetchHttp("POST", url, headers, 6, body, bodyLen, resp, cap, respLen, &status);
+      int rc = fetchHttp("POST", url, headers, speaker.pageId[0] ? 7 : 6, speaker.body ? speaker.body : body,
+                         speaker.bodyLength, resp, cap, respLen, &status);
       if (rc < 0) { logError("[yt] account %s: no answer (rc=%d)\n", what, rc); break; }
       if (status == 401 && attempt == 0) { dropAccountAccess(); continue; }
       if (status != 200) { logError("[yt] account %s: HTTP %d\n", what, status); break; }
@@ -1696,8 +1741,82 @@ static char *postAccountRaw(const char *url, const char *body, int bodyLen, cons
    }
    memset(authorization, 0, AUTHORIZATION_CAP);
    free(authorization);
+   dropSpeaker(&speaker);
    if (!ok) { free(resp); return NULL; }
    return resp;
+}
+
+static char *postAccountRaw(const char *url, const char *body, int bodyLen, const char *what, int cap, int *respLen)
+{
+   return postAccountRawAs(url, body, bodyLen, what, cap, respLen, 0);
+}
+
+// ---- (V4.0.1 Age) the identities the sign-in can speak as (account.h) ----
+
+#define ACCOUNTS_LIST_URL  "https://www.youtube.com/youtubei/v1/account/accounts_list?prettyPrint=false"
+#define ACCOUNTS_LIST_CAP  (96 * 1024)
+
+// The text of a YouTube text object at `key` inside [from, to): its simpleText, or its first run's text.
+static int textOf(const char *from, const char *to, const char *key, char *out, int cap)
+{
+   out[0] = 0;
+   char pattern[48];
+   snprintf(pattern, sizeof pattern, "\"%s\":{", key);
+   const char *at = findIn(from, to, pattern);
+   if (!at) return 0;
+   const char *open = at + strlen(pattern) - 1, *close = objectEnd(open, to);
+   if (!close) return 0;
+   return jsonString(open, close, "simpleText", out, cap) || jsonString(open, close, "text", out, cap);
+}
+
+int getAccountIdentities(AccountIdentity *out, int max, int *brandSignIn)
+{
+   *brandSignIn = 0;
+   char body[640];
+   int bodyLength = snprintf(body, sizeof body,
+      "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"" ACCOUNT_TV_CLIENT_VERSION "\","
+      "\"hl\":\"en\",\"gl\":\"US\"}},\"accountReadMask\":{\"returnOwner\":true,\"returnBrandAccounts\":true,"
+      "\"returnPersonaAccounts\":false}}");
+   int respLength = 0;
+   // asked as the sign-in itself: the list is the same whoever speaks, and the TV app asks it so
+   char *resp = postAccountRawAs(ACCOUNTS_LIST_URL, body, bodyLength, "identities", ACCOUNTS_LIST_CAP, &respLength, 1);
+   if (!resp) return -1;
+   const char *end = resp + respLength;
+   int count = 0, brandByline = 0, owners = 0;
+   static const char ITEM[] = "\"accountItem\":{";
+   for (const char *at = resp; count < max && (at = findIn(at, end, ITEM)) != NULL; ) {
+      const char *open = at + sizeof ITEM - 2, *close = objectEnd(open, end);
+      if (!close) break;
+      at = close;
+      AccountIdentity *id = &out[count];
+      memset(id, 0, sizeof *id);
+      textOf(open, close, "accountName", id->name, sizeof id->name);
+      textOf(open, close, "channelHandle", id->handle, sizeof id->handle);
+      id->hasChannel = findIn(open, close, "\"hasChannel\":true") != NULL;
+      const char *page = findIn(open, close, "\"pageIdToken\":{");
+      if (page) jsonString(page, close, "pageId", id->pageId, sizeof id->pageId);
+      // the byline is the account's e-mail address - read here only for the brand account's own domain, kept nowhere
+      char byline[160];
+      textOf(open, close, "accountByline", byline, sizeof byline);
+      if (strstr(byline, "@pages.plusgoogle.com")) brandByline = 1;
+      memset(byline, 0, sizeof byline);
+      if (!id->name[0]) strCopy(id->name, sizeof id->name, id->handle);
+      if (id->pageId[0]) {
+         count++;
+      } else if (owners == 0) {   // the signed-in account itself goes first
+         AccountIdentity self = *id;
+         memmove(&out[1], &out[0], sizeof *out * (size_t)count);
+         out[0] = self;
+         owners++;
+         count++;
+      }
+   }
+   // a brand account signed in by itself: one identity, without a page id, under the brand domain
+   *brandSignIn = count == 1 && brandByline;
+   logInfo("[account] identities: %d (%d channel%s managed)%s\n", count, count - owners, count - owners == 1 ? "" : "s",
+           *brandSignIn ? ", and the sign-in is a channel's own (a brand account)" : "");
+   free(resp);
+   return count;
 }
 
 // ---- (V4.0.1 Age) a video YouTube plays only to a signed-in adult: its TV client, with the sign-in ----
@@ -2181,8 +2300,9 @@ static int preRollAdMs(const char *resp, const char *end)
 
 // ---- the resolve ----
 
-// the player request as the Samsung TV, with the sign-in: 0 with the answer in resp, or -1
-static int postTvPlayer(const char *videoId, int sts, char *resp, int cap, int *respLength)
+// the player request as the Samsung TV, with the sign-in - (V4.0.1 Age) as the channel picked under Account, unless
+// asGoogleAccount: 0 with the answer in resp, or -1
+static int postTvPlayer(const char *videoId, int sts, char *resp, int cap, int *respLength, int asGoogleAccount)
 {
    if (ensureVisitorData() != 0) return -1;
    char body[1400];
@@ -2190,6 +2310,8 @@ static int postTvPlayer(const char *videoId, int sts, char *resp, int cap, int *
    if (bodyLength <= 0 || bodyLength >= (int)sizeof body) return -1;
    char *authorization = (char *)malloc(AUTHORIZATION_CAP);
    if (!authorization) return -1;
+   Speaker speaker;
+   speakAs(&speaker, body, bodyLength, asGoogleAccount);
    int rc = -1;
    for (int attempt = 0; attempt < 2 && rc != 0; attempt++) {
       if (getAccountAuthorization(authorization, AUTHORIZATION_CAP) != 0) {
@@ -2205,9 +2327,11 @@ static int postTvPlayer(const char *videoId, int sts, char *resp, int cap, int *
          { "Origin", "https://www.youtube.com" },
          { "Accept-Encoding", "identity" },
          { "Authorization", authorization },
+         { "X-Goog-PageId", speaker.pageId },
       };
       int status = 0;
-      if (fetchHttp("POST", PLAYER_URL, headers, 8, body, bodyLength, resp, cap, respLength, &status) != 0) {
+      if (fetchHttp("POST", PLAYER_URL, headers, speaker.pageId[0] ? 9 : 8, speaker.body ? speaker.body : body,
+                    speaker.bodyLength, resp, cap, respLength, &status) != 0) {
          logError("[age] TV player request: no answer\n");
          break;
       }
@@ -2217,6 +2341,7 @@ static int postTvPlayer(const char *videoId, int sts, char *resp, int cap, int *
    }
    memset(authorization, 0, AUTHORIZATION_CAP);
    free(authorization);
+   dropSpeaker(&speaker);
    return rc;
 }
 
@@ -2270,18 +2395,31 @@ static int tryTvResolve(const char *videoId, const char *version, StreamInfo *ou
 
    char *resp = (char *)malloc(RESP_CAP);
    int respLength = 0, rc = -1;
-   if (!resp || postTvPlayer(videoId, sts, resp, RESP_CAP, &respLength) != 0) { free(resp); free(script); return -1; }
-   uint64_t answeredUs = sys_time_get_system_time();
-   const char *end = resp + respLength;
-   char playStatus[32] = "", reason[160] = "";
-   const char *play = strstr(resp, "\"playabilityStatus\"");
-   jsonString(play ? play : resp, end, "status", playStatus, sizeof playStatus);
-   jsonString(play ? play : resp, end, "reason", reason, sizeof reason);
-   if (strcmp(playStatus, "OK") != 0 || !strstr(resp, "\"streamingData\"")) {
-      logError("[age] %s: the TV client with the sign-in: %s (%s)\n", videoId, playStatus[0] ? playStatus : "-",
-               reason[0] ? reason : "-");
+   if (!resp) { free(script); return -1; }
+   char pageId[ACCOUNT_PAGE_ID_CAP];
+   getAccountChannel(pageId, sizeof pageId, NULL, 0);
+   uint64_t answeredUs = 0;
+   const char *end = resp;
+   // as the channel picked under Account first (YouTube then asks the Google account behind it); should that still
+   // want "your primary account", once more as the Google account itself
+   for (int asGoogleAccount = 0; ; asGoogleAccount++) {
+      if (postTvPlayer(videoId, sts, resp, RESP_CAP, &respLength, asGoogleAccount) != 0) { free(resp); free(script); return -1; }
+      answeredUs = sys_time_get_system_time();
+      end = resp + respLength;
+      char playStatus[32] = "", reason[256] = "";
+      const char *play = strstr(resp, "\"playabilityStatus\"");
+      jsonString(play ? play : resp, end, "status", playStatus, sizeof playStatus);
+      jsonString(play ? play : resp, end, "reason", reason, sizeof reason);
+      if (strcmp(playStatus, "OK") == 0 && strstr(resp, "\"streamingData\"")) break;
+      logError("[age] %s: the TV client with the sign-in%s: %s (%s)\n", videoId,
+               pageId[0] ? (asGoogleAccount ? ", as the Google account" : ", as the channel picked") : "",
+               playStatus[0] ? playStatus : "-", reason[0] ? reason : "-");
+      if (pageId[0] && !asGoogleAccount && strstr(reason, "primary account")) continue;
       // "The page needs to be reloaded": the timestamp - the prepared script is no good any more
       if (strstr(reason, "reloaded")) { deleteFile(scriptPath); deleteFile(stsPath); *stale = !prepare; }
+      // UNPLAYABLE "... Sign in to your primary account to confirm your age.": the sign-in is a channel's, a brand
+      // account - which has no birthday (a tester's, 2026-12-02; pytubefix #108, SmartTube #1299)
+      else if (strstr(reason, "primary account")) out->ageGate = AGE_GATE_CHANNEL;
       else out->ageGate = AGE_GATE_REFUSED;
       free(resp);
       free(script);
@@ -2556,22 +2694,26 @@ static int changeAccountOnYouTube(AccountAction action, const char *id)
    char *authorization = (char *)malloc(AUTHORIZATION_CAP);
    char *resp = (char *)malloc(ACTION_REPLY_CAP);
    if (!authorization || !resp) { free(authorization); free(resp); return -1; }
+   Speaker speaker;   // (V4.0.1 Age) the channel picked under Account follows and keeps, not the Google account
+   speakAs(&speaker, body, (int)strlen(body), 0);
    int rc = -1;
    for (int attempt = 0; attempt < 2; attempt++) {
       if (getAccountAuthorization(authorization, AUTHORIZATION_CAP) != 0) {
          logWarn("[yt] account %s: not signed in, or the sign-in could not be renewed\n", what);
          break;
       }
-      HttpHeader headers[6] = {
+      HttpHeader headers[7] = {
          { "Content-Type", "application/json" },
          { "User-Agent", ACCOUNT_TV_USER_AGENT },
          { "X-YouTube-Client-Name", "7" },
          { "X-YouTube-Client-Version", ACCOUNT_TV_CLIENT_VERSION },
          { "Authorization", authorization },
          { "Accept-Encoding", "identity" },
+         { "X-Goog-PageId", speaker.pageId },
       };
       int respLen = 0, status = 0;
-      rc = fetchHttp("POST", url, headers, 6, body, (int)strlen(body), resp, ACTION_REPLY_CAP, &respLen, &status);
+      rc = fetchHttp("POST", url, headers, speaker.pageId[0] ? 7 : 6, speaker.body ? speaker.body : body,
+                     speaker.bodyLength, resp, ACTION_REPLY_CAP, &respLen, &status);
       if (rc < 0) { logError("[yt] account %s: no answer (rc=%d)\n", what, rc); break; }
       if (status == 401 && attempt == 0) { dropAccountAccess(); continue; }
       int took = status == 200 && findIn(resp, resp + respLen, "STATUS_SUCCEEDED") != NULL;
@@ -2584,6 +2726,7 @@ static int changeAccountOnYouTube(AccountAction action, const char *id)
    memset(authorization, 0, AUTHORIZATION_CAP);
    free(authorization);
    free(resp);
+   dropSpeaker(&speaker);
    return rc;
 }
 
