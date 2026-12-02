@@ -3713,8 +3713,14 @@ static void drawPlay(void)
 
    // until the first frame is presented (open, then the async resume seek's reload) keep the loading
    // status up instead of a black screen; with no player this shows the failure message.
-   if (!state.firstFrameSeen)
-      drawLabelAt(&statusLabel, state.screenW / 2 - statusLabel.tt.tex.w / 2, uiLabelYForCenter(&statusLabel, 0, state.screenH));
+   if (!state.firstFrameSeen) {
+      // (V4.0.1 Age) a failure reason of several lines (showFailText) is centred as a block: half of the lines past the
+      // first go above the one-line centre
+      int y = uiLabelYForCenter(&statusLabel, 0, state.screenH);
+      int extra = statusLabel.tt.tex.h - uiGetTextMetrics(statusLabel.font, statusLabel.size).texH;
+      if (extra > 0) y -= extra / 2;
+      drawLabelAt(&statusLabel, state.screenW / 2 - statusLabel.tt.tex.w / 2, y);
+   }
 }
 
 static void termPlay(void)
