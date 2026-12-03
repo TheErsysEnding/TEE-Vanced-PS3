@@ -2105,8 +2105,9 @@ static int readTvStream(int ciphered, const char *p, const char *q, TvStream *st
 // The streamingData's stream entries. With out NULL their n values and signatures go into c. Otherwise the answer
 // is copied into out with each entry's url worked out - a "signatureCipher" turned into a "url" with the signature,
 // every n replaced - and its new length comes back (-1: out is too small). An entry without its answers stays as
-// it came: not playable (needsCipher), or googlevideo's 403.
-static int passTvStreams(const char *resp, const char *end, TvChallenges *c, char *out, int cap)
+// it came: not playable (needsCipher), or googlevideo's 403. (V4.0.1 Age) With bare, a "signatureCipher" without
+// its answer becomes its url as it is: for the list view's details, which read the formats and never play them.
+static int passTvStreams(const char *resp, const char *end, TvChallenges *c, char *out, int cap, int bare)
 {
    enum { SCRATCH_CAP = 8192 };
    const char *streaming = strstr(resp, "\"streamingData\"");
@@ -2157,7 +2158,8 @@ static int passTvStreams(const char *resp, const char *end, TvChallenges *c, cha
             length = snprintf(url, MAX_STREAM_URL + 512, "%s", stream->url);
          if (sigAnswer && length > 0 && length < MAX_STREAM_URL + 512)
             length += snprintf(url + length, (size_t)(MAX_STREAM_URL + 512 - length), "&%s=%s", stream->sp, sigAnswer);
-         if ((ciphered && !sigAnswer) || length <= 0 || length >= MAX_STREAM_URL || strchr(url, '"') || strchr(url, '\\')) {
+         if ((ciphered && !sigAnswer && !bare) || length <= 0 || length >= MAX_STREAM_URL || strchr(url, '"') ||
+             strchr(url, '\\')) {
             EMIT(at, p - at);   // left as it was
             continue;
          }
@@ -2370,28 +2372,54 @@ static int findPreparedVersion(char *version, int cap)
 // One go with the player script of `version`. YouTube takes the timestamps of several versions at a time - two
 // player requests a minute apart named e7620c75 and b485e332 (2026-12-01) - so the prepared one serves until
 // YouTube calls it too old: then *stale, and its files are gone.
+// (V4.0.1 Age) The list view's details want a version's signatureTimestamp but not its script prepared: the script is
+// downloaded for it once a session (the prepared one's .sts serves when there is one). 0 when it cannot be had.
+static int detailsTimestampOf(const char *version)
+{
+   static char knownVersion[16];
+   static int  knownSts;
+   if (knownSts > 0 && strcmp(knownVersion, version) == 0) return knownSts;
+   size_t length = 0;
+   char *script = downloadTvPlayer(version, &length);
+   int sts = script ? signatureTimestampOf(script) : 0;
+   free(script);
+   if (sts > 0) { strCopy(knownVersion, sizeof knownVersion, version); knownSts = sts; }
+   return sts;
+}
+
 static int tryTvResolve(const char *videoId, const char *version, StreamInfo *out, int quiet, int *stale)
 {
    *stale = 0;
    char stsPath[PATH_CAP_TV], scriptPath[PATH_CAP_TV];
    tvPlayerPath(stsPath, sizeof stsPath, version, ".sts");
    tvPlayerPath(scriptPath, sizeof scriptPath, version, ".js");
+   // quiet: the list view's details (video-details.c, the only quiet resolve). They read the formats' qualities and
+   // never play them, so no player script is run for them - 5 s and 60 MB a video on the console, and the screen
+   // would wait for it when a video is opened meanwhile (stopVideoDetails) - and none is prepared
+   int detailsOnly = quiet;
 
    // the player script: prepared before (the disk), or the whole one to prepare now
    size_t scriptLength = 0;
    char stsText[16] = "";
    int sts = readFile(stsPath, stsText, sizeof stsText) > 0 ? atoi(stsText) : 0;
-   char *script = sts > 0 ? readAll(scriptPath, TV_PREPARED_CAP, &scriptLength) : NULL;
-   int prepare = script == NULL;
-   if (prepare) {
-      setResolveNote(tr("Loading YouTube's TV player..."));
-      script = downloadTvPlayer(version, &scriptLength);
-      if (!script) return -1;
-      sts = signatureTimestampOf(script);
-      if (sts <= 0) { logError("[age] TV player %s: no signatureTimestamp\n", version); free(script); return -1; }
+   char *script = NULL;
+   int prepare = 0;
+   if (detailsOnly) {
+      if (sts <= 0) sts = detailsTimestampOf(version);
+      if (sts <= 0) { logError("[age] TV player %s: no signatureTimestamp for the details\n", version); return -1; }
+   } else {
+      script = sts > 0 ? readAll(scriptPath, TV_PREPARED_CAP, &scriptLength) : NULL;
+      prepare = script == NULL;
+      if (prepare) {
+         setResolveNote(tr("Loading YouTube's TV player..."));
+         script = downloadTvPlayer(version, &scriptLength);
+         if (!script) return -1;
+         sts = signatureTimestampOf(script);
+         if (sts <= 0) { logError("[age] TV player %s: no signatureTimestamp\n", version); free(script); return -1; }
+      }
    }
    logInfo("[age] %s: TV player %s, signatureTimestamp %d, %s (%u KB)\n", videoId, version, sts,
-           prepare ? "to prepare" : "prepared", (unsigned)(scriptLength >> 10));
+           detailsOnly ? "for the details only" : prepare ? "to prepare" : "prepared", (unsigned)(scriptLength >> 10));
 
    char *resp = (char *)malloc(RESP_CAP);
    int respLength = 0, rc = -1;
@@ -2431,41 +2459,43 @@ static int tryTvResolve(const char *videoId, const char *version, StreamInfo *ou
    char *code = NULL, *answer = NULL, *rewritten = NULL;
    size_t codeLength = 0;
    if (!c) goto done;
-   passTvStreams(resp, end, c, NULL, 0);
-   if (c->n.count == 0 && c->sig.count == 0) { logError("[age] %s: no stream to work out\n", videoId); goto done; }
-   code = buildSolverScript(prepare, c, &codeLength);
-   if (!code) goto done;
-   setResolveNote(prepare ? tr("Preparing YouTube's TV player - once, about a minute...")
-                          : tr("Unlocking the age-restricted video..."));
-   resolveStopped = 0;
-   JsRunInfo info;
-   if (runJs(code, codeLength, script, scriptLength, prepare ? JS_LIMIT_PREPARE : JS_LIMIT_SOLVE, &resolveStopped,
-             &answer, &info) != 0) {
-      logError("[age] %s: the solver failed after %u ms (heap up to %u KB): %s\n", videoId, info.ms,
-               (unsigned)(info.peakBytes >> 10), info.error);
-      // a prepared script that throws is prepared anew next time - not one the memory ran out for
-      if (!prepare && !resolveStopped && !strstr(info.error, "memory")) { deleteFile(scriptPath); deleteFile(stsPath); }
-      goto done;
+   if (!detailsOnly) {
+      passTvStreams(resp, end, c, NULL, 0, 0);
+      if (c->n.count == 0 && c->sig.count == 0) { logError("[age] %s: no stream to work out\n", videoId); goto done; }
+      code = buildSolverScript(prepare, c, &codeLength);
+      if (!code) goto done;
+      setResolveNote(prepare ? tr("Preparing YouTube's TV player - once, about a minute...")
+                             : tr("Unlocking the age-restricted video..."));
+      resolveStopped = 0;
+      JsRunInfo info;
+      if (runJs(code, codeLength, script, scriptLength, prepare ? JS_LIMIT_PREPARE : JS_LIMIT_SOLVE, &resolveStopped,
+                &answer, &info) != 0) {
+         logError("[age] %s: the solver failed after %u ms (heap up to %u KB): %s\n", videoId, info.ms,
+                  (unsigned)(info.peakBytes >> 10), info.error);
+         // a prepared script that throws is prepared anew next time - not one the memory ran out for
+         if (!prepare && !resolveStopped && !strstr(info.error, "memory")) { deleteFile(scriptPath); deleteFile(stsPath); }
+         goto done;
+      }
+      char *prepared = NULL;
+      int solved = readSolverAnswer(answer, c, &prepared);
+      logInfo("[age] %s: %d of %d challenges in %u ms, heap up to %u KB\n", videoId, solved, c->n.count + c->sig.count,
+              info.ms, (unsigned)(info.peakBytes >> 10));
+      if (prepare && prepared && prepared[0]) {
+         char folder[PATH_CAP_TV];
+         snprintf(folder, sizeof folder, "%s/" TV_PLAYER_DIR, getAppDataDir());
+         makeDir(folder);
+         dropOtherTvPlayers(version);
+         snprintf(stsText, sizeof stsText, "%d", sts);
+         if (writeFile(scriptPath, prepared, (uint64_t)strlen(prepared)) == 0 && writeFile(stsPath, stsText, strlen(stsText)) == 0)
+            logInfo("[age] TV player %s prepared: %u KB on the disk\n", version, (unsigned)(strlen(prepared) >> 10));
+      }
+      if (solved == 0) goto done;
    }
-   char *prepared = NULL;
-   int solved = readSolverAnswer(answer, c, &prepared);
-   logInfo("[age] %s: %d of %d challenges in %u ms, heap up to %u KB\n", videoId, solved, c->n.count + c->sig.count,
-           info.ms, (unsigned)(info.peakBytes >> 10));
-   if (prepare && prepared && prepared[0]) {
-      char folder[PATH_CAP_TV];
-      snprintf(folder, sizeof folder, "%s/" TV_PLAYER_DIR, getAppDataDir());
-      makeDir(folder);
-      dropOtherTvPlayers(version);
-      snprintf(stsText, sizeof stsText, "%d", sts);
-      if (writeFile(scriptPath, prepared, (uint64_t)strlen(prepared)) == 0 && writeFile(stsPath, stsText, strlen(stsText)) == 0)
-         logInfo("[age] TV player %s prepared: %u KB on the disk\n", version, (unsigned)(strlen(prepared) >> 10));
-   }
-   if (solved == 0) goto done;
 
-   // the answer with every url worked out, then read as any player answer
+   // the answer with every url worked out (for the details: every url as it came), then read as any player answer
    int rewrittenCap = respLength + (c->sig.count + 8) * 512 + 1024;
    rewritten = (char *)malloc((size_t)rewrittenCap);
-   int rewrittenLength = rewritten ? passTvStreams(resp, end, c, rewritten, rewrittenCap) : -1;
+   int rewrittenLength = rewritten ? passTvStreams(resp, end, c, rewritten, rewrittenCap, detailsOnly) : -1;
    if (rewrittenLength <= 0) { logError("[age] %s: the answer could not be rewritten\n", videoId); goto done; }
    const char *rEnd = rewritten + rewrittenLength;
    const char *details = strstr(rewritten, "\"videoDetails\"");
@@ -2527,8 +2557,8 @@ static int resolveAgeGated(const char *videoId, StreamInfo *out, int quiet)
    ensureAgeLock();
    lock(&ageLock);
    int rc = resolveAgeGatedLocked(videoId, out, quiet);
+   if (!quiet) setResolveNote("");   // under the lock: the next resolve's note is not wiped (the details set none)
    unlock(&ageLock);
-   setResolveNote("");
    if (rc != 0) out->formatCount = 0;   // the play screen goes by ageGate
    return rc;
 }
