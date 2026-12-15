@@ -9,15 +9,25 @@ hardware. A fork of **[mohasi's Yo! Player](https://github.com/mohasi/ps3-dev)**
 (Apache-2.0) — see [NOTICE](NOTICE); the application and its libraries are his
 work. The H.264 decoder it plays most videos with, and the VP9 decoder that plays 1440p and 4K, are TEE's own (below).
 
-**Status: V4.** Every version up to v3.0.3 was installed and used on a real
+**Status: V4.0.2.** Every version up to v3.0.3 was installed and used on a real
 console before being called done. V4's playback, its downloads to the XMB and its
 new design were played on TEE's console through 37 test builds (V3.1.1 Test 3 to
 Test 39) before the tag, and the release package itself there: its language question
-and welcome page in German, and 1440p60. See [CHANGELOG.md](CHANGELOG.md).
+and welcome page in German, and 1440p60. V4.0.2's age-restricted videos and its fix
+for videos that stopped after a minute were tried by users on their own consoles; see
+[CHANGELOG.md](CHANGELOG.md) for what was tried where.
 
 ---
 
 ## What this fork adds
+
+**V4.0.2: age-restricted videos and a fix.** Signed in, age-restricted videos play:
+they come through YouTube's TV client, whose stream addresses TEE Vanced works out on
+the PS3 with YouTube's own player script, run in QuickJS. The first one takes about a
+minute, once. A channel of your Google account is picked under Account > Channel -
+sign in with the Google account itself, since YouTube confirms the age only for it.
+Fixed: videos longer than a minute stopped after 20 - 45 seconds (YouTube's new
+limit for worn visitor sessions). And TEE VP9 0.4.12, up to 6 % faster at 1440p60.
 
 **V4: the big performance update.** TEE VP9 - TEE's VP9 decoder, on the PS3's six
 SPEs - went from 0.3.2 to 0.4.11 in this version: eleven releases of TEE's VP9

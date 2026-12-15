@@ -130,7 +130,7 @@ static const struct { IconId icon; const char *name; } MENU[MENU_ROWS] = {
    { ICON_HISTORY,        N_("History") },
    { ICON_OK,             N_("Liked videos") },
    { ICON_DOCS,           N_("Playlists") },
-   { ICON_ARROWS_CW,      N_("Channel") },     // (V4.0.1 Age) who speaks: the Google account or one of its channels
+   { ICON_ARROWS_CW,      N_("Channel") },     // (V4.0.2) who speaks: the Google account or one of its channels
    { ICON_LOCK_OPEN,      N_("Sign out") },
 };
 
@@ -172,7 +172,7 @@ static void setMenuDetails(void)
    int playlists = getAccountPlaylistCount();
    snprintf(text, sizeof text, "%s", playlists > 0 ? tr("On YouTube and on this PS3") : tr("On this PS3"));
    uiSetTextLabel(&menuDetails[ROW_PLAYLISTS], UI_META_WEIGHT, text);
-   char pageId[ACCOUNT_PAGE_ID_CAP], name[ACCOUNT_NAME_CAP];   // (V4.0.1 Age) the channel picked, or the Google account
+   char pageId[ACCOUNT_PAGE_ID_CAP], name[ACCOUNT_NAME_CAP];   // (V4.0.2) the channel picked, or the Google account
    getAccountChannel(pageId, sizeof pageId, name, sizeof name);
    uiSetTextLabel(&menuDetails[ROW_IDENTITY], UI_META_WEIGHT, pageId[0] && name[0] ? name : tr("Your Google account"));
    uiSetTextLabel(&menuDetails[ROW_SIGN_OUT], UI_META_WEIGHT, tr("Withdraws this console's sign-in at Google"));
@@ -214,7 +214,7 @@ static void resumeAccountPage(void)
    menuRepeat.timer = sys_time_get_system_time();
    menuRepeat.repeats = 0;
    if (!isAccountSignedIn()) { popScreen(); return; }   // signed out meanwhile (the sign-in was withdrawn): nothing to show
-   setMenuDetails();   // (V4.0.1 Age) a channel picked meanwhile: its name on the Channel row
+   setMenuDetails();   // (V4.0.2) a channel picked meanwhile: its name on the Channel row
 }
 
 static void actOnMenuRow(int row)
@@ -575,7 +575,7 @@ static Screen channelListScreen = { initChannelList, resumeChannelList, updateCh
 
 static void openChannelList(void) { pushScreen(&channelListScreen); }
 
-// ---- (V4.0.1 Age) who speaks: the Google account itself, or one of the channels it manages ----
+// ---- (V4.0.2) who speaks: the Google account itself, or one of the channels it manages ----
 //
 // YouTube's accounts_list, asked on a worker: the signed-in account first, then its channels (brand accounts). X picks
 // one - its subscriptions, Watch Later, history and playlists are then the ones the app shows, and age-restricted

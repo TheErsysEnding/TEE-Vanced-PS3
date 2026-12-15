@@ -1,4 +1,4 @@
-// stdatomic.h - (V4.0.1 Age) the C11 atomics QuickJS's Atomics object is written with, for the Cell SDK's GCC 4.1.1,
+// stdatomic.h - (V4.0.2) the C11 atomics QuickJS's Atomics object is written with, for the Cell SDK's GCC 4.1.1,
 // which has no <stdatomic.h>. Found only by QuickJS's own sources (genbuild.py: -I src/quickjs-ps3 for src/quickjs).
 //
 // Plain, NOT atomic: TEE Vanced runs QuickJS on one thread and never shares an ArrayBuffer, so Atomics.* on a

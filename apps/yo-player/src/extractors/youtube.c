@@ -20,7 +20,7 @@
 #include "dbg.h"                // logInfo (resolve diagnostics)
 #include "vfs.h"                // readFile/writeFile/deleteFile (persist the visitor session)
 #include "thread.h"             // (V3.0.0) the lock round the channels' pictures
-#include "js-engine.h"          // (V4.0.1 Age) runJs: an age-restricted video's stream urls, worked out
+#include "js-engine.h"          // (V4.0.2) runJs: an age-restricted video's stream urls, worked out
 #include "i18n.h"               // ... tr: what the play screen says meanwhile
 #include <sys/sys_time.h>       // ... sys_time_get_system_time: from when the urls answer
 
@@ -840,9 +840,9 @@ static int isExtractQuiet(void)
    return self == quietThread;
 }
 
-static int resolveAgeGated(const char *videoId, StreamInfo *out, int quiet);   // (V4.0.1 Age) below
+static int resolveAgeGated(const char *videoId, StreamInfo *out, int quiet);   // (V4.0.2) below
 
-// (V4.0.1 Age) the anonymous answer to a video YouTube plays only to a signed-in adult: LOGIN_REQUIRED "Sign in to
+// (V4.0.2) the anonymous answer to a video YouTube plays only to a signed-in adult: LOGIN_REQUIRED "Sign in to
 // confirm your age" (hl=en), or an AGE_ status
 static int isAgeGateAnswer(const char *resp, const char *end)
 {
@@ -900,7 +900,7 @@ static int extractOnce(const char *input, StreamInfo *out)
       logInfo("[yt] %s: UNPLAYABLE for VISIONOS (made for kids?) - asking as IOS\n", videoId);
    }
 
-   // (V4.0.1 Age) a video YouTube plays only to a signed-in adult: through its TV client, with the sign-in
+   // (V4.0.2) a video YouTube plays only to a signed-in adult: through its TV client, with the sign-in
    if (!strstr(resp, "\"streamingData\"") && isAgeGateAnswer(resp, end)) {
       free(resp);
       resolveAgeGated(videoId, out, quiet);   // formats, or out->ageGate says why not
@@ -982,7 +982,7 @@ static int extractOnce(const char *input, StreamInfo *out)
    return 0;
 }
 
-// ---- (V4.0.1) addresses that serve the first minute only ----
+// ---- (V4.0.2) addresses that serve the first minute only ----
 //
 // Since mid-December 2026 YouTube hands out VISIONOS stream addresses that googlevideo serves only from the start for
 // about a minute: the requests after that, and any first one further in, get 403 - videos stopped after 20-45 s
@@ -1503,7 +1503,7 @@ static int getChannel(const char *channelId, const char *token, SearchResults *o
 // around them - shelves on the home feed, a grid in the history, a playlist's list - every item is a "tileRenderer",
 // a video, a Short, a channel or a playlist by its contentType; the home feed's ad is one with none. Only videos are
 // kept, as everywhere in the app. Playback stays anonymous (extract): nothing that plays depends on the sign-in -
-// except (V4.0.1 Age) a video YouTube plays only to a signed-in adult (resolveAgeGated, below).
+// except (V4.0.2) a video YouTube plays only to a signed-in adult (resolveAgeGated, below).
 
 #define TV_CONTEXT_FMT \
    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"" ACCOUNT_TV_CLIENT_VERSION "\"," \
@@ -1734,7 +1734,7 @@ static void parseTileResults(const char *resp, int respLen, int channels, Search
    if (channels) logInfo("[yt] channel tiles: %d of %d with a picture\n", pictures, out->count);
 }
 
-// ---- (V4.0.1 Age) the channel picked under Account speaks (account.h) ----
+// ---- (V4.0.2) the channel picked under Account speaks (account.h) ----
 //
 // As YouTube's TV app sends it for a channel the Google account manages (a brand account): the Google account's own
 // token, and the channel's page id both in the header X-Goog-PageId and in the body as context.user.onBehalfOfUser -
@@ -1776,7 +1776,7 @@ static void speakAs(Speaker *speaker, const char *body, int bodyLength, int asGo
 static void dropSpeaker(Speaker *speaker) { free(speaker->body); speaker->body = NULL; }
 
 // POST a signed-in TV request. The reply's body comes back in a buffer of its own (the caller frees it), NULL on any
-// failure. A 401 - the access token refused before its time - is answered once with a fresh one. (V4.0.1 Age) As the
+// failure. A 401 - the access token refused before its time - is answered once with a fresh one. (V4.0.2) As the
 // channel picked under Account, unless asGoogleAccount.
 static char *postAccountRawAs(const char *url, const char *body, int bodyLen, const char *what, int cap, int *respLen,
                               int asGoogleAccount)
@@ -1822,7 +1822,7 @@ static char *postAccountRaw(const char *url, const char *body, int bodyLen, cons
    return postAccountRawAs(url, body, bodyLen, what, cap, respLen, 0);
 }
 
-// ---- (V4.0.1 Age) the identities the sign-in can speak as (account.h) ----
+// ---- (V4.0.2) the identities the sign-in can speak as (account.h) ----
 
 #define ACCOUNTS_LIST_URL  "https://www.youtube.com/youtubei/v1/account/accounts_list?prettyPrint=false"
 #define ACCOUNTS_LIST_CAP  (96 * 1024)
@@ -1890,7 +1890,7 @@ int getAccountIdentities(AccountIdentity *out, int max, int *brandSignIn)
    return count;
 }
 
-// ---- (V4.0.1 Age) a video YouTube plays only to a signed-in adult: its TV client, with the sign-in ----
+// ---- (V4.0.2) a video YouTube plays only to a signed-in adult: its TV client, with the sign-in ----
 //
 // Asked anonymously (extract), such a video is LOGIN_REQUIRED "Sign in to confirm your age". The sign-in above is
 // the TV app's, and only the TV clients take it (every other one answers HTTP 400) - and TVHTML5 plays the video
@@ -2176,7 +2176,7 @@ static int readTvStream(int ciphered, const char *p, const char *q, TvStream *st
 // The streamingData's stream entries. With out NULL their n values and signatures go into c. Otherwise the answer
 // is copied into out with each entry's url worked out - a "signatureCipher" turned into a "url" with the signature,
 // every n replaced - and its new length comes back (-1: out is too small). An entry without its answers stays as
-// it came: not playable (needsCipher), or googlevideo's 403. (V4.0.1 Age) With bare, a "signatureCipher" without
+// it came: not playable (needsCipher), or googlevideo's 403. (V4.0.2) With bare, a "signatureCipher" without
 // its answer becomes its url as it is: for the list view's details, which read the formats and never play them.
 static int passTvStreams(const char *resp, const char *end, TvChallenges *c, char *out, int cap, int bare)
 {
@@ -2373,7 +2373,7 @@ static int preRollAdMs(const char *resp, const char *end)
 
 // ---- the resolve ----
 
-// the player request as the Samsung TV, with the sign-in - (V4.0.1 Age) as the channel picked under Account, unless
+// the player request as the Samsung TV, with the sign-in - (V4.0.2) as the channel picked under Account, unless
 // asGoogleAccount: 0 with the answer in resp, or -1
 static int postTvPlayer(const char *videoId, int sts, char *resp, int cap, int *respLength, int asGoogleAccount)
 {
@@ -2443,7 +2443,7 @@ static int findPreparedVersion(char *version, int cap)
 // One go with the player script of `version`. YouTube takes the timestamps of several versions at a time - two
 // player requests a minute apart named e7620c75 and b485e332 (2026-12-01) - so the prepared one serves until
 // YouTube calls it too old: then *stale, and its files are gone.
-// (V4.0.1 Age) The list view's details want a version's signatureTimestamp but not its script prepared: the script is
+// (V4.0.2) The list view's details want a version's signatureTimestamp but not its script prepared: the script is
 // downloaded for it once a session (the prepared one's .sts serves when there is one). 0 when it cannot be had.
 static int detailsTimestampOf(const char *version)
 {
@@ -2795,7 +2795,7 @@ static int changeAccountOnYouTube(AccountAction action, const char *id)
    char *authorization = (char *)malloc(AUTHORIZATION_CAP);
    char *resp = (char *)malloc(ACTION_REPLY_CAP);
    if (!authorization || !resp) { free(authorization); free(resp); return -1; }
-   Speaker speaker;   // (V4.0.1 Age) the channel picked under Account follows and keeps, not the Google account
+   Speaker speaker;   // (V4.0.2) the channel picked under Account follows and keeps, not the Google account
    speakAs(&speaker, body, (int)strlen(body), 0);
    int rc = -1;
    for (int attempt = 0; attempt < 2; attempt++) {

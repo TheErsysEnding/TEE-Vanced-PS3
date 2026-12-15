@@ -372,3 +372,6 @@
 363	Meghatározza, hogy ez a PS3 kinek a fiókjából mutatja a feliratkozásokat, a Megnézendőt, az előzményeket és a lejátszási listákat. A korhatáros videók így is, úgy is a Google-fiókodon keresztül játszódnak le.
 364	A YouTube nem közölte, mely csatornákat kezeli ez a fiók. Az O visszalép.
 365	A Google-fiókod
+366	A korhatáros videók bejelentkezve lejátszhatók: az első egyszer nagyjából egy percig tölt. A Fiók > Csatorna alatt választod ki, hogy a Google-fiókod melyik csatornáját használja ez a PS3.
+367	Javítva: az egy percnél hosszabb videók 20-45 másodperc után megálltak, és a következőre ugrottak.
+368	TEE VP9 0.4.12: 1440p60 és 4K gyorsabb (akár 6%), minden kép bitre azonos.

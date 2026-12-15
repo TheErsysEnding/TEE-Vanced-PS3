@@ -43,20 +43,13 @@
 
 #define FILE_NAME     "welcome.txt"
 
-// one label each; translated, a point may pass a Label's 255 bytes (uiInitLongLabel)
+// one label each; translated, a point may pass a Label's 255 bytes (uiInitLongLabel). (V4.0.2) What V4.0.2 brings:
+// page 1 stays V4's performance update, for whoever comes from v3.x
 static const char *CHANGES[] = {
-   N_("New: 4K at 60 frames a second, a beta - choose 2160p60 in START > Quality. It is not fully stable yet and often "
-      "falls back to 1440p60."),
-   N_("A new design: gold on black - the blue one stays in Settings > General > Design - and a new rail with Library and "
-      "Quit; hold SELECT for the PS button."),
-   N_("Shorts: a page of their own in the rail, and searching for youtube shorts works again."),
-   N_("New videos: the newest videos of the channels you follow, under Subscriptions - which loads much faster without an "
-      "account."),
-   N_("Downloads in 2160p and 480p. Downloads to the XMB play to their end now, Shorts too (60 fps videos go there as "
-      "720p60)."),
-   N_("A slow connection pauses with a spinner instead of stuttering, and Auto steps down for it and back up later."),
-   N_("Fixed: a short stop right after a video started, a little video memory lost with every video, and the arrows in "
-      "Settings."),
+   N_("Age-restricted videos play when you are signed in: the first one takes about a minute, once. Account > Channel "
+      "picks which channel of your Google account this PS3 uses."),
+   N_("Fixed: videos longer than a minute stopped after 20 to 45 seconds and went on to the next one."),
+   N_("TEE VP9 0.4.12: 1440p60 and 4K faster (up to 6%), every picture bit-exact."),
 };
 #define CHANGE_COUNT ((int)(sizeof CHANGES / sizeof CHANGES[0]))
 

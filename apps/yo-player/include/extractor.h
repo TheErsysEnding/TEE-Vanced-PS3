@@ -90,7 +90,7 @@ typedef struct {
    // the usual one-track video, whose audio is in formats[] as before.
    int  audioTrackCount;
    AudioTrack audioTracks[MAX_AUDIO_TRACKS];
-   // (V4.0.1 Age) a video YouTube plays only to a signed-in adult: how its resolve went (AGE_GATE_*, AGE_GATE_NONE
+   // (V4.0.2) a video YouTube plays only to a signed-in adult: how its resolve went (AGE_GATE_*, AGE_GATE_NONE
    // for every other video), and - when it came through YouTube's TV client - the system time
    // (sys_time_get_system_time) from which googlevideo serves its urls: not before the ads YouTube put in front of
    // the video have had their time; 0 = at once
@@ -98,7 +98,7 @@ typedef struct {
    unsigned long long streamsFromUs;
 } StreamInfo;
 
-// (V4.0.1 Age) StreamInfo.ageGate
+// (V4.0.2) StreamInfo.ageGate
 enum {
    AGE_GATE_NONE = 0,    // no age restriction (or not one this resolve met)
    AGE_GATE_SIGN_IN,     // age-restricted, and no account is signed in
@@ -109,10 +109,10 @@ enum {
    AGE_GATE_OPEN         // ... unlocked and resolved through the TV client: plays (after streamsFromUs)
 };
 
-// (V4.0.1 Age) what a long resolve is doing right now, for the play screen's line under the spinner - "" when it
+// (V4.0.2) what a long resolve is doing right now, for the play screen's line under the spinner - "" when it
 // is nothing worth saying (the usual second or two). Set and read from different threads: a copy comes back.
 void getResolveNote(char *out, int cap);
-// (V4.0.1 Age) the play screen is leaving: a resolve still working out an age-restricted video's urls (QuickJS,
+// (V4.0.2) the play screen is leaving: a resolve still working out an age-restricted video's urls (QuickJS,
 // up to a minute) stops; the next resolve starts afresh
 void stopResolve(void);
 

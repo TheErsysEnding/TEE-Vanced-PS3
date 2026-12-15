@@ -372,3 +372,6 @@
 363	Define de quem são as inscrições, Assistir mais tarde, histórico e playlists que este PS3 mostra. Vídeos com restrição de idade passam pela sua conta Google de qualquer forma.
 364	O YouTube não informou quais canais esta conta gerencia. O volta.
 365	Sua conta Google
+366	Vídeos com restrição de idade são reproduzidos quando você está conectado: o primeiro leva cerca de um minuto, uma única vez. Em Conta > Canal você escolhe qual canal da sua conta do Google este PS3 usa.
+367	Corrigido: vídeos com mais de um minuto paravam após 20 a 45 segundos e pulavam para o próximo.
+368	TEE VP9 0.4.12: 1440p60 e 4K mais rápidos (até 6%), cada imagem idêntica bit a bit.

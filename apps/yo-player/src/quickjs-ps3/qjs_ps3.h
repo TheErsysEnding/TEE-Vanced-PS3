@@ -1,4 +1,4 @@
-// qjs_ps3.h - (V4.0.1 Age) what QuickJS (src/quickjs, vendored unchanged) wants from a POSIX C library and the Cell
+// qjs_ps3.h - (V4.0.2) what QuickJS (src/quickjs, vendored unchanged) wants from a POSIX C library and the Cell
 // SDK's does not have. genbuild.py force-includes this file (-include) into QuickJS's own sources only, so they stay
 // byte for byte the release's (src/quickjs/quickjs.sha256); the functions are in qjs_ps3.c.
 //

@@ -1,4 +1,4 @@
-// js-engine - (V4.0.1 Age) see js-engine.h
+// js-engine - (V4.0.2) see js-engine.h
 #include "js-engine.h"
 #include "quickjs/quickjs.h"
 #include "thread.h"             // spawnJoinableThread, joinThread

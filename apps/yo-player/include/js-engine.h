@@ -1,4 +1,4 @@
-// js-engine - (V4.0.1 Age) a JavaScript run, for the stream urls of YouTube's TV client: its formats come with an "n"
+// js-engine - (V4.0.2) a JavaScript run, for the stream urls of YouTube's TV client: its formats come with an "n"
 // (and often a scrambled signature) that only the player's own script turns into the values googlevideo accepts.
 // QuickJS (src/quickjs, Fabrice Bellard, MIT) does the running, in a runtime of its own each time.
 #ifndef JS_ENGINE_H

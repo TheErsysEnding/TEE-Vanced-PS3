@@ -1,4 +1,4 @@
-// qjs_ps3.c - (V4.0.1 Age) the POSIX functions qjs_ps3.h declares for QuickJS.
+// qjs_ps3.c - (V4.0.2) the POSIX functions qjs_ps3.h declares for QuickJS.
 #include "qjs_ps3.h"
 
 #include <sys/sys_time.h>   // sys_time_get_current_time

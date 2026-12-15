@@ -58,7 +58,7 @@ void dropAccountAccess(void);
 // UI thread: forgets the sign-in at once (file and memory); Google is told on a worker of its own.
 void signOutAccount(void);
 
-// ---- (V4.0.1 Age) who speaks: the Google account itself, or one of the channels it manages ----
+// ---- (V4.0.2) who speaks: the Google account itself, or one of the channels it manages ----
 //
 // A Google account can manage channels that are accounts of their own - brand accounts. YouTube confirms the age only
 // for the Google account (a brand account has no birthday): signed in as a channel, an age-restricted video is

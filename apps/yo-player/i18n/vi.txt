@@ -372,3 +372,6 @@
 363	Quyết định PS3 này hiển thị kênh đăng ký, Xem sau, lịch sử và danh sách phát của ai. Dù chọn bên nào, video giới hạn độ tuổi vẫn phát qua tài khoản Google của bạn.
 364	YouTube không cho biết tài khoản này quản lý những kênh nào. O để quay lại.
 365	Tài khoản Google của bạn
+366	Video bị giới hạn độ tuổi phát được khi bạn đã đăng nhập: video đầu tiên mất khoảng một phút, chỉ một lần. Trong Tài khoản > Kênh, bạn chọn kênh nào của tài khoản Google mà PS3 này dùng.
+367	Đã sửa: video dài hơn một phút dừng lại sau 20 đến 45 giây và chuyển sang video tiếp theo.
+368	TEE VP9 0.4.12: 1440p60 và 4K nhanh hơn (đến 6%), mọi khung hình đều chính xác từng bit.

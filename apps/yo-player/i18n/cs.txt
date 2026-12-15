@@ -372,3 +372,6 @@
 363	Určuje, čí odběry, Přehrát později, historii a playlisty tato PS3 zobrazuje. Videa s věkovým omezením se tak jako tak přehrávají přes tvůj účet Google.
 364	YouTube neuvedl, které kanály tento účet spravuje. O se vrátí.
 365	Tvůj účet Google
+366	Videa s věkovým omezením hrají, když jsi přihlášený: první se jednou načítá asi minutu. V Účet > Kanál vybereš, který kanál tvého účtu Google tato PS3 používá.
+367	Opraveno: videa delší než minuta se po 20 až 45 sekundách zastavila a přešla na další.
+368	TEE VP9 0.4.12: 1440p60 a 4K rychlejší (až o 6%), každý snímek bitově shodný.

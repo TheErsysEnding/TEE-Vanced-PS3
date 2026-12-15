@@ -372,3 +372,6 @@
 363	Menentukan subscription, Tonton Nanti, histori, dan playlist milik siapa yang ditampilkan PS3 ini. Video dengan batasan usia tetap diputar lewat akun Google-mu.
 364	YouTube tidak memberi tahu channel mana saja yang dikelola akun ini. O untuk kembali.
 365	Akun Google-mu
+366	Video dengan batasan usia bisa diputar saat kamu login: yang pertama butuh sekitar satu menit, sekali saja. Di Akun > Kanal kamu memilih channel akun Google mana yang dipakai PS3 ini.
+367	Diperbaiki: video yang lebih dari satu menit berhenti setelah 20 sampai 45 detik lalu pindah ke video berikutnya.
+368	TEE VP9 0.4.12: 1440p60 dan 4K lebih cepat (hingga 6%), setiap gambar identik per bit.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""(V4.0.1 Age) Writes apps/yo-player/src/ejs-solver.c: yt-dlp's ejs solver (https://github.com/yt-dlp/ejs, a
+"""(V4.0.2) Writes apps/yo-player/src/ejs-solver.c: yt-dlp's ejs solver (https://github.com/yt-dlp/ejs, a
 release's yt.solver.lib.js and yt.solver.core.js) as one C string, for QuickJS to run on the console (js-engine.h).
 
     python3 tools/embed-ejs.py <yt.solver.lib.js> <yt.solver.core.js> <version> <out.c>

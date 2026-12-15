@@ -372,3 +372,6 @@
 363	Bepaalt van wie deze PS3 de abonnementen, Later bekijken, geschiedenis en afspeellijsten toont. Video's met leeftijdsbeperking spelen hoe dan ook af via je Google-account.
 364	YouTube gaf niet aan welke kanalen dit account beheert. O gaat terug.
 365	Je Google-account
+366	Video's met een leeftijdsbeperking spelen als je bent ingelogd: de eerste duurt eenmalig ongeveer een minuut. Bij Account > Kanaal kies je welk kanaal van je Google-account deze PS3 gebruikt.
+367	Opgelost: video's langer dan een minuut stopten na 20 tot 45 seconden en gingen door naar de volgende.
+368	TEE VP9 0.4.12: 1440p60 en 4K sneller (tot 6%), elk beeld bit voor bit gelijk.

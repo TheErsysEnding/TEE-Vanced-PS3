@@ -3,6 +3,56 @@
 Every release listed here was installed and used on a real PS3 (EVILNAT 4.92 DEX)
 before it was tagged. Anything that had not been is said so plainly.
 
+## V4.0.2 (v4.0.2) — not released yet
+
+Where each part was tried before the tag: age-restricted videos by a tester on his own PS3 (Test 9 and Test 10,
+signed in with his Google account and his channel picked: they play and download) and in RPCS3 with a test account;
+the first-minute fix by a V4.0.0 user on HEN (Test 11: "it works") and in RPCS3 (three long plays, below); TEE VP9
+0.4.12 in the VP9 project's module test on TEE's console (bit-exact on all 8 clips) and, in TEE Vanced, in RPCS3.
+
+### In short
+
+- **Fixed: videos stopped after 20 - 45 seconds** and autoplay went on to the next one (reported on HEN; it happened
+  everywhere). Since mid-December YouTube hands out stream addresses that serve only about the first minute when the
+  anonymous visitor session they were asked with has worn out - the app keeps one for months: probed on a PC, the
+  app's month-old session got such addresses for 6 of 8 videos, a new one for none. After opening a video the app now
+  asks for 1 KB from its middle; when YouTube turns that down, it takes a new session and asks again. In RPCS3 1080p60
+  (90 s), 720p (75 s) and VP9 1440p60 from minute 10 (70 s) played through; with V4.0.0 they stopped at 51 s, 35 s
+  and at once.
+- **Age-restricted videos play when you are signed in.** They come through YouTube's TV client, whose stream
+  addresses only YouTube's own player script can work out: TEE Vanced runs it on the PS3, in QuickJS (Fabrice
+  Bellard's JavaScript engine) with yt-dlp's ejs solver. The first one prepares the TV player once - about a minute on
+  the console - and after that such a video takes about 5 s longer to start. When YouTube puts ads in front of the
+  video, the app waits out their time with a countdown.
+- **Account > Channel**: which channel of your Google account this PS3 uses - subscriptions, Watch Later, history and
+  playlists then come from it. YouTube confirms the age only for the Google account itself, never for a channel (a
+  brand account has no birthday): sign in with your Google account and pick the channel here. The sign-in screen
+  says so; signed in as a channel, an age-restricted video says what to do.
+- **TEE VP9 0.4.12**: a faster entropy program for high bit rates, every picture bit-exact. In the VP9 project's
+  module test on TEE's console: Elden Ring 1440p60 +6.5 % pictures a second, the 4K fireworks +4.4 %, nothing slower.
+- The list view shows an age-restricted video's quality and details, in about half a second.
+- V4.0.0 did not show the update notice: its version name ("V4") was not one the check could compare. From V4.0.2 on
+  it does.
+- Licences of the new parts: QuickJS (MIT), ejs (Unlicense), meriyah (ISC), astring (MIT) - see [NOTICE](NOTICE).
+
+### The test builds
+
+- **V4 Test 5 - 8 Age** (2026-12-01): QuickJS 2026-06-04 in the build, unchanged, on a thread of its own with 2 MB of
+  stack and on memory pages of its own that it gives back; the TV player's version from iframe_api (the TLS layer
+  takes response heads up to 32 KB for it); the prepared player kept on the disk and used first; malloc's blocks when
+  no pages are free right after a video (4K30, then the first unlock, then 4K30 again: all played in RPCS3).
+- **V4 Test 9 Age** (2026-12-02): a tester's videos stayed UNPLAYABLE "Sign in to your primary account to confirm
+  your age" - his sign-in was his channel's, a brand account. Account > Channel; the channel's page id goes with every
+  signed-in request as YouTube's TV app sends it (X-Goog-PageId and context.user.onBehalfOfUser); the player request
+  is asked once more as the Google account; the new texts in all 21 languages. The tester: signed in as his Google
+  account, back to his channel - age-restricted videos play and download.
+- **V4 Test 10 Age** (2026-12-03): the list view said "Quality not known" for them - it kept the failures from before
+  the new sign-in, and ran the player script for every such video. Failures are asked again after a sign-in, a
+  sign-out or another channel; the details read the formats without the script.
+- **V4 Test 11 Cap** (2026-12-15): the first-minute fix above.
+- **V4.0.2** (2026-12-16): TEE VP9 0.4.12 (the tag vp9-0.4.12 taken byte for byte, its sha256 list checked; three
+  files differ from 0.4.11), the welcome page's changes.
+
 ## V4 (v4.0.0) — 2026-11-29
 
 Played on TEE's console through the V3.1.1 test builds below (Test 3 to Test 39); the release package is Test 39 with

@@ -372,3 +372,6 @@
 363	Bu PS3'ün kimin aboneliklerini, Daha sonra izle listesini, geçmişini ve oynatma listelerini gösterdiğini belirler. Yaş sınırlı videolar her iki durumda da Google hesabın üzerinden oynatılır.
 364	YouTube bu hesabın hangi kanalları yönettiğini bildirmedi. O geri döner.
 365	Google hesabın
+366	Yaş sınırlı videolar giriş yaptığında oynar: ilki bir kereliğine yaklaşık bir dakika sürer. Hesap > Kanal bölümünde bu PS3'ün Google hesabının hangi kanalını kullanacağını seçersin.
+367	Düzeltildi: bir dakikadan uzun videolar 20-45 saniye sonra duruyor ve bir sonrakine geçiyordu.
+368	TEE VP9 0.4.12: 1440p60 ve 4K daha hızlı (en fazla yüzde 6), her kare bit düzeyinde aynı.

@@ -110,7 +110,7 @@
 #include "vfs.h"                // ... fileExists
 #include "app-paths.h"          // getAppDataDir, APP_VERSION
 #include "app.h"                // requestAppExit, appExitRequested
-#include "js-engine.h"          // (V4.0.1 Age) js-test=: runJs
+#include "js-engine.h"          // (V4.0.2) js-test=: runJs
 #include "pad.h"
 #include "gfx.h"                // getGfxFlipStats, getGfxVblanksMissed, the VRAM in use
 #include "vfs.h"
@@ -432,7 +432,7 @@ static void startXmbExports(void)
    xmbExportCount = 0;
 }
 
-// (V4.0.1 Age) the job's js-test= lines: a script and its input in the data folder, run by QuickJS (js-engine.h) on
+// (V4.0.2) the job's js-test= lines: a script and its input in the data folder, run by QuickJS (js-engine.h) on
 // the job's first frame - how long, how much heap. The answer goes beside the input, as <input>.out
 #define MAX_JS_TESTS   4
 #define JS_TEST_MAX    (16 * 1024 * 1024)
@@ -527,7 +527,7 @@ static void readGlobal(int number, const char *key, const char *value)
       snprintf(xmbExports[xmbExportCount].title, sizeof xmbExports[0].title, "%s", bar && bar[1] ? bar + 1 : name);
       xmbExports[xmbExportCount].raw = strcmp(key, "xmb-export-raw") == 0;
       xmbExportCount++;
-   } else if (strcmp(key, "js-test") == 0) {   // (V4.0.1 Age) <script>|<input>, both in the data folder
+   } else if (strcmp(key, "js-test") == 0) {   // (V4.0.2) <script>|<input>, both in the data folder
       if (jsTestCount >= MAX_JS_TESTS) { logWarn("[bench] line %d: more than %d js-test lines - left out\n", number, MAX_JS_TESTS); return; }
       const char *bar = strchr(value, '|');
       int scriptLength = bar ? (int)(bar - value) : (int)strlen(value);
@@ -1155,7 +1155,7 @@ void updateBench(void)
    if (bench.memoryDue) { bench.memoryDue = 0; logMemory(bench.memoryRun); }
    if (!bench.jobStartUs) { bench.jobStartUs = now; bench.nextRunUs = now + (uint64_t)bench.startDelay * SECOND_US; }
    if (xmbExportCount) startXmbExports();   // (Test 36) the export knows its folder by now
-   if (jsTestCount) runJsTests();           // (V4.0.1 Age) once, at the job's first frame
+   if (jsTestCount) runJsTests();           // (V4.0.2) once, at the job's first frame
    // the XMB's Quit (or the console going off) in the middle of a job: not a crash, so no bench.crashed next start
    if (appExitRequested) { stopJob("stopped: the app is closing"); return; }
    if (bench.stage == BENCH_WAITING) updateWaiting(now);

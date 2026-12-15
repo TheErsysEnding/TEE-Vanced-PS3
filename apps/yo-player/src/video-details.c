@@ -8,7 +8,7 @@
 
 #include "video-details.h"
 #include "extractor.h"
-#include "account.h"            // (V4.0.1 Age) getAccountRevision: a sign-in changes what an age-restricted video shows
+#include "account.h"            // (V4.0.2) getAccountRevision: a sign-in changes what an age-restricted video shows
 #include "stream-select.h"      // listPlayableVideos / pickVideoForPlayback: what the player would play
 #include "decode-h264.h"        // isH264TeeUsable
 #include "settings.h"           // getQualityCap, getVideoDecoderSetting
@@ -34,7 +34,7 @@ static sys_ppu_thread_t jobTid;
 static int              jobActive;
 static volatile int     jobDone;
 static uint64_t         jobStartUs;
-// (V4.0.1 Age) the sign-in the kept details go with (getAccountRevision): an age-restricted video's resolve fails
+// (V4.0.2) the sign-in the kept details go with (getAccountRevision): an age-restricted video's resolve fails
 // signed out, or signed in as a channel, and plays once signed in as the Google account - so what failed is asked
 // again after a sign-in, a sign-out or another channel, and a job begun before one is not kept when it failed
 static unsigned         accountSeen, jobAccount;
@@ -121,7 +121,7 @@ static void keepJob(void)
    slots[slot].used = useClock++;
 }
 
-// (V4.0.1 Age) a finished job into a slot - unless it failed under a sign-in that has changed since
+// (V4.0.2) a finished job into a slot - unless it failed under a sign-in that has changed since
 static void keepFinishedJob(void)
 {
    if (job.failed && jobAccount != getAccountRevision()) return;

@@ -170,7 +170,7 @@ static void initAccountScreen(void)
                       "Your password is only ever typed on Google's own page."));
    uiInitTextLabel(&linkLabel, UI_WEIGHT_BOLD, 0, 0, AUTO, UI_BODY_SIZE, activeTheme->textSecondary, TEXT_NOWRAP,
                    tr("Scan with your phone"));
-   // (V4.0.1 Age) "not a channel": signed in as a channel (a brand account), YouTube confirms no age - the channel is
+   // (V4.0.2) "not a channel": signed in as a channel (a brand account), YouTube confirms no age - the channel is
    // picked under Account afterwards
    static const char *STEPS[3] = { N_("On your phone or computer, open"), N_("Enter this code"),
                                    N_("Choose your Google account, not a channel") };

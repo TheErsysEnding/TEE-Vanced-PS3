@@ -372,3 +372,6 @@
 363	Legt fest, wessen Abos, Später ansehen, Verlauf und Playlists diese PS3 zeigt. Altersbeschränkte Videos laufen so oder so über dein Google-Konto.
 364	YouTube hat nicht mitgeteilt, welche Kanäle dieses Konto verwaltet. O geht zurück.
 365	Dein Google-Konto
+366	Altersbeschränkte Videos laufen, wenn du angemeldet bist: Das erste dauert einmalig etwa eine Minute. Unter Konto > Kanal wählst du, welchen Kanal deines Google-Kontos diese PS3 nutzt.
+367	Behoben: Videos, die länger als eine Minute sind, stoppten nach 20 bis 45 Sekunden und sprangen zum nächsten.
+368	TEE VP9 0.4.12: 1440p60 und 4K schneller (bis zu 6%), jedes Bild bitgenau.

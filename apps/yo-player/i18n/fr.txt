@@ -372,3 +372,6 @@
 363	Détermine de qui cette PS3 affiche les abonnements, À regarder plus tard, l'historique et les playlists. Les vidéos soumises à une limite d'âge passent de toute façon par ton compte Google.
 364	YouTube n'a pas indiqué quelles chaînes ce compte gère. O revient en arrière.
 365	Ton compte Google
+366	Les vidéos soumises à une limite d'âge se lisent si tu es connecté : la première prend environ une minute, une seule fois. Dans Compte > Chaîne, tu choisis quelle chaîne de ton compte Google cette PS3 utilise.
+367	Corrigé : les vidéos de plus d'une minute s'arrêtaient après 20 à 45 secondes et passaient à la suivante.
+368	TEE VP9 0.4.12 : 1440p60 et 4K plus rapides (jusqu'à 6%), chaque image identique au bit près.

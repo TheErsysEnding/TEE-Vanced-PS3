@@ -43,7 +43,7 @@ static volatile unsigned revision;
 
 static void accountPath(char *out, int cap) { snprintf(out, cap, "%s/account.txt", getAppDataDir()); }
 
-// (V4.0.1 Age) the channel that speaks (account.h): its page id ("" = the Google account itself) and its name
+// (V4.0.2) the channel that speaks (account.h): its page id ("" = the Google account itself) and its name
 static char channelPageId[ACCOUNT_PAGE_ID_CAP];
 static char channelName[ACCOUNT_NAME_CAP];
 
@@ -93,7 +93,7 @@ static int replyValue(const char *reply, const char *key, char *out, int cap)
    return i > 0;
 }
 
-// (V4.0.1 Age) a page id as it may go into a header and a JSON string: YouTube's are digits (21 of them, 2026)
+// (V4.0.2) a page id as it may go into a header and a JSON string: YouTube's are digits (21 of them, 2026)
 static int isPageId(const char *text)
 {
    if (!text[0] || strlen(text) >= ACCOUNT_PAGE_ID_CAP) return 0;
@@ -157,14 +157,14 @@ static void forgetSignIn(void)
    memset(accessToken, 0, sizeof accessToken);
    accessExpiresUs = renewFailedUs = 0;
    deleteFile(path);
-   // (V4.0.1 Age) the channel picked goes with the sign-in it belonged to
+   // (V4.0.2) the channel picked goes with the sign-in it belonged to
    channelPageId[0] = channelName[0] = 0;
    channelPath(path, sizeof path);
    deleteFile(path);
    revision++;
 }
 
-// (V4.0.1 Age) account-channel.txt: "page=<id>" and "name=<name>" lines (callers hold accountLock, or are initAccount)
+// (V4.0.2) account-channel.txt: "page=<id>" and "name=<name>" lines (callers hold accountLock, or are initAccount)
 static void loadChannel(void)
 {
    char path[160], text[512];
@@ -243,7 +243,7 @@ void initAccount(void)
    memset(text, 0, FILE_CAP);
    free(text);
    if (length > 0 && !refreshToken[0]) logWarn("[account] account.txt holds no usable sign-in: signed out\n");
-   if (refreshToken[0]) loadChannel();   // (V4.0.1 Age) the channel picked under Account
+   if (refreshToken[0]) loadChannel();   // (V4.0.2) the channel picked under Account
    logInfo("[account] %s%s\n", refreshToken[0] ? "signed in (kept from an earlier start)" : "not signed in",
            channelPageId[0] ? ", speaking as a channel" : "");
 }
@@ -320,7 +320,7 @@ AccountPoll pollAccountCode(const AccountCode *code)
       accessExpiresUs = sys_time_get_system_time() + (uint64_t)seconds * 1000000ull;
       renewFailedUs = 0;
       int saved = saveSignIn() == 0;
-      channelPageId[0] = channelName[0] = 0;   // (V4.0.1 Age) a new sign-in speaks as itself until a channel is picked
+      channelPageId[0] = channelName[0] = 0;   // (V4.0.2) a new sign-in speaks as itself until a channel is picked
       char path[160];
       channelPath(path, sizeof path);
       deleteFile(path);

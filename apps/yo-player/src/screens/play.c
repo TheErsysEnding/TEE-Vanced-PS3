@@ -198,7 +198,7 @@
 // "Loading..." and the failure reason, centred on the black screen
 #define STATUS_TEXT_SIZE   24
 #define STATUS_TEXT_WEIGHT UI_WEIGHT_BOLD
-#define FAIL_TEXT_W        1400   // (V4.0.1 Age) a failure reason wraps here, its lines centred under each other
+#define FAIL_TEXT_W        1400   // (V4.0.2) a failure reason wraps here, its lines centred under each other
 
 // subtitles: triangle cycles off -> track 1 -> track 2 -> ... -> off; the active cue draws low on the
 // picture, above the bottom block while the HUD is up (and above the skip offer while that stands too), and
@@ -309,13 +309,13 @@ typedef struct { int itag, width, height, fps, isVp9; char url[MAX_STREAM_URL]; 
 
 static struct {
    volatile Stage   stage;
-   char             message[768];     // failure reason (worker writes, UI reads); (V4.0.1 Age) a translated one
+   char             message[768];     // failure reason (worker writes, UI reads); (V4.0.2) a translated one
                                       // runs to a few hundred bytes (what an age-restricted video needs)
-   int              failShown;        // (V4.0.1 Age) the reason is in statusLabel's texture (showFailText)
+   int              failShown;        // (V4.0.2) the reason is in statusLabel's texture (showFailText)
    VideoPlayer     *pendingPlayer;    // built by the worker, adopted by the UI thread
    volatile int     workerDone;
-   volatile int     leaving;          // (V4.0.1 Age) termPlay: the worker's waits end, its resolve stops
-   volatile int     adWaitLeft;       // (V4.0.1 Age) seconds until YouTube's ads before the video have had their time
+   volatile int     leaving;          // (V4.0.2) termPlay: the worker's waits end, its resolve stops
+   volatile int     adWaitLeft;       // (V4.0.2) seconds until YouTube's ads before the video have had their time
    int              threadActive;
    sys_ppu_thread_t workerTid;
    VideoPlayer     *player;
@@ -694,7 +694,7 @@ static void worker(uint64_t arg)
 
    // resolve (stage stays STAGE_LOADING, set by initPlay's memset, until we adopt or fail)
    if (extractor->extract(requestedInput, info) != 0 || info->formatCount == 0) {
-      // (V4.0.1 Age) a video YouTube plays only to a signed-in adult says why it does not play
+      // (V4.0.2) a video YouTube plays only to a signed-in adult says why it does not play
       if (state.leaving) goto done;
       if (info->ageGate == AGE_GATE_SIGN_IN)
          fail(tr("This video is age-restricted: sign in with an adult account to watch it."));
@@ -831,7 +831,7 @@ static void worker(uint64_t arg)
    strCopy(state.videoUrl, sizeof state.videoUrl, video->url);
    strCopy(state.audioUrl, sizeof state.audioUrl, audio ? audio->url : "");
 
-   // (V4.0.1 Age) through YouTube's TV client: googlevideo answers the urls only once the ads YouTube put in front of
+   // (V4.0.2) through YouTube's TV client: googlevideo answers the urls only once the ads YouTube put in front of
    // the video have had their time (403 before) - the line under the spinner counts the seconds down
    while (info->streamsFromUs && !state.leaving) {
       uint64_t now = sys_time_get_system_time();
@@ -1079,7 +1079,7 @@ static void setSubtitleText(const char *text)
                      TEXT_WRAP, NULL, NULL, TEXT_ALIGN_CENTER);
 }
 
-// (V4.0.1 Age) The failure reason into statusLabel's texture, wrapped at FAIL_TEXT_W with its lines centred - as a cue
+// (V4.0.2) The failure reason into statusLabel's texture, wrapped at FAIL_TEXT_W with its lines centred - as a cue
 // is (setSubtitleText): what an age-restricted video needs (which account to sign in with) takes two lines, and in
 // Russian or Arabic more bytes than a Label holds. Called once: after a failure the screen shows nothing else.
 static void showFailText(const char *text)
@@ -2743,7 +2743,7 @@ static void updatePlay(void)
 
    // status text: the failure reason, or "Loading..." until playback. setLabelText skips unchanged
    // text, so calling it each frame only rasterises on a real change.
-   // (V4.0.1 Age) an age-restricted video says what takes it longer: the TV player being prepared, the ads' time
+   // (V4.0.2) an age-restricted video says what takes it longer: the TV player being prepared, the ads' time
    if (state.stage == STAGE_FAILED) {
       if (!state.failShown) { showFailText(state.message); state.failShown = 1; }
    } else if (state.stage != STAGE_PLAYING) {
@@ -3714,7 +3714,7 @@ static void drawPlay(void)
    // until the first frame is presented (open, then the async resume seek's reload) keep the loading
    // status up instead of a black screen; with no player this shows the failure message.
    if (!state.firstFrameSeen) {
-      // (V4.0.1 Age) a failure reason of several lines (showFailText) is centred as a block: half of the lines past the
+      // (V4.0.2) a failure reason of several lines (showFailText) is centred as a block: half of the lines past the
       // first go above the one-line centre
       int y = uiLabelYForCenter(&statusLabel, 0, state.screenH);
       int extra = statusLabel.tt.tex.h - uiGetTextMetrics(statusLabel.font, statusLabel.size).texH;
@@ -3725,7 +3725,7 @@ static void drawPlay(void)
 
 static void termPlay(void)
 {
-   // (V4.0.1 Age) an age-restricted video's worker may be in its minute of QuickJS or the ads' seconds: both end now
+   // (V4.0.2) an age-restricted video's worker may be in its minute of QuickJS or the ads' seconds: both end now
    state.leaving = 1;
    if (state.threadActive) stopResolve();
    if (state.threadActive) { joinThread(state.workerTid); state.threadActive = 0; }
