@@ -855,7 +855,7 @@ static int isAgeGateAnswer(const char *resp, const char *end)
    return strcmp(status, "LOGIN_REQUIRED") == 0 && containsWord(reason, "your age");
 }
 
-static int extract(const char *input, StreamInfo *out)
+static int extractOnce(const char *input, StreamInfo *out)
 {
    memset(out, 0, sizeof *out);
    int quiet = isExtractQuiet();
@@ -980,6 +980,77 @@ static int extract(const char *input, StreamInfo *out)
 
    free(resp);
    return 0;
+}
+
+// ---- (V4.0.1) addresses that serve the first minute only ----
+//
+// Since mid-December 2026 YouTube hands out VISIONOS stream addresses that googlevideo serves only from the start for
+// about a minute: the requests after that, and any first one further in, get 403 - videos stopped after 20-45 s
+// and autoplay went on to the next (a V4.0.0 user on HEN; RPCS3 the same). Which addresses are capped goes by the
+// anonymous visitor session asked with: probed on the PC 2026-12-15, the app's month-old session got capped
+// addresses for 6 of 8 videos, a session minted that minute for none (interleaved, the same videos). Minting a new
+// session at every start is a bot signal of its own (ensureVisitorData), so it is renewed only when it has worn
+// out: right after a resolve, a 1 KB window from the middle of the audio stream tells a capped address (403).
+
+#define CAP_PROBE_MIN_SECONDS 90   // a shorter video fits in the minute a capped address serves anyway
+#define CAP_PROBE_TRIES       3    // resolves at the most: the first, then two with a new session
+
+// the number after `key` in a url's query ("clen=" - the resource size), 0 when it is not there
+static unsigned long long urlNumber(const char *url, const char *key)
+{
+   const char *at = strstr(url, key);
+   unsigned long long value = 0;
+   if (at) for (at += strlen(key); *at >= '0' && *at <= '9'; at++) value = value * 10 + (unsigned long long)(*at - '0');
+   return value;
+}
+
+// 1 when googlevideo turns down a 1 KB window from the middle of the first audio stream; 0 when it serves it, or
+// when there is nothing to ask (no direct audio address, no size in it, no answer)
+static int servesFirstMinuteOnly(const StreamInfo *info)
+{
+   const StreamFormat *probe = NULL;
+   for (int i = 0; i < info->formatCount && !probe; i++) {
+      const StreamFormat *f = &info->formats[i];
+      if (f->hasAudio && !f->hasVideo && !f->needsCipher && !f->isLiveSegmented && strstr(f->url, "googlevideo.com"))
+         probe = f;
+   }
+   unsigned long long size = probe ? urlNumber(probe->url, "clen=") : 0;
+   if (size < 64 * 1024) return 0;
+   char *url = (char *)malloc(MAX_STREAM_URL + 64);
+   char *reply = (char *)malloc(4096);
+   int capped = 0;
+   if (url && reply) {
+      unsigned long long middle = size / 2;
+      snprintf(url, MAX_STREAM_URL + 64, "%s&range=%llu-%llu", probe->url, middle, middle + 1023);
+      HttpHeader headers[] = { { "User-Agent", WEB_UA } };   // the http stream's own (DEFAULT_UA)
+      int length = 0, status = 0;
+      int rc = fetchHttp("GET", url, headers, 1, NULL, 0, reply, 4096, &length, &status);
+      capped = rc == 0 && status == 403;
+      if (rc != 0 || (status != 200 && status != 206 && status != 403))
+         logWarn("[yt] the address check got no answer (rc=%d HTTP %d): taken as served\n", rc, status);
+   }
+   free(url);
+   free(reply);
+   return capped;
+}
+
+static int extract(const char *input, StreamInfo *out)
+{
+   int quiet = isExtractQuiet();
+   for (int attempt = 1; ; attempt++) {
+      int rc = extractOnce(input, out);
+      // the list view's details never play; a live stream goes by segments, an age-restricted video by the TV
+      // client (whose addresses are not capped, and answer nothing before YouTube's ad time)
+      if (rc != 0 || quiet || out->formatCount == 0 || out->isLive || out->isPostLive || out->ageGate != AGE_GATE_NONE ||
+          out->durationSeconds < CAP_PROBE_MIN_SECONDS || !servesFirstMinuteOnly(out))
+         return rc;
+      if (attempt >= CAP_PROBE_TRIES) {
+         logError("[yt] the addresses still serve the first minute only after %d sessions: played as they are\n", attempt);
+         return rc;
+      }
+      logWarn("[yt] the addresses serve the first minute only - the visitor session has worn out: a new one, asked again\n");
+      dropVisitorData();   // the next ensureVisitorData mints a session; extractOnce keeps it once it resolves
+   }
 }
 
 // copy src into out as a json string body value, escaping " and \ (and dropping
