@@ -222,8 +222,8 @@
 219	Pause
 220	Playing
 221	Plays at %s with your quality setting (%dp).
-222	Plays in TEE Vanced (Downloads), on the TEE Decoder.
-223	Plays in TEE Vanced (Downloads), with its Opus sound. A video without 1440p gets 1080p60.
+222	Plays in TEE Vanced (Downloads), on the TEE Decoder.	*
+223	Plays in TEE Vanced (Downloads), with its Opus sound. A video without 1440p gets 1080p60.	*
 224	Poland
 225	Portugal
 226	Premiered %s
@@ -332,7 +332,7 @@
 329	Quit TEE Vanced?
 330	Tabs
 331	The app closes and you are back in the XMB.
-332	Plays in TEE Vanced (Downloads), with its Opus sound. A video without 2160p gets 1440p.
+332	Plays in TEE Vanced (Downloads), with its Opus sound. A video without 2160p gets 1440p.	*
 333	Shorts
 334	"%s" is in %dp: the XMB plays videos up to 1080p, so this one stays in TEE Vanced.
 335	480p  ·  MP4 for the XMB
@@ -341,7 +341,7 @@
 338	Goes to the XMB's Video column: 1080p, or 720p60 for a 60-fps video.
 339	Goes to the XMB's Video column: 480p at up to 30 fps.
 340	Move "%s" into the XMB's Video column? The system takes the file: TEE Vanced will not list or play it afterwards.
-341	Plays in TEE Vanced (Downloads): 480p at up to 30 fps, the smallest file.
+341	Plays in TEE Vanced (Downloads): 480p at up to 30 fps, the smallest file.	*
 342	Up to 1080p  ·  MP4 for the XMB
 343	4K60 is new and not fully stable yet: it often falls back to 1440p60. Choose it in START > Quality.
 344	A new design: gold on black - the blue one stays in Settings > General > Design - and a new rail with Library and Quit; hold SELECT for the PS button.	*
@@ -375,3 +375,8 @@
 372	Goes to the XMB's Video column: 720p, or 720p60 for a 60-fps video.
 373	In the XMB's Music column: "%s%s"
 374	Sound only  ·  M4A for the XMB
+375	A live stream cannot be downloaded.
+376	Plays in TEE Vanced (Downloads), with its AAC sound.
+377	Plays in TEE Vanced (Downloads), with its Opus sound.
+378	YouTube offers this video in no format the PS3 plays.
+379	YouTube's formats for this video could not be loaded.

@@ -381,3 +381,8 @@
 372	Masuk ke kolom Video XMB: 720p, atau 720p60 untuk video 60 fps.
 373	Di kolom Musik XMB: "%s%s"
 374	Hanya suara  ·  M4A untuk XMB
+375	Siaran langsung tidak bisa diunduh.
+376	Diputar di TEE Vanced (Unduhan), dengan suara AAC.
+377	Diputar di TEE Vanced (Unduhan), dengan suara Opus.
+378	YouTube tidak menawarkan video ini dalam format apa pun yang diputar PS3.
+379	Format YouTube untuk video ini tidak dapat dimuat.

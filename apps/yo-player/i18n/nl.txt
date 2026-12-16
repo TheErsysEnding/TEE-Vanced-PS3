@@ -381,3 +381,8 @@
 372	Gaat naar de videokolom van de XMB: 720p, of 720p60 voor een video met 60 fps.
 373	In de muziekkolom van het XMB: '%s%s'
 374	Alleen geluid  ·  M4A voor het XMB
+375	Een livestream kan niet worden gedownload.
+376	Speelt af in TEE Vanced (Downloads), met AAC-geluid.
+377	Speelt af in TEE Vanced (Downloads), met Opus-geluid.
+378	YouTube biedt deze video in geen enkel formaat aan dat de PS3 afspeelt.
+379	De YouTube-formaten van deze video konden niet worden geladen.

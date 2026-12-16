@@ -381,3 +381,8 @@
 372	Az XMB Videó oszlopába kerül: 720p, 60 fps-es videónál 720p60.
 373	Az XMB Zene oszlopában: „%s%s”
 374	Csak hang  ·  M4A az XMB-hez
+375	Élő közvetítés nem tölthető le.
+376	A TEE Vanced-ben (Letöltések) játssza, AAC hanggal.
+377	A TEE Vanced-ben (Letöltések) játssza, Opus hanggal.
+378	A YouTube ezt a videót egyetlen olyan formátumban sem kínálja, amelyet a PS3 lejátszik.
+379	A videó YouTube-formátumait nem sikerült betölteni.

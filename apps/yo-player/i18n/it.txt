@@ -381,3 +381,8 @@
 372	Va nella colonna Video dell'XMB: 720p, o 720p60 per un video a 60 fps.
 373	Nella colonna Musica della XMB: «%s%s»
 374	Solo audio  ·  M4A per la XMB
+375	Una diretta non si può scaricare.
+376	Si riproduce in TEE Vanced (Download), con l'audio AAC.
+377	Si riproduce in TEE Vanced (Download), con l'audio Opus.
+378	YouTube non offre questo video in nessun formato che la PS3 riproduce.
+379	Non è stato possibile caricare i formati YouTube di questo video.

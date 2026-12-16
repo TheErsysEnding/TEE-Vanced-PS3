@@ -31,6 +31,7 @@ typedef enum {
    DOWNLOAD_XMB_480P,   // (Test 35) the XMB's MP4 in 480p, at up to 30 fps
    DOWNLOAD_XMB_720P,   // (V4.0.3) the XMB's MP4 in 720p: 720p30, or 720p60 for a 60-fps video
    DOWNLOAD_XMB_SOUND,  // (V4.0.3) the sound alone, YouTube's AAC as it is in an M4A, into the XMB's Music column
+   DOWNLOAD_APP_FORMAT, // (V4.0.3 Test 3) one of YouTube's video streams, picked on the R3 page, for the Downloads page
    DOWNLOAD_QUALITY_COUNT
 } DownloadQuality;
 // (Test 35) the forms that go to the XMB (V4.0.3: four)
@@ -39,6 +40,14 @@ static inline int isXmbQuality(int quality)
    return quality == DOWNLOAD_XMB || quality == DOWNLOAD_XMB_480P || quality == DOWNLOAD_XMB_720P || quality == DOWNLOAD_XMB_SOUND;
 }
 void enqueueDownloadAs(const SearchResult *item, DownloadQuality quality);
+
+// (V4.0.3 Test 3) the R3 page lists the video streams YouTube offers for a video that the app plays - H.264 up to 1080p,
+// VP9 above, each size and frame rate once - and the one picked is downloaded as it is (DOWNLOAD_APP_FORMAT). Its size
+// and rate are kept with the job: what the Downloads page shows, and what stands in for it should YouTube no longer
+// offer that itag when the download begins (the nearest of the same codec at or below it).
+typedef struct { int itag, width, height, fps, isVp9; } DownloadFormat;
+int  isAppDownloadFormat(const StreamFormat *format);   // 1 for a stream the page lists
+void enqueueDownloadFormat(const SearchResult *item, const DownloadFormat *format);
 
 // The app's downloads: one folder each under getDownloadsDir(), the streams as YouTube served them (no remux: the
 // player reads WebM and MP4 alike) and an info.txt, written last, which makes the folder count.

@@ -381,3 +381,8 @@
 372	Hamnar i XMB:s videokolumn: 720p, eller 720p60 för en video i 60 fps.
 373	I XMB:s musikkolumn: "%s%s"
 374	Bara ljud  ·  M4A för XMB
+375	En livesändning kan inte laddas ner.
+376	Spelas i TEE Vanced (Nedladdningar), med AAC-ljud.
+377	Spelas i TEE Vanced (Nedladdningar), med Opus-ljud.
+378	YouTube erbjuder den här videon i inget format som PS3:an spelar.
+379	YouTubes format för den här videon kunde inte läsas in.

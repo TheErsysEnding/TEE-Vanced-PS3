@@ -381,3 +381,8 @@
 372	Kommt in die Video-Spalte des XMB: 720p, bei einem 60-fps-Video 720p60.
 373	In der Musik-Spalte des XMB: „%s%s“
 374	Nur Ton  ·  M4A fürs XMB
+375	Ein Livestream lässt sich nicht herunterladen.
+376	Läuft in TEE Vanced (Downloads), mit AAC-Ton.
+377	Läuft in TEE Vanced (Downloads), mit Opus-Ton.
+378	YouTube bietet dieses Video in keinem Format an, das die PS3 abspielt.
+379	Die Formate dieses Videos konnten nicht von YouTube geladen werden.

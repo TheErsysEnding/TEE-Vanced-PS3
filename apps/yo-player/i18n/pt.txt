@@ -381,3 +381,8 @@
 372	Vai para a coluna Vídeo do XMB: 720p, ou 720p60 para um vídeo de 60 fps.
 373	Na coluna Música da XMB: "%s%s"
 374	Só o som  ·  M4A para a XMB
+375	Uma transmissão ao vivo não pode ser baixada.
+376	Toca no TEE Vanced (Downloads), com som AAC.
+377	Toca no TEE Vanced (Downloads), com som Opus.
+378	O YouTube não oferece este vídeo em nenhum formato que o PS3 reproduz.
+379	Não foi possível carregar os formatos do YouTube para este vídeo.

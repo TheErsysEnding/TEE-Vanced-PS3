@@ -381,3 +381,8 @@
 372	Jde do sloupce Video v XMB: 720p, u videa s 60 fps 720p60.
 373	Ve sloupci Hudba v XMB: „%s%s“
 374	Jen zvuk  ·  M4A pro XMB
+375	Živý přenos nelze stáhnout.
+376	Přehrává se v TEE Vanced (Stažené), se zvukem AAC.
+377	Přehrává se v TEE Vanced (Stažené), se zvukem Opus.
+378	YouTube toto video nenabízí v žádném formátu, který PS3 přehraje.
+379	Formáty YouTube pro toto video se nepodařilo načíst.

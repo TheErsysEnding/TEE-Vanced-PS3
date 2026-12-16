@@ -381,3 +381,8 @@
 372	Ajunge în coloana Video a XMB: 720p sau 720p60 pentru un videoclip de 60 fps.
 373	În coloana Muzică din XMB: „%s%s”
 374	Doar sunet  ·  M4A pentru XMB
+375	Un live nu poate fi descărcat.
+376	Se redă în TEE Vanced (Descărcări), cu sunet AAC.
+377	Se redă în TEE Vanced (Descărcări), cu sunet Opus.
+378	YouTube nu oferă acest videoclip în niciun format pe care îl redă PS3.
+379	Formatele YouTube ale acestui videoclip nu au putut fi încărcate.

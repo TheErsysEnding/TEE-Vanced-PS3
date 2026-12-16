@@ -381,3 +381,8 @@
 372	Trafia do kolumny Wideo w XMB: 720p albo 720p60 dla filmu 60 fps.
 373	W kolumnie Muzyka XMB: „%s%s”
 374	Tylko dźwięk  ·  M4A dla XMB
+375	Transmisji na żywo nie można pobrać.
+376	Odtwarzane w TEE Vanced (Pobrane), z dźwiękiem AAC.
+377	Odtwarzane w TEE Vanced (Pobrane), z dźwiękiem Opus.
+378	YouTube nie oferuje tego filmu w żadnym formacie, który odtwarza PS3.
+379	Nie udało się wczytać formatów YouTube dla tego filmu.

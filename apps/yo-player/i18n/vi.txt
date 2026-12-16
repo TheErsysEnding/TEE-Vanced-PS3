@@ -381,3 +381,8 @@
 372	Vào cột Video của XMB: 720p, hoặc 720p60 với video 60 fps.
 373	Trong cột Âm nhạc của XMB: "%s%s"
 374	Chỉ âm thanh  ·  M4A cho XMB
+375	Không thể tải xuống buổi phát trực tiếp.
+376	Phát trong TEE Vanced (Nội dung tải xuống), với âm thanh AAC.
+377	Phát trong TEE Vanced (Nội dung tải xuống), với âm thanh Opus.
+378	YouTube không cung cấp video này ở định dạng nào mà PS3 phát được.
+379	Không thể tải các định dạng YouTube của video này.

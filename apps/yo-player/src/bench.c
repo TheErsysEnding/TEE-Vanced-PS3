@@ -26,6 +26,8 @@
 //                    front of its name) without the XMB downloads' remux - to tell that remux from the file's own streams
 //   download=<videoId>|<form>[|<title>]   (V4.0.3) a download queued at the job's first frame, as R3's page queues it:
 //                    form 2160, 1440, 1080, 480 (the app's Downloads page), xmb, xmb720, xmb480 or xmbsound (the XMB's)
+//   download-page=<videoId>   (V4.0.3 Test 3) R3's page for that video, opened at the job's first frame - to see the
+//                    streams it lists (a long start-delay keeps the runs off it)
 // The seconds are whole ones, 0 to 3600 (timeout 1 to 3600). An unknown key, or a value its key does not take, is said
 // in the log and left at its default.
 //
@@ -109,6 +111,7 @@
 #include "stream-select.h"      // (V3.1.1 Test 25) setStream4k60
 #include "video-export.h"       // (Test 36) xmb-export=: queueVideoExport, getVideoStagingDir
 #include "downloads.h"          // ... remuxFileForXmb
+#include "screens/download-choice.h"   // (V4.0.3 Test 3) download-page=: openDownloadChoice
 #include "vfs.h"                // ... fileExists
 #include "app-paths.h"          // getAppDataDir, APP_VERSION
 #include "app.h"                // requestAppExit, appExitRequested
@@ -497,6 +500,7 @@ static void runJsTests(void)
 #define MAX_BENCH_DOWNLOADS 8
 static struct { char videoId[16], title[128]; DownloadQuality quality; } benchDownloads[MAX_BENCH_DOWNLOADS];
 static int benchDownloadCount;
+static char benchDownloadPage[16];   // (V4.0.3 Test 3) download-page=
 
 static void startBenchDownloads(void)
 {
@@ -509,6 +513,15 @@ static void startBenchDownloads(void)
       logInfo("[bench] download: %s as form %d, \"%s\"\n", item.videoId, (int)benchDownloads[i].quality, item.title);
    }
    benchDownloadCount = 0;
+   if (benchDownloadPage[0]) {   // (Test 3) R3's page for it, over Home
+      SearchResult item;
+      memset(&item, 0, sizeof item);
+      snprintf(item.videoId, sizeof item.videoId, "%s", benchDownloadPage);
+      snprintf(item.title, sizeof item.title, "%s", benchDownloadPage);
+      logInfo("[bench] download-page: %s\n", benchDownloadPage);
+      openDownloadChoice(&item);
+      benchDownloadPage[0] = 0;
+   }
 }
 
 static void readGlobal(int number, const char *key, const char *value)
@@ -559,6 +572,9 @@ static void readGlobal(int number, const char *key, const char *value)
       jsTests[jsTestCount].script[scriptLength] = 0;
       snprintf(jsTests[jsTestCount].input, sizeof jsTests[0].input, "%s", bar ? bar + 1 : "");
       jsTestCount++;
+   } else if (strcmp(key, "download-page") == 0) {   // (V4.0.3 Test 3) <videoId>
+      if (strlen(value) != 11) { logWarn("[bench] line %d: download-page takes a video id\n", number); return; }
+      snprintf(benchDownloadPage, sizeof benchDownloadPage, "%s", value);
    } else if (strcmp(key, "download") == 0) {   // (V4.0.3) <videoId>|<form>[|<title>]
       static const struct { const char *word; DownloadQuality quality; } FORMS[] = {
          { "2160", DOWNLOAD_2160P }, { "1440", DOWNLOAD_1440P }, { "1080", DOWNLOAD_1080P60 }, { "480", DOWNLOAD_480P },
@@ -1203,7 +1219,7 @@ void updateBench(void)
    if (!bench.jobStartUs) { bench.jobStartUs = now; bench.nextRunUs = now + (uint64_t)bench.startDelay * SECOND_US; }
    if (xmbExportCount) startXmbExports();   // (Test 36) the export knows its folder by now
    if (jsTestCount) runJsTests();           // (V4.0.2) once, at the job's first frame
-   if (benchDownloadCount) startBenchDownloads();   // (V4.0.3) the same
+   if (benchDownloadCount || benchDownloadPage[0]) startBenchDownloads();   // (V4.0.3) the same
    // the XMB's Quit (or the console going off) in the middle of a job: not a crash, so no bench.crashed next start
    if (appExitRequested) { stopJob("stopped: the app is closing"); return; }
    if (bench.stage == BENCH_WAITING) updateWaiting(now);

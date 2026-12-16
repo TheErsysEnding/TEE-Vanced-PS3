@@ -381,3 +381,8 @@
 372	XMB'nin Video sütununa gider: 720p, 60 fps bir videoda 720p60.
 373	XMB'nin Müzik sütununda: "%s%s"
 374	Yalnızca ses  ·  XMB için M4A
+375	Canlı yayın indirilemez.
+376	TEE Vanced'de (İndirilenler), AAC sesiyle oynatılır.
+377	TEE Vanced'de (İndirilenler), Opus sesiyle oynatılır.
+378	YouTube bu videoyu PS3'ün oynattığı hiçbir biçimde sunmuyor.
+379	Bu videonun YouTube biçimleri yüklenemedi.
