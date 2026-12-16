@@ -375,3 +375,9 @@
 366	Altersbeschränkte Videos laufen, wenn du angemeldet bist: Das erste dauert einmalig etwa eine Minute. Unter Konto > Kanal wählst du, welchen Kanal deines Google-Kontos diese PS3 nutzt.
 367	Behoben: Videos, die länger als eine Minute sind, stoppten nach 20 bis 45 Sekunden und sprangen zum nächsten.
 368	TEE VP9 0.4.12: 1440p60 und 4K schneller (bis zu 6%), jedes Bild bitgenau.
+369	720p  ·  MP4 fürs XMB
+370	Fürs XMB kommt der Ton in dessen Musik-Spalte, und das System übernimmt die Datei: TEE Vanced zeigt und spielt sie danach nicht mehr.
+371	Kommt in die Musik-Spalte des XMB: der AAC-Ton von YouTube (128 kbit/s), unverändert.
+372	Kommt in die Video-Spalte des XMB: 720p, bei einem 60-fps-Video 720p60.
+373	In der Musik-Spalte des XMB: „%s%s“
+374	Nur Ton  ·  M4A fürs XMB

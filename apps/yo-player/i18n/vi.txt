@@ -375,3 +375,9 @@
 366	Video bị giới hạn độ tuổi phát được khi bạn đã đăng nhập: video đầu tiên mất khoảng một phút, chỉ một lần. Trong Tài khoản > Kênh, bạn chọn kênh nào của tài khoản Google mà PS3 này dùng.
 367	Đã sửa: video dài hơn một phút dừng lại sau 20 đến 45 giây và chuyển sang video tiếp theo.
 368	TEE VP9 0.4.12: 1440p60 và 4K nhanh hơn (đến 6%), mọi khung hình đều chính xác từng bit.
+369	720p  ·  MP4 cho XMB
+370	Với XMB, âm thanh vào cột Âm nhạc của nó và hệ thống lấy tệp: TEE Vanced sẽ không còn hiển thị hay phát nó.
+371	Vào cột Âm nhạc của XMB: âm thanh AAC của YouTube (128 kbit/s), giữ nguyên.
+372	Vào cột Video của XMB: 720p, hoặc 720p60 với video 60 fps.
+373	Trong cột Âm nhạc của XMB: "%s%s"
+374	Chỉ âm thanh  ·  M4A cho XMB

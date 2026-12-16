@@ -5,16 +5,19 @@
 // and a file that isn't in there is invisible however often the XMB is restarted. cellVideoExport
 // registers the file and moves it to wherever the system keeps videos, which is the same thing the
 // "copy from USB" route does.
+// (V4.0.3) The sound of a video as an M4A goes the same way into the XMB's Music column, through cellMusicExport.
 //
 // The calls are asynchronous and report back through the app's sysutil callback pump, so requests are
 // queued here and stepped one at a time from the main loop.
 
-void initVideoExport(void);      // load the export module; call once at startup
+void initVideoExport(void);      // load the export modules; call once at startup
 void shutdownVideoExport(void);  // call at exit
 
 // queue a finished file for export. path is the full path, title is what the XMB will show.
 // safe to call from the download worker.
 void queueVideoExport(const char *path, const char *title);
+// (V4.0.3) the same for an M4A, into the Music column: artist is the channel (NULL or "" for none)
+void queueMusicExport(const char *path, const char *title, const char *artist);
 
 void updateVideoExport(void);    // step the export along; call once a frame, after appPoll
 

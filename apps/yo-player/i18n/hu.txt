@@ -375,3 +375,9 @@
 366	A korhatáros videók bejelentkezve lejátszhatók: az első egyszer nagyjából egy percig tölt. A Fiók > Csatorna alatt választod ki, hogy a Google-fiókod melyik csatornáját használja ez a PS3.
 367	Javítva: az egy percnél hosszabb videók 20-45 másodperc után megálltak, és a következőre ugrottak.
 368	TEE VP9 0.4.12: 1440p60 és 4K gyorsabb (akár 6%), minden kép bitre azonos.
+369	720p  ·  MP4 az XMB-hez
+370	Az XMB-hez a hang annak Zene oszlopába kerül, és a fájlt a rendszer veszi át: a TEE Vanced utána már nem mutatja és nem játssza le.
+371	Az XMB Zene oszlopába kerül: a YouTube AAC hangja (128 kbit/s), változatlanul.
+372	Az XMB Videó oszlopába kerül: 720p, 60 fps-es videónál 720p60.
+373	Az XMB Zene oszlopában: „%s%s”
+374	Csak hang  ·  M4A az XMB-hez

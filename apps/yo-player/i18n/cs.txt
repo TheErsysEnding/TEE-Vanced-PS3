@@ -375,3 +375,9 @@
 366	Videa s věkovým omezením hrají, když jsi přihlášený: první se jednou načítá asi minutu. V Účet > Kanál vybereš, který kanál tvého účtu Google tato PS3 používá.
 367	Opraveno: videa delší než minuta se po 20 až 45 sekundách zastavila a přešla na další.
 368	TEE VP9 0.4.12: 1440p60 a 4K rychlejší (až o 6%), každý snímek bitově shodný.
+369	720p  ·  MP4 pro XMB
+370	Pro XMB jde zvuk do jeho sloupce Hudba a systém si soubor převezme: TEE Vanced ho pak už nebude ukazovat ani přehrávat.
+371	Jde do sloupce Hudba v XMB: zvuk AAC z YouTube (128 kbit/s), beze změny.
+372	Jde do sloupce Video v XMB: 720p, u videa s 60 fps 720p60.
+373	Ve sloupci Hudba v XMB: „%s%s“
+374	Jen zvuk  ·  M4A pro XMB

@@ -4,6 +4,8 @@
 // that only TEE Vanced plays - 1440p60 VP9 on TEE VP9, 1080p60 H.264 on the TEE Decoder - land in the app's own
 // Downloads page; the third is the remuxed MP4 the XMB's own player keeps up with, handed to its Video column as
 // before. X downloads, O goes back.
+// (V4.0.3) eight rows: the XMB's MP4 in 720p too, and the sound alone as an M4A for the XMB's Music column (asked for on
+// PSX-Place). The rows are a little lower so that the eight end well above the hint row.
 
 #include "screens/download-choice.h"
 #include "i18n.h"   // (V3.1.0) tr: the texts in the language in use
@@ -26,8 +28,10 @@
 #define HEADER_H       45
 #define SUBTITLE_BASE  158      // the video's title, under the page title
 #define LIST_TOP       210
-#define ROW_H          96
+#define ROW_H          90       // (V4.0.3) was 96: eight rows end at 918, above the hint row (958)
 #define PLATE_H        (ROW_H - 12)
+#define NAME_BASE      36       // the name's baseline in the plate (V4.0.3: 38 in a plate of 84)
+#define NOTE_BASE      64       // the note's (68)
 #define LIST_W         1152
 #define ROW_PAD        24
 #define ICON_SIZE      26
@@ -37,15 +41,19 @@
 
 // (V3.1.1 Test 34) the rows in the page's order, 2160p first: DownloadQuality keeps its numbers for the job files
 // (Test 35) and 480p, for the app and for the XMB; the XMB's first row is named for what YouTube has, up to 1080p
+// (V4.0.3) and 720p and the sound alone for the XMB
 static const DownloadQuality ROW_QUALITY[DOWNLOAD_QUALITY_COUNT] = { DOWNLOAD_2160P, DOWNLOAD_1440P, DOWNLOAD_1080P60, DOWNLOAD_480P,
-                                                                     DOWNLOAD_XMB, DOWNLOAD_XMB_480P };
+                                                                     DOWNLOAD_XMB, DOWNLOAD_XMB_720P, DOWNLOAD_XMB_480P,
+                                                                     DOWNLOAD_XMB_SOUND };
 static const char *CHOICE_NAMES[DOWNLOAD_QUALITY_COUNT] = {
    "2160p  ·  4K  ·  VP9",
    "1440p 60 fps  ·  VP9",
    "1080p 60 fps  ·  H.264",
    "480p  ·  H.264",
    N_("Up to 1080p  ·  MP4 for the XMB"),
+   N_("720p  ·  MP4 for the XMB"),
    N_("480p  ·  MP4 for the XMB"),
+   N_("Sound only  ·  M4A for the XMB"),
 };
 
 static SearchResult pendingItem;
@@ -57,10 +65,11 @@ static struct {
    int screenW, screenH;
    int selected;
    int warning;            // an XMB row was picked: its warning is up (X downloads for the XMB, O goes back)
-   DownloadQuality warningQuality;   // (Test 35) ... which of the two
+   DownloadQuality warningQuality;   // (Test 35) ... which of them
    uint32_t plateFill;
 } state;
 static Label   warningLabel;
+static Label   soundWarningLabel;   // (V4.0.3) the same for the sound, which goes to the Music column
 static UiHints warningHints;
 
 static void initDownloadChoice(void)
@@ -85,7 +94,9 @@ static void initDownloadChoice(void)
       tr("Plays in TEE Vanced (Downloads), on the TEE Decoder."),
       tr("Plays in TEE Vanced (Downloads): 480p at up to 30 fps, the smallest file."),   // (Test 35)
       tr("Goes to the XMB's Video column: 1080p, or 720p60 for a 60-fps video."),
+      tr("Goes to the XMB's Video column: 720p, or 720p60 for a 60-fps video."),   // (V4.0.3)
       tr("Goes to the XMB's Video column: 480p at up to 30 fps."),
+      tr("Goes to the XMB's Music column: YouTube's AAC sound (128 kbit/s), unchanged."),
    };
    for (int i = 0; i < DOWNLOAD_QUALITY_COUNT; i++) {
       uiInitLabel(&nameLabels[i], UI_WEIGHT_EXTRABOLD, 0, 0, LIST_W - 2 * ROW_PAD - ICON_SIZE - ICON_GAP, NAME_SIZE,
@@ -97,6 +108,9 @@ static void initDownloadChoice(void)
    uiInitLongLabel(&warningLabel, UI_BODY_WEIGHT, 0, 0, state.screenW * 2 / 3 - 88, 24, activeTheme->textPrimary, TEXT_WRAP,
                    tr("For the XMB, the video goes to its Video column, and the system takes the file: TEE Vanced will not "
                       "list or play it afterwards."));   // (Test 35) the row says the form
+   uiInitLongLabel(&soundWarningLabel, UI_BODY_WEIGHT, 0, 0, state.screenW * 2 / 3 - 88, 24, activeTheme->textPrimary, TEXT_WRAP,
+                   tr("For the XMB, the sound goes to its Music column, and the system takes the file: TEE Vanced will not "
+                      "list or play it afterwards."));   // (V4.0.3)
    uiInitHints(&warningHints);
    uiAddHint(&warningHints, GLYPH_CROSS,  tr("Download for the XMB"));
    uiAddHint(&warningHints, GLYPH_CIRCLE, tr("Back"));
@@ -145,8 +159,8 @@ static void drawDownloadChoice(void)
          drawIcon(&rowIcon, CONTENT_X + ROW_PAD, y + (PLATE_H - rowIcon.tex->h) / 2 - rowIcon.offsetY,
                   picked ? activeTheme->accent : activeTheme->textSecondary);
       int textX = CONTENT_X + ROW_PAD + ICON_SIZE + ICON_GAP;
-      uiDrawLabelAt(&nameLabels[i], textX, uiLabelYForBaseline(&nameLabels[i], y + 38));
-      uiDrawLabelAt(&noteLabels[i], textX, uiLabelYForBaseline(&noteLabels[i], y + 68));
+      uiDrawLabelAt(&nameLabels[i], textX, uiLabelYForBaseline(&nameLabels[i], y + NAME_BASE));
+      uiDrawLabelAt(&noteLabels[i], textX, uiLabelYForBaseline(&noteLabels[i], y + NOTE_BASE));
    }
    uiPlaceLabelCentered(&titleLabel, CONTENT_X, HEADER_Y, HEADER_H);
    drawLabel(&titleLabel);
@@ -154,14 +168,15 @@ static void drawDownloadChoice(void)
    uiDrawHints(&hints, UI_SAFE_RIGHT, UI_HINTS_BOTTOM_Y, UI_ALIGN_RIGHT);
 
    if (state.warning) {   // the box as the other screens draw theirs: scrim, panel, the ring of what has the pad
+      Label *text = state.warningQuality == DOWNLOAD_XMB_SOUND ? &soundWarningLabel : &warningLabel;   // (V4.0.3)
       int panelW = state.screenW * 2 / 3, padX = 44;
-      int textTop = 40, hintsTop = textTop + warningLabel.tt.tex.h + 26;
+      int textTop = 40, hintsTop = textTop + text->tt.tex.h + 26;
       int panelH = hintsTop + UI_HINT_GLYPH_H + 30;
       int x = (state.screenW - panelW) / 2, y = (state.screenH - panelH) / 2;
       fillGfxRectangle(0, 0, state.screenW, state.screenH, activeTheme->scrim);
       uiFillRounded(x, y, panelW, panelH, 26, activeTheme->surface);
       uiDrawFocusRing(x, y, panelW, panelH, UI_RING_ROW, activeTheme->focusBorder);
-      uiDrawLabelAt(&warningLabel, x + padX, y + textTop);
+      uiDrawLabelAt(text, x + padX, y + textTop);
       uiDrawHints(&warningHints, x + padX, y + hintsTop, UI_ALIGN_LEFT);
    }
 }
@@ -171,6 +186,7 @@ static void termDownloadChoice(void)
    uiTermHints(&hints);
    uiTermHints(&warningHints);
    freeLabel(&warningLabel);
+   freeLabel(&soundWarningLabel);
    freeIcon(&rowIcon);
    freeLabel(&titleLabel);
    freeLabel(&videoLabel);

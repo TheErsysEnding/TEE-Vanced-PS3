@@ -28,6 +28,7 @@ typedef struct {
    VfsFile  file;
    int      isOpen;
    int      hasAudio;
+   int      audioOnly;         // (TEE Vanced V4.0.3) no video track: an M4A for the XMB's Music column
    uint64_t bytesWritten;      // total bytes committed to the file (progress / diagnostics)
 
    Mp4Track video, audio;
@@ -48,6 +49,8 @@ typedef struct {
 // duration is not needed, it is measured from the samples and written at close. pass audioRate /
 // audioChannels > 0 to add an AAC track, or 0 for video-only. returns 0 on success, -1 on failure
 // (leaves nothing open, removes a partially written file).
+// (TEE Vanced V4.0.3) h264 NULL: sound only - one AAC track (audioRate / audioChannels > 0) in an M4A, the iTunes brand
+// in its ftyp; width, height and frameDurationNs are not used then, and writeMp4Video must not be called.
 int openMp4Muxer(Mp4Muxer *mux, const char *path, const H264Config *h264, int width, int height,
                  uint64_t frameDurationNs, int audioRate, int audioChannels);
 

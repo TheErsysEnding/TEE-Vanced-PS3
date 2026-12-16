@@ -375,3 +375,9 @@
 366	Vídeos com restrição de idade são reproduzidos quando você está conectado: o primeiro leva cerca de um minuto, uma única vez. Em Conta > Canal você escolhe qual canal da sua conta do Google este PS3 usa.
 367	Corrigido: vídeos com mais de um minuto paravam após 20 a 45 segundos e pulavam para o próximo.
 368	TEE VP9 0.4.12: 1440p60 e 4K mais rápidos (até 6%), cada imagem idêntica bit a bit.
+369	720p  ·  MP4 para a XMB
+370	Para a XMB, o som vai para a coluna Música dela, e o sistema fica com o arquivo: o TEE Vanced não vai mais listá-lo nem reproduzi-lo.
+371	Vai para a coluna Música do XMB: o som AAC do YouTube (128 kbit/s), sem alterações.
+372	Vai para a coluna Vídeo do XMB: 720p, ou 720p60 para um vídeo de 60 fps.
+373	Na coluna Música da XMB: "%s%s"
+374	Só o som  ·  M4A para a XMB

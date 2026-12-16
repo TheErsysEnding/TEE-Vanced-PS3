@@ -375,3 +375,9 @@
 366	Video dengan batasan usia bisa diputar saat kamu login: yang pertama butuh sekitar satu menit, sekali saja. Di Akun > Kanal kamu memilih channel akun Google mana yang dipakai PS3 ini.
 367	Diperbaiki: video yang lebih dari satu menit berhenti setelah 20 sampai 45 detik lalu pindah ke video berikutnya.
 368	TEE VP9 0.4.12: 1440p60 dan 4K lebih cepat (hingga 6%), setiap gambar identik per bit.
+369	720p  ·  MP4 untuk XMB
+370	Untuk XMB, suara masuk ke kolom Musik-nya dan sistem mengambil filenya: TEE Vanced tidak akan menampilkan atau memutarnya lagi.
+371	Masuk ke kolom Musik XMB: suara AAC dari YouTube (128 kbit/s), tanpa diubah.
+372	Masuk ke kolom Video XMB: 720p, atau 720p60 untuk video 60 fps.
+373	Di kolom Musik XMB: "%s%s"
+374	Hanya suara  ·  M4A untuk XMB

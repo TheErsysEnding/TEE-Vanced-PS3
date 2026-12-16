@@ -375,3 +375,9 @@
 366	Yaş sınırlı videolar giriş yaptığında oynar: ilki bir kereliğine yaklaşık bir dakika sürer. Hesap > Kanal bölümünde bu PS3'ün Google hesabının hangi kanalını kullanacağını seçersin.
 367	Düzeltildi: bir dakikadan uzun videolar 20-45 saniye sonra duruyor ve bir sonrakine geçiyordu.
 368	TEE VP9 0.4.12: 1440p60 ve 4K daha hızlı (en fazla yüzde 6), her kare bit düzeyinde aynı.
+369	720p  ·  XMB için MP4
+370	XMB için ses onun Müzik sütununa gider ve dosyayı sistem alır: TEE Vanced onu artık listelemez ve oynatmaz.
+371	XMB'nin Müzik sütununa gider: YouTube'un AAC sesi (128 kbit/s), değiştirilmeden.
+372	XMB'nin Video sütununa gider: 720p, 60 fps bir videoda 720p60.
+373	XMB'nin Müzik sütununda: "%s%s"
+374	Yalnızca ses  ·  XMB için M4A

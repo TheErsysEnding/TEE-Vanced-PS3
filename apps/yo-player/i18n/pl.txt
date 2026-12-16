@@ -375,3 +375,9 @@
 366	Filmy z ograniczeniem wiekowym działają po zalogowaniu: pierwszy wczytuje się jednorazowo około minuty. W Konto > Kanał wybierasz, którego kanału twojego konta Google używa ta PS3.
 367	Naprawiono: filmy dłuższe niż minuta zatrzymywały się po 20–45 sekundach i przechodziły do następnego.
 368	TEE VP9 0.4.12: 1440p60 i 4K szybciej (do 6%), każdy obraz zgodny co do bitu.
+369	720p  ·  MP4 dla XMB
+370	Dla XMB dźwięk trafia do jego kolumny Muzyka, a system przejmuje plik: TEE Vanced nie będzie go już pokazywać ani odtwarzać.
+371	Trafia do kolumny Muzyka w XMB: dźwięk AAC z YouTube (128 kbit/s), bez zmian.
+372	Trafia do kolumny Wideo w XMB: 720p albo 720p60 dla filmu 60 fps.
+373	W kolumnie Muzyka XMB: „%s%s”
+374	Tylko dźwięk  ·  M4A dla XMB

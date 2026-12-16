@@ -644,7 +644,7 @@ static void putTkhdBox(ByteBuffer *buffer, const Mp4Muxer *mux, int isVideo, uin
    int start = beginFullBox(buffer, "tkhd", 0, 0x000007);   // enabled, in movie, in preview
    putU32(buffer, 0);            // creation time
    putU32(buffer, 0);            // modification time
-   putU32(buffer, isVideo ? 1 : 2);   // track id
+   putU32(buffer, isVideo || mux->audioOnly ? 1 : 2);   // track id (V4.0.3: an M4A's only track is the first)
    putU32(buffer, 0);            // reserved
    putU32(buffer, movieDuration);
    putZeros(buffer, 8);          // reserved
@@ -806,12 +806,21 @@ static int writeFtypBox(Mp4Muxer *mux)
 {
    ByteBuffer buffer = { 0 };
    int start = beginBox(&buffer, "ftyp");
-   putBytes(&buffer, "isom", 4);
-   putU32(&buffer, 0x200);
-   putBytes(&buffer, "isom", 4);
-   putBytes(&buffer, "iso2", 4);
-   putBytes(&buffer, "avc1", 4);
-   putBytes(&buffer, "mp41", 4);
+   if (mux->audioOnly) {   // (V4.0.3) an M4A as iTunes and ffmpeg's ipod muxer write it
+      putBytes(&buffer, "M4A ", 4);
+      putU32(&buffer, 0x200);
+      putBytes(&buffer, "M4A ", 4);
+      putBytes(&buffer, "isom", 4);
+      putBytes(&buffer, "iso2", 4);
+      putBytes(&buffer, "mp41", 4);
+   } else {
+      putBytes(&buffer, "isom", 4);
+      putU32(&buffer, 0x200);
+      putBytes(&buffer, "isom", 4);
+      putBytes(&buffer, "iso2", 4);
+      putBytes(&buffer, "avc1", 4);
+      putBytes(&buffer, "mp41", 4);
+   }
    endBox(&buffer, start);
 
    int rc = buffer.outOfMemory ? -1 : writeChunk(mux, buffer.data, buffer.length);
@@ -853,11 +862,12 @@ static int patchMdatSize(Mp4Muxer *mux, uint64_t mdatSize)
 
 static int writeMoovBox(Mp4Muxer *mux)
 {
-   int trackCount = (mux->hasAudio && mux->audio.count > 0) ? 2 : 1;
+   int trackCount = mux->audioOnly ? 1 : (mux->hasAudio && mux->audio.count > 0) ? 2 : 1;
 
    // the tracks are built first because mvhd, which comes before them, needs the longest track's duration
    ByteBuffer tracks = { 0 };
-   uint32_t duration = putTrakBox(&tracks, mux, &mux->video, 1);
+   uint32_t duration = mux->audioOnly ? putTrakBox(&tracks, mux, &mux->audio, 0)   // (V4.0.3) an M4A: the sound alone
+                                      : putTrakBox(&tracks, mux, &mux->video, 1);
    if (trackCount == 2) {
       uint32_t audioDuration = putTrakBox(&tracks, mux, &mux->audio, 0);
       if (audioDuration > duration) duration = audioDuration;
@@ -886,10 +896,14 @@ int openMp4Muxer(Mp4Muxer *mux, const char *path, const H264Config *h264, int wi
    mux->audioRate = audioRate;
    mux->audioChannels = audioChannels;
    mux->hasAudio = (audioRate > 0 && audioChannels > 0);
-   mux->frameDurationTicks = nsToTicks(frameDurationNs, VIDEO_TIMESCALE);
+   mux->audioOnly = h264 == NULL;   // (V4.0.3) an M4A
+   if (mux->audioOnly && !mux->hasAudio) { logError("[mp4] an M4A without its sound's rate and channels\n"); return -1; }
+   mux->frameDurationTicks = mux->audioOnly ? 0 : nsToTicks(frameDurationNs, VIDEO_TIMESCALE);
 
-   mux->avccLength = buildAvcc(h264, mux->avcc, sizeof mux->avcc);
-   if (mux->avccLength < 0) { logError("[mp4] avcC build failed\n"); return -1; }
+   if (!mux->audioOnly) {
+      mux->avccLength = buildAvcc(h264, mux->avcc, sizeof mux->avcc);
+      if (mux->avccLength < 0) { logError("[mp4] avcC build failed\n"); return -1; }
+   }
 
    if (openFs(path, VFS_O_RDWR | VFS_O_CREAT | VFS_O_TRUNC, &mux->file) != 0) { logError("[mp4] open '%s' failed\n", path); return -1; }
    mux->isOpen = 1;
@@ -946,7 +960,7 @@ int closeMp4Muxer(Mp4Muxer *mux)
    int rc = 0;
    if (mux->isOpen) {
       uint64_t mdatSize = mux->bytesWritten - mux->mdatStart;
-      if (mux->video.count == 0 || mux->video.outOfMemory || mux->audio.outOfMemory) rc = -1;
+      if ((mux->audioOnly ? mux->audio.count : mux->video.count) == 0 || mux->video.outOfMemory || mux->audio.outOfMemory) rc = -1;
       if (!rc && writeMoovBox(mux)) rc = -1;
       if (!rc && patchMdatSize(mux, mdatSize)) rc = -1;
       if (closeFs(&mux->file) != 0) rc = -1;

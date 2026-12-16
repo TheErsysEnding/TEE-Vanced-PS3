@@ -29,10 +29,15 @@ typedef enum {
    DOWNLOAD_2160P,      // (V3.1.1 Test 34) 2160p VP9 (+ Opus) for the Downloads page; a video without it gets 1440p's
    DOWNLOAD_480P,       // (Test 35) 480p H.264 (+ AAC) for the Downloads page, at up to 30 fps: the smallest file
    DOWNLOAD_XMB_480P,   // (Test 35) the XMB's MP4 in 480p, at up to 30 fps
+   DOWNLOAD_XMB_720P,   // (V4.0.3) the XMB's MP4 in 720p: 720p30, or 720p60 for a 60-fps video
+   DOWNLOAD_XMB_SOUND,  // (V4.0.3) the sound alone, YouTube's AAC as it is in an M4A, into the XMB's Music column
    DOWNLOAD_QUALITY_COUNT
 } DownloadQuality;
-// (Test 35) the two forms that go to the XMB
-static inline int isXmbQuality(int quality) { return quality == DOWNLOAD_XMB || quality == DOWNLOAD_XMB_480P; }
+// (Test 35) the forms that go to the XMB (V4.0.3: four)
+static inline int isXmbQuality(int quality)
+{
+   return quality == DOWNLOAD_XMB || quality == DOWNLOAD_XMB_480P || quality == DOWNLOAD_XMB_720P || quality == DOWNLOAD_XMB_SOUND;
+}
 void enqueueDownloadAs(const SearchResult *item, DownloadQuality quality);
 
 // The app's downloads: one folder each under getDownloadsDir(), the streams as YouTube served them (no remux: the
