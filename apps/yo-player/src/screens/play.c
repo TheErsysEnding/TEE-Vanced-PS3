@@ -2440,12 +2440,17 @@ static void updateNetwork(void)
    int vp9 = isVideoVp9(state.player), vp9Full = 0, vp9AheadMs = vp9 ? getVideoInputAheadMs(state.player, &vp9Full) : -1;
    if (vp9 && vp9AheadMs < 0) return;
    int inMs = vp9 ? vp9AheadMs : health.aheadMs;
+   // (V4.0.3) the video's last block is in the decoder: no byte more can come, so none is waited for - its last pictures
+   // play out. At a VP9 video's end the decoder's lead runs down to nothing, and the lower stream beside it (read at the
+   // start, never to its end) kept the streams from counting as complete: it paused about 250 ms before the end and
+   // stayed so (V4.0.0, PSX-Place: "the player stops 1s before the end"; a step back started it again)
+   int inputEnded = isVideoInputEnded(state.player);
 
    // the pause while the network catches up
    if (!state.netBuffering) {
       int dry = inMs >= 0 && inMs < NET_DRY_MS;
       if (dry && !vp9 && health.waitingMs < NET_STALL_MS && nowUs - state.firstFrameUs < NET_START_GRACE_US) dry = 0;
-      if ((dry || (!vp9 && health.waitingMs >= NET_STALL_MS)) && !health.complete) {
+      if ((dry || (!vp9 && health.waitingMs >= NET_STALL_MS)) && !health.complete && !inputEnded) {
          state.netBuffering = 1;
          state.netUserPaused = isVideoPaused(state.player);
          state.netBufferingSinceUs = nowUs;
@@ -2459,7 +2464,7 @@ static void updateNetwork(void)
       int target = health.aheadFullMs > 0 && health.aheadFullMs < NET_RESUME_MS ? health.aheadFullMs : NET_RESUME_MS;
       int stalledMs = (int)((nowUs - state.netBufferingSinceUs) / 1000);
       int ready = vp9 ? inMs >= NET_RESUME_MS || vp9Full : health.waitingMs == 0 && health.aheadMs >= target;
-      if (health.complete || ready) {
+      if (health.complete || ready || inputEnded) {
          state.netBuffering = 0;
          // after a long pause from where it stood, the TEE Decoder from the key frame before it (NET_RESEEK_MS). TEE VP9
          // waits for its pictures to be taken without a stop, and the seek would throw its input away (isVideoOnTeeDecoder
