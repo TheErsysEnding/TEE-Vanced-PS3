@@ -119,8 +119,8 @@ static void drawHeader(const Header *h, const Label *title, const Label *note)
 
 // ---- the menu ----
 
-typedef enum { ROW_FOR_YOU, ROW_SUBS, ROW_CHANNELS, ROW_LATER, ROW_HISTORY, ROW_LIKED, ROW_PLAYLISTS, ROW_SIGN_OUT,
-               MENU_ROWS } MenuRow;
+typedef enum { ROW_FOR_YOU, ROW_SUBS, ROW_CHANNELS, ROW_LATER, ROW_HISTORY, ROW_LIKED, ROW_PLAYLISTS, ROW_IDENTITY,
+               ROW_SIGN_OUT, MENU_ROWS } MenuRow;
 
 static const struct { IconId icon; const char *name; } MENU[MENU_ROWS] = {
    { ICON_HAND_POINTER_O, N_("For you") },
@@ -130,6 +130,7 @@ static const struct { IconId icon; const char *name; } MENU[MENU_ROWS] = {
    { ICON_HISTORY,        N_("History") },
    { ICON_OK,             N_("Liked videos") },
    { ICON_DOCS,           N_("Playlists") },
+   { ICON_ARROWS_CW,      N_("Channel") },     // (V4.0.2) who speaks: the Google account or one of its channels
    { ICON_LOCK_OPEN,      N_("Sign out") },
 };
 
@@ -146,6 +147,7 @@ static struct {
 } menu;
 
 static void openChannelList(void);
+static void openIdentityPicker(void);
 
 // The words at a row's right end: what the account holds there, as far as the lists loaded know it.
 static void setMenuDetails(void)
@@ -170,6 +172,9 @@ static void setMenuDetails(void)
    int playlists = getAccountPlaylistCount();
    snprintf(text, sizeof text, "%s", playlists > 0 ? tr("On YouTube and on this PS3") : tr("On this PS3"));
    uiSetTextLabel(&menuDetails[ROW_PLAYLISTS], UI_META_WEIGHT, text);
+   char pageId[ACCOUNT_PAGE_ID_CAP], name[ACCOUNT_NAME_CAP];   // (V4.0.2) the channel picked, or the Google account
+   getAccountChannel(pageId, sizeof pageId, name, sizeof name);
+   uiSetTextLabel(&menuDetails[ROW_IDENTITY], UI_META_WEIGHT, pageId[0] && name[0] ? name : tr("Your Google account"));
    uiSetTextLabel(&menuDetails[ROW_SIGN_OUT], UI_META_WEIGHT, tr("Withdraws this console's sign-in at Google"));
    menu.listsSeen = getAccountListsRevision();
 }
@@ -208,7 +213,8 @@ static void resumeAccountPage(void)
 {
    menuRepeat.timer = sys_time_get_system_time();
    menuRepeat.repeats = 0;
-   if (!isAccountSignedIn()) popScreen();   // signed out meanwhile (the sign-in was withdrawn): nothing to show
+   if (!isAccountSignedIn()) { popScreen(); return; }   // signed out meanwhile (the sign-in was withdrawn): nothing to show
+   setMenuDetails();   // (V4.0.2) a channel picked meanwhile: its name on the Channel row
 }
 
 static void actOnMenuRow(int row)
@@ -221,6 +227,7 @@ static void actOnMenuRow(int row)
    case ROW_HISTORY:   showHomeSection(HOME_SECTION_HISTORY); break;
    case ROW_LIKED:     showHomeSection(HOME_SECTION_LIKED); break;
    case ROW_PLAYLISTS: showHomeSection(HOME_SECTION_PLAYLISTS); break;
+   case ROW_IDENTITY:  openIdentityPicker(); break;
    case ROW_SIGN_OUT:  signOutAccount(); popScreen(); break;   // Home reloads its pages as signed out
    }
 }
@@ -567,3 +574,192 @@ static Screen channelListScreen = { initChannelList, resumeChannelList, updateCh
                                     termChannelList, SCREEN_TERMINATED };
 
 static void openChannelList(void) { pushScreen(&channelListScreen); }
+
+// ---- (V4.0.2) who speaks: the Google account itself, or one of the channels it manages ----
+//
+// YouTube's accounts_list, asked on a worker: the signed-in account first, then its channels (brand accounts). X picks
+// one - its subscriptions, Watch Later, history and playlists are then the ones the app shows, and age-restricted
+// videos still play, as YouTube asks the Google account behind a channel. A sign-in that is itself a channel's (picked
+// on Google's page) lists just that one: the note says why age-restricted videos cannot play with it.
+
+static Label   idTitle, idNote, idStatus;
+static Label   idNames[MAX_ACCOUNT_IDENTITIES], idDetails[MAX_ACCOUNT_IDENTITIES];
+static Icon    idPickedIcon, idOtherIcon;
+static UiHints idHints;
+static ButtonRepeat idRepeat;
+static AccountIdentity *identities;             // the list on screen (UI thread, once loaded)
+static AccountIdentity *loadedIdentities;       // the worker's, handed over under listLock
+static int           loadedCount, loadedBrand;
+static volatile unsigned idAttempt;
+static volatile int  idState;                   // 0 loading, 1 ready (loadedIdentities set), -1 failed
+
+static struct {
+   int screenW, screenH, selected, top, visible, count, brandSignIn;
+   Header header;
+   uint32_t plate;
+   char pageId[ACCOUNT_PAGE_ID_CAP];             // who speaks now
+} ids;
+
+static void identityWorker(uint64_t arg)
+{
+   unsigned mine = (unsigned)arg;
+   AccountIdentity *list = (AccountIdentity *)malloc(sizeof *list * MAX_ACCOUNT_IDENTITIES);
+   int brand = 0, count = list ? getAccountIdentities(list, MAX_ACCOUNT_IDENTITIES, &brand) : -1;
+   lock(&listLock);
+   if (mine == idAttempt) {
+      if (count > 0) { loadedIdentities = list; list = NULL; loadedCount = count; loadedBrand = brand; idState = 1; }
+      else idState = -1;
+   }
+   unlock(&listLock);
+   free(list);
+   exitThread();
+}
+
+static void setIdentityNote(void)
+{
+   uiSetLongTextLabel(&idNote, UI_BODY_WEIGHT, ids.brandSignIn
+      ? tr("This PS3 is signed in as a channel, and YouTube confirms the age only for a Google account: for "
+           "age-restricted videos, sign out and sign in again choosing your Google account.")
+      : tr("Whose subscriptions, Watch Later, history and playlists this PS3 shows. Age-restricted videos play "
+           "through your Google account either way."));
+}
+
+static void initIdentityPicker(void)
+{
+   ids.screenW = getGfxScreenWidth();
+   ids.screenH = getGfxScreenHeight();
+   ids.selected = ids.top = ids.count = ids.brandSignIn = 0;
+   ids.plate = plateFill();
+   getAccountChannel(ids.pageId, sizeof ids.pageId, NULL, 0);
+   if (!listLockReady && createLock(&listLock) == 0) listLockReady = 1;
+
+   uiInitLabel(&idTitle, UI_PAGE_TITLE_WEIGHT, CONTENT_X, 0, AUTO, UI_PAGE_TITLE_SIZE, activeTheme->textPrimary,
+               TEXT_NOWRAP, tr("Channel"));
+   uiInitTextLabel(&idNote, UI_BODY_WEIGHT, CONTENT_X, 0, UI_SAFE_RIGHT - CONTENT_X, UI_BODY_SIZE,
+                   activeTheme->textSecondary, TEXT_WRAP, "");
+   setIdentityNote();
+   uiInitLabel(&idStatus, UI_WEIGHT_BOLD, 0, 0, AUTO, 24, activeTheme->textSecondary, TEXT_NOWRAP, tr("Loading..."));
+   int nameW = LIST_W - 2 * ROW_PAD - ICON_SIZE - ICON_GAP - 360;
+   for (int i = 0; i < MAX_ACCOUNT_IDENTITIES; i++) {
+      uiInitTextLabel(&idNames[i], ROW_WEIGHT, 0, 0, nameW, ROW_TEXT, activeTheme->textPrimary, TEXT_NOWRAP_ELLIPSIS, "");
+      uiInitTextLabel(&idDetails[i], UI_META_WEIGHT, 0, 0, AUTO, UI_META_SIZE, activeTheme->textSecondary, TEXT_NOWRAP, "");
+   }
+   initIcon(&idPickedIcon, ICON_CHECK, ICON_SIZE);
+   initIcon(&idOtherIcon, ICON_CHECK_EMPTY, ICON_SIZE);
+   uiInitHints(&idHints);
+   uiAddHint(&idHints, GLYPH_CROSS, tr("Select"));
+   uiAddHint(&idHints, GLYPH_CIRCLE, tr("Back"));
+   layOutHeader(&ids.header, &idTitle, &idNote);
+   ids.visible = (UI_HINTS_BOTTOM_Y - LIST_CLEAR - ids.header.listTop - PLATE_H) / ROW_H + 1;
+   if (ids.visible < 1) ids.visible = 1;
+
+   lock(&listLock);
+   unsigned mine = ++idAttempt;
+   idState = 0;
+   unlock(&listLock);
+   sys_ppu_thread_t tid;
+   if (spawnThread(&tid, identityWorker, (uint64_t)mine, THREAD_PRIORITY_DEFAULT, THREAD_STACK_SIZE_64KB,
+                   "account-identities") != 0) idState = -1;
+   idRepeat.timer = sys_time_get_system_time();
+   idRepeat.repeats = 0;
+}
+
+static void resumeIdentityPicker(void)
+{
+   idRepeat.timer = sys_time_get_system_time();
+   idRepeat.repeats = 0;
+}
+
+// the worker's list arrives: its rows' labels, the note, and the row of who speaks now selected
+static void takeIdentities(void)
+{
+   lock(&listLock);
+   identities = loadedIdentities;
+   loadedIdentities = NULL;
+   ids.count = identities ? loadedCount : 0;
+   ids.brandSignIn = loadedBrand;
+   unlock(&listLock);
+   for (int i = 0; i < ids.count; i++) {
+      const AccountIdentity *id = &identities[i];
+      uiSetTextLabel(&idNames[i], ROW_WEIGHT, id->name[0] ? id->name : tr("Channel"));
+      uiSetTextLabel(&idDetails[i], UI_META_WEIGHT,
+                     !id->pageId[0] ? (ids.brandSignIn ? tr("Channel") : tr("Your Google account"))
+                                    : id->handle[0] ? id->handle : tr("Channel"));
+      if (strcmp(id->pageId, ids.pageId) == 0) ids.selected = i;
+   }
+   if (ids.brandSignIn) { setIdentityNote(); layOutHeader(&ids.header, &idTitle, &idNote); }
+}
+
+static void updateIdentityPicker(void)
+{
+   if (idState == 1 && !identities) takeIdentities();
+   if (idState == -1 && !identities)
+      setLabelText(&idStatus, tr("YouTube did not say which channels this account manages. O goes back."));
+
+   int rail = updateRailOverScreen(SIDE_ACCOUNT);
+   if (rail == RAIL_GONE) return;
+   if (rail != RAIL_NOT_OPEN) { if (!isSidebarFocused()) resumeIdentityPicker(); return; }
+   if (isPadButtonPressed(PAD_BTN_CIRCLE)) { popScreen(); return; }
+   if (!identities || ids.count == 0) return;
+
+   if      (isRepeatDue(&idRepeat, getPadButtonState(PAD_BTN_DOWN))) ids.selected++;
+   else if (isRepeatDue(&idRepeat, getPadButtonState(PAD_BTN_UP)))   ids.selected--;
+   if (ids.selected < 0) ids.selected = ids.count - 1;
+   if (ids.selected >= ids.count) ids.selected = 0;
+   if (ids.selected < ids.top) ids.top = ids.selected;
+   if (ids.selected >= ids.top + ids.visible) ids.top = ids.selected - ids.visible + 1;
+
+   if (isPadButtonPressed(PAD_BTN_CROSS)) {
+      const AccountIdentity *id = &identities[ids.selected];
+      if (strcmp(id->pageId, ids.pageId) != 0) setAccountChannel(id->pageId, id->name);   // the pages reload as it
+      popScreen();
+   }
+}
+
+static void drawIdentityPicker(void)
+{
+   fillGfxRectangle(0, 0, ids.screenW, ids.screenH, activeTheme->appBg);
+   if (!isSidebarFocused()) drawSidebarPassive(ids.screenH, SIDE_ACCOUNT);
+   if (identities && ids.count > 0) {
+      int end = ids.top + ids.visible;
+      if (end > ids.count) end = ids.count;
+      drawFocusPlate(ids.header.listTop + (ids.selected - ids.top) * ROW_H, ids.plate);
+      for (int row = ids.top; row < end; row++) {
+         int y = ids.header.listTop + (row - ids.top) * ROW_H, speaking = strcmp(identities[row].pageId, ids.pageId) == 0;
+         drawRowIcon(speaking ? &idPickedIcon : &idOtherIcon, y,
+                     row == ids.selected || speaking ? activeTheme->accent : activeTheme->textSecondary);
+         int baseline = rowBaseline(y);
+         uiDrawLabelAt(&idNames[row], CONTENT_X + ROW_PAD + ICON_SIZE + ICON_GAP, uiLabelYForBaseline(&idNames[row], baseline));
+         uiDrawLabelAt(&idDetails[row], CONTENT_X + LIST_W - ROW_PAD - idDetails[row].tt.tex.w,
+                       uiLabelYForBaseline(&idDetails[row], baseline));
+      }
+   } else {
+      uiDrawLabelAt(&idStatus, CONTENT_X, uiLabelYForBaseline(&idStatus, rowBaseline(ids.header.listTop)));
+   }
+   drawHeader(&ids.header, &idTitle, &idNote);
+   uiDrawHints(&idHints, UI_SAFE_RIGHT, UI_HINTS_BOTTOM_Y, UI_ALIGN_RIGHT);
+   if (isSidebarFocused()) drawSidebar(ids.screenH);
+}
+
+static void termIdentityPicker(void)
+{
+   lock(&listLock);
+   idAttempt++;   // a worker still asking drops its answer
+   free(loadedIdentities);
+   loadedIdentities = NULL;
+   unlock(&listLock);
+   free(identities);
+   identities = NULL;
+   uiTermHints(&idHints);
+   freeIcon(&idPickedIcon);
+   freeIcon(&idOtherIcon);
+   freeLabel(&idTitle);
+   freeLabel(&idNote);
+   freeLabel(&idStatus);
+   for (int i = 0; i < MAX_ACCOUNT_IDENTITIES; i++) { freeLabel(&idNames[i]); freeLabel(&idDetails[i]); }
+}
+
+static Screen identityPickerScreen = { initIdentityPicker, resumeIdentityPicker, updateIdentityPicker,
+                                       drawIdentityPicker, NULL, termIdentityPicker, SCREEN_TERMINATED };
+
+static void openIdentityPicker(void) { pushScreen(&identityPickerScreen); }

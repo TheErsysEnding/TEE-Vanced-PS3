@@ -359,3 +359,19 @@
 350	Shorts: o pagină proprie în bară, iar căutarea youtube shorts merge din nou.
 351	Marea actualizare de performanță: TEE VP9 decodează de până la două ori mai repede - 1440p60 și 4K30 ar trebui să meargă acum la orice videoclip YouTube.
 352	Nou: 4K la 60 de cadre pe secundă, în beta - alege 2160p60 din START > Calitate. Încă nu e complet stabil și revine des la 1440p60.
+353	Se încarcă playerul TV YouTube...
+354	Se pregătește playerul TV YouTube – o singură dată, cam un minut...
+355	Videoclipul cu restricție de vârstă nu a putut fi deblocat: scriptul playerului YouTube nu a funcționat.
+356	Acest videoclip are restricție de vârstă: conectează-te cu un cont de adult ca să-l vezi.
+357	Se deblochează videoclipul cu restricție de vârstă...
+358	YouTube nu deblochează acest videoclip cu restricție de vârstă pentru contul tău.
+359	Timpul de reclame YouTube înaintea acestui videoclip: %d s
+360	Alege contul Google, nu un canal
+361	Acest PS3 este conectat ca un canal, iar YouTube confirmă vârsta doar pentru conturile Google. Deconectează-te din Cont și conectează-te din nou alegând contul tău Google, nu canalul – apoi poți trece la canal din Cont.
+362	Acest PS3 este conectat ca un canal, iar YouTube confirmă vârsta doar pentru conturile Google: pentru videoclipuri cu restricție de vârstă, deconectează-te și conectează-te din nou alegând contul tău Google.
+363	Stabilește de la cine vin abonamentele, Vizionează mai târziu, istoricul și playlisturile de pe acest PS3. Videoclipurile cu restricție de vârstă se redau oricum prin contul tău Google.
+364	YouTube nu a indicat ce canale gestionează acest cont. O revine.
+365	Contul tău Google
+366	Videoclipurile cu restricție de vârstă rulează când ești conectat: primul durează o singură dată cam un minut. În Cont > Canal alegi ce canal al contului tău Google folosește acest PS3.
+367	Remediat: videoclipurile mai lungi de un minut se opreau după 20 - 45 de secunde și treceau la următorul.
+368	TEE VP9 0.4.12: 1440p60 și 4K mai rapide (cu până la 6%), fiecare imagine identică bit cu bit.

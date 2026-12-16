@@ -359,3 +359,19 @@
 350	Shorts: một trang riêng trong thanh bên, và tìm kiếm youtube shorts hoạt động trở lại.
 351	Bản cập nhật hiệu năng lớn: TEE VP9 giải mã nhanh gấp tới hai lần - 1440p60 và 4K30 giờ sẽ chạy được với mọi video YouTube.
 352	Mới: 4K 60 khung hình/giây, bản beta - chọn 2160p60 trong START > Chất lượng. Chưa hoàn toàn ổn định và thường quay về 1440p60.
+353	Đang tải trình phát TV của YouTube...
+354	Đang chuẩn bị trình phát TV của YouTube – chỉ một lần, khoảng một phút...
+355	Không thể mở khóa video giới hạn độ tuổi: tập lệnh trình phát của YouTube không hoạt động.
+356	Video này bị giới hạn độ tuổi: hãy đăng nhập bằng tài khoản người lớn để xem.
+357	Đang mở khóa video giới hạn độ tuổi...
+358	YouTube không mở khóa video giới hạn độ tuổi này cho tài khoản của bạn.
+359	Thời gian quảng cáo của YouTube trước video này: %d giây
+360	Chọn tài khoản Google, không phải kênh
+361	PS3 này đang đăng nhập bằng một kênh, và YouTube chỉ xác minh độ tuổi cho tài khoản Google. Hãy đăng xuất trong Tài khoản rồi đăng nhập lại, chọn tài khoản Google của bạn chứ không phải kênh – sau đó bạn có thể chuyển sang kênh trong Tài khoản.
+362	PS3 này đang đăng nhập bằng một kênh, và YouTube chỉ xác minh độ tuổi cho tài khoản Google: để xem video giới hạn độ tuổi, hãy đăng xuất rồi đăng nhập lại và chọn tài khoản Google của bạn.
+363	Quyết định PS3 này hiển thị kênh đăng ký, Xem sau, lịch sử và danh sách phát của ai. Dù chọn bên nào, video giới hạn độ tuổi vẫn phát qua tài khoản Google của bạn.
+364	YouTube không cho biết tài khoản này quản lý những kênh nào. O để quay lại.
+365	Tài khoản Google của bạn
+366	Video bị giới hạn độ tuổi phát được khi bạn đã đăng nhập: video đầu tiên mất khoảng một phút, chỉ một lần. Trong Tài khoản > Kênh, bạn chọn kênh nào của tài khoản Google mà PS3 này dùng.
+367	Đã sửa: video dài hơn một phút dừng lại sau 20 đến 45 giây và chuyển sang video tiếp theo.
+368	TEE VP9 0.4.12: 1440p60 và 4K nhanh hơn (đến 6%), mọi khung hình đều chính xác từng bit.

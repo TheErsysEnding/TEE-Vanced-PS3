@@ -359,3 +359,19 @@
 350	Shorts: kenar çubuğunda kendi sayfası ve youtube shorts araması yeniden çalışıyor.
 351	Büyük performans güncellemesi: TEE VP9 iki kata kadar hızlı çözüyor - 1440p60 ve 4K30 artık her YouTube videosunda çalışmalı.
 352	Yeni: saniyede 60 kare ile 4K, beta olarak - START > Kalite içinden 2160p60'ı seç. Henüz tam kararlı değil ve sık sık 1440p60'a düşer.
+353	YouTube'un TV oynatıcısı yükleniyor...
+354	YouTube'un TV oynatıcısı hazırlanıyor – yalnızca bir kez, yaklaşık bir dakika...
+355	Yaş sınırlı video açılamadı: YouTube'un oynatıcı betiği çalışmadı.
+356	Bu video yaş sınırlı: izlemek için yetişkin bir hesapla giriş yap.
+357	Yaş sınırlı video açılıyor...
+358	YouTube bu yaş sınırlı videoyu hesabın için açmıyor.
+359	Bu videodan önceki YouTube reklam süresi: %d sn
+360	Kanalı değil, Google hesabını seç
+361	Bu PS3'te kanal olarak giriş yapılmış ve YouTube yaşı yalnızca Google hesapları için doğrular. Hesap altında çıkış yap, ardından kanalı değil, Google hesabını seçerek yeniden giriş yap – sonra Hesap altında kanala geçebilirsin.
+362	Bu PS3'te kanal olarak giriş yapılmış ve YouTube yaşı yalnızca Google hesapları için doğrular: yaş sınırlı videolar için çıkış yap ve Google hesabını seçerek yeniden giriş yap.
+363	Bu PS3'ün kimin aboneliklerini, Daha sonra izle listesini, geçmişini ve oynatma listelerini gösterdiğini belirler. Yaş sınırlı videolar her iki durumda da Google hesabın üzerinden oynatılır.
+364	YouTube bu hesabın hangi kanalları yönettiğini bildirmedi. O geri döner.
+365	Google hesabın
+366	Yaş sınırlı videolar giriş yaptığında oynar: ilki bir kereliğine yaklaşık bir dakika sürer. Hesap > Kanal bölümünde bu PS3'ün Google hesabının hangi kanalını kullanacağını seçersin.
+367	Düzeltildi: bir dakikadan uzun videolar 20-45 saniye sonra duruyor ve bir sonrakine geçiyordu.
+368	TEE VP9 0.4.12: 1440p60 ve 4K daha hızlı (en fazla yüzde 6), her kare bit düzeyinde aynı.

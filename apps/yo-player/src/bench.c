@@ -110,6 +110,7 @@
 #include "vfs.h"                // ... fileExists
 #include "app-paths.h"          // getAppDataDir, APP_VERSION
 #include "app.h"                // requestAppExit, appExitRequested
+#include "js-engine.h"          // (V4.0.2) js-test=: runJs
 #include "pad.h"
 #include "gfx.h"                // getGfxFlipStats, getGfxVblanksMissed, the VRAM in use
 #include "vfs.h"
@@ -431,6 +432,65 @@ static void startXmbExports(void)
    xmbExportCount = 0;
 }
 
+// (V4.0.2) the job's js-test= lines: a script and its input in the data folder, run by QuickJS (js-engine.h) on
+// the job's first frame - how long, how much heap. The answer goes beside the input, as <input>.out
+#define MAX_JS_TESTS   4
+#define JS_TEST_MAX    (16 * 1024 * 1024)
+#define JS_TEST_LIMIT  (120u * 1024 * 1024)   // ejs on the whole TV player needed 103 MB in RPCS3
+static struct { char script[64], input[64]; } jsTests[MAX_JS_TESTS];
+static int jsTestCount;
+
+static unsigned userMemoryFreeMb(void)
+{
+   sys_memory_info_t memory;
+   return sys_memory_get_user_memory_size(&memory) == CELL_OK ? (unsigned)(memory.available_user_memory >> 20) : 0;
+}
+
+static void runJsTests(void)
+{
+   for (int i = 0; i < jsTestCount; i++) {
+      char scriptPath[PATH_CAP], inputPath[PATH_CAP], outPath[PATH_CAP + 8];
+      snprintf(scriptPath, sizeof scriptPath, "%s/%s", getAppDataDir(), jsTests[i].script);
+      snprintf(inputPath, sizeof inputPath, "%s/%s", getAppDataDir(), jsTests[i].input);
+      int scriptCut = 0, inputCut = 0;
+      char *script = readWhole(scriptPath, JS_TEST_MAX, &scriptCut);
+      char *input = jsTests[i].input[0] ? readWhole(inputPath, JS_TEST_MAX, &inputCut) : NULL;
+      if (!script || (jsTests[i].input[0] && !input) || scriptCut || inputCut) {
+         logWarn("[bench] js-test %s | %s: not there, or bigger than %d MB\n", jsTests[i].script, jsTests[i].input,
+                 JS_TEST_MAX >> 20);
+         free(script);
+         free(input);
+         continue;
+      }
+      size_t scriptLength = strlen(script), inputLength = input ? strlen(input) : 0;
+      unsigned freeBefore = userMemoryFreeMb();
+      logInfo("[bench] js-test %s (%u KB) | %s (%u KB): running, %u MB free\n", jsTests[i].script,
+              (unsigned)(scriptLength >> 10), jsTests[i].input, (unsigned)(inputLength >> 10), freeBefore);
+      char *output = NULL;
+      JsRunInfo info;
+      int rc = runJs(script, scriptLength, input, inputLength, JS_TEST_LIMIT, NULL, &output, &info);
+      if (rc == 0) {
+         snprintf(outPath, sizeof outPath, "%s.out", inputPath);
+         VfsFile file;
+         if (openFs(outPath, VFS_O_WRONLY | VFS_O_CREAT | VFS_O_TRUNC, &file) == 0) {
+            writeFs(&file, output, (uint64_t)strlen(output));
+            closeFs(&file);
+         }
+         logInfo("[bench] js-test %s: ok in %u ms, heap up to %u KB (%u KB at the end), answer %u B: %.300s\n",
+                 jsTests[i].script, info.ms, (unsigned)(info.peakBytes >> 10), (unsigned)(info.endBytes >> 10),
+                 (unsigned)strlen(output), output);
+      } else {
+         logError("[bench] js-test %s: FAILED after %u ms, heap up to %u KB: %s\n", jsTests[i].script, info.ms,
+                  (unsigned)(info.peakBytes >> 10), info.error);
+      }
+      logInfo("[bench] js-test %s: %u MB free after (before %u)\n", jsTests[i].script, userMemoryFreeMb(), freeBefore);
+      free(output);
+      free(script);
+      free(input);
+   }
+   jsTestCount = 0;
+}
+
 static void readGlobal(int number, const char *key, const char *value)
 {
    if      (strcmp(key, "start-delay") == 0) readSeconds(number, key, value, &bench.startDelay, 0);
@@ -467,6 +527,18 @@ static void readGlobal(int number, const char *key, const char *value)
       snprintf(xmbExports[xmbExportCount].title, sizeof xmbExports[0].title, "%s", bar && bar[1] ? bar + 1 : name);
       xmbExports[xmbExportCount].raw = strcmp(key, "xmb-export-raw") == 0;
       xmbExportCount++;
+   } else if (strcmp(key, "js-test") == 0) {   // (V4.0.2) <script>|<input>, both in the data folder
+      if (jsTestCount >= MAX_JS_TESTS) { logWarn("[bench] line %d: more than %d js-test lines - left out\n", number, MAX_JS_TESTS); return; }
+      const char *bar = strchr(value, '|');
+      int scriptLength = bar ? (int)(bar - value) : (int)strlen(value);
+      if (scriptLength <= 0 || scriptLength >= (int)sizeof jsTests[0].script) {
+         logWarn("[bench] line %d: js-test takes <script>|<input>\n", number);
+         return;
+      }
+      memcpy(jsTests[jsTestCount].script, value, (size_t)scriptLength);
+      jsTests[jsTestCount].script[scriptLength] = 0;
+      snprintf(jsTests[jsTestCount].input, sizeof jsTests[0].input, "%s", bar ? bar + 1 : "");
+      jsTestCount++;
    } else {
       logWarn("[bench] line %d: \"%.24s\" is no key of a job - ignored\n", number, key);
    }
@@ -1083,6 +1155,7 @@ void updateBench(void)
    if (bench.memoryDue) { bench.memoryDue = 0; logMemory(bench.memoryRun); }
    if (!bench.jobStartUs) { bench.jobStartUs = now; bench.nextRunUs = now + (uint64_t)bench.startDelay * SECOND_US; }
    if (xmbExportCount) startXmbExports();   // (Test 36) the export knows its folder by now
+   if (jsTestCount) runJsTests();           // (V4.0.2) once, at the job's first frame
    // the XMB's Quit (or the console going off) in the middle of a job: not a crash, so no bench.crashed next start
    if (appExitRequested) { stopJob("stopped: the app is closing"); return; }
    if (bench.stage == BENCH_WAITING) updateWaiting(now);

@@ -198,6 +198,7 @@
 // "Loading..." and the failure reason, centred on the black screen
 #define STATUS_TEXT_SIZE   24
 #define STATUS_TEXT_WEIGHT UI_WEIGHT_BOLD
+#define FAIL_TEXT_W        1400   // (V4.0.2) a failure reason wraps here, its lines centred under each other
 
 // subtitles: triangle cycles off -> track 1 -> track 2 -> ... -> off; the active cue draws low on the
 // picture, above the bottom block while the HUD is up (and above the skip offer while that stands too), and
@@ -308,9 +309,13 @@ typedef struct { int itag, width, height, fps, isVp9; char url[MAX_STREAM_URL]; 
 
 static struct {
    volatile Stage   stage;
-   char             message[128];     // failure reason (worker writes, UI reads)
+   char             message[768];     // failure reason (worker writes, UI reads); (V4.0.2) a translated one
+                                      // runs to a few hundred bytes (what an age-restricted video needs)
+   int              failShown;        // (V4.0.2) the reason is in statusLabel's texture (showFailText)
    VideoPlayer     *pendingPlayer;    // built by the worker, adopted by the UI thread
    volatile int     workerDone;
+   volatile int     leaving;          // (V4.0.2) termPlay: the worker's waits end, its resolve stops
+   volatile int     adWaitLeft;       // (V4.0.2) seconds until YouTube's ads before the video have had their time
    int              threadActive;
    sys_ppu_thread_t workerTid;
    VideoPlayer     *player;
@@ -688,7 +693,23 @@ static void worker(uint64_t arg)
    if (!info || !extractor) { fail(tr("unrecognised link or id")); goto done; }
 
    // resolve (stage stays STAGE_LOADING, set by initPlay's memset, until we adopt or fail)
-   if (extractor->extract(requestedInput, info) != 0 || info->formatCount == 0) { fail(tr("resolve failed")); goto done; }
+   if (extractor->extract(requestedInput, info) != 0 || info->formatCount == 0) {
+      // (V4.0.2) a video YouTube plays only to a signed-in adult says why it does not play
+      if (state.leaving) goto done;
+      if (info->ageGate == AGE_GATE_SIGN_IN)
+         fail(tr("This video is age-restricted: sign in with an adult account to watch it."));
+      else if (info->ageGate == AGE_GATE_REFUSED)
+         fail(tr("YouTube does not unlock this age-restricted video for your account."));
+      else if (info->ageGate == AGE_GATE_CHANNEL)
+         fail(tr("This PS3 is signed in as a channel, and YouTube confirms the age only for a Google account. Sign out "
+                 "under Account and sign in again choosing your Google account, not the channel - you can switch to "
+                 "the channel under Account afterwards."));
+      else if (info->ageGate == AGE_GATE_SCRIPT)
+         fail(tr("The age-restricted video could not be unlocked: YouTube's player script did not work out."));
+      else
+         fail(tr("resolve failed"));
+      goto done;
+   }
    strCopy(state.title, sizeof state.title, info->title);
    strCopy(state.description, sizeof state.description, info->description);
    // the resolve keeps the first 2047 bytes of a description, so one that fills them was cut there (one of
@@ -809,6 +830,17 @@ static void worker(uint64_t arg)
    // the streams, kept: a video played to its end is reopened from them (reopenAt), not resolved again
    strCopy(state.videoUrl, sizeof state.videoUrl, video->url);
    strCopy(state.audioUrl, sizeof state.audioUrl, audio ? audio->url : "");
+
+   // (V4.0.2) through YouTube's TV client: googlevideo answers the urls only once the ads YouTube put in front of
+   // the video have had their time (403 before) - the line under the spinner counts the seconds down
+   while (info->streamsFromUs && !state.leaving) {
+      uint64_t now = sys_time_get_system_time();
+      if (now >= info->streamsFromUs) break;
+      state.adWaitLeft = (int)((info->streamsFromUs - now + 999999) / 1000000);
+      sleepMs(100);
+   }
+   state.adWaitLeft = 0;
+   if (state.leaving) goto done;
 
    // open the decoder: both streams ride the http module by range request. an audio open
    // failure inside the player just means silent playback. NULL if it can't be demuxed/decoded.
@@ -1044,6 +1076,26 @@ static void setSubtitleText(const char *text)
    }
    escaped[length] = 0;
    renderFontAligned(&subtitleLabel.tt, subtitleLabel.font, subtitleLabel.size, escaped, 0xFFFFFFFFu, SUBTITLE_MAX_W,
+                     TEXT_WRAP, NULL, NULL, TEXT_ALIGN_CENTER);
+}
+
+// (V4.0.2) The failure reason into statusLabel's texture, wrapped at FAIL_TEXT_W with its lines centred - as a cue
+// is (setSubtitleText): what an age-restricted video needs (which account to sign in with) takes two lines, and in
+// Russian or Arabic more bytes than a Label holds. Called once: after a failure the screen shows nothing else.
+static void showFailText(const char *text)
+{
+   static char clean[sizeof state.message], escaped[2 * sizeof state.message];
+   uiCleanText(clean, sizeof clean, text);
+   int length = 0;
+   for (const char *c = clean; *c && length < (int)sizeof escaped - 3; c++) {
+      if (*c == '{' || *c == '[') escaped[length++] = *c;
+      escaped[length++] = *c;
+   }
+   escaped[length] = 0;
+   strCopy(statusLabel.text, sizeof statusLabel.text, clean);   // its start: nothing compares it after a failure
+   statusLabel.font = uiPickFont(STATUS_TEXT_WEIGHT, clean);
+   statusLabel.raw  = 1;
+   renderFontAligned(&statusLabel.tt, statusLabel.font, statusLabel.size, escaped, activeTheme->textPrimary, FAIL_TEXT_W,
                      TEXT_WRAP, NULL, NULL, TEXT_ALIGN_CENTER);
 }
 
@@ -2691,8 +2743,15 @@ static void updatePlay(void)
 
    // status text: the failure reason, or "Loading..." until playback. setLabelText skips unchanged
    // text, so calling it each frame only rasterises on a real change.
-   if (state.stage == STAGE_FAILED) setLabelText(&statusLabel, state.message);
-   else if (state.stage != STAGE_PLAYING) setLabelText(&statusLabel, tr("Loading..."));
+   // (V4.0.2) an age-restricted video says what takes it longer: the TV player being prepared, the ads' time
+   if (state.stage == STAGE_FAILED) {
+      if (!state.failShown) { showFailText(state.message); state.failShown = 1; }
+   } else if (state.stage != STAGE_PLAYING) {
+      char note[256];
+      if (state.adWaitLeft > 0) snprintf(note, sizeof note, tr("YouTube's ad time before this video: %d s"), state.adWaitLeft);
+      else getResolveNote(note, sizeof note);
+      setLabelText(&statusLabel, note[0] ? note : tr("Loading..."));
+   }
 }
 
 // measure the real presented frame rate: a changed frame pointer is a new frame; tally them per second.
@@ -3654,12 +3713,21 @@ static void drawPlay(void)
 
    // until the first frame is presented (open, then the async resume seek's reload) keep the loading
    // status up instead of a black screen; with no player this shows the failure message.
-   if (!state.firstFrameSeen)
-      drawLabelAt(&statusLabel, state.screenW / 2 - statusLabel.tt.tex.w / 2, uiLabelYForCenter(&statusLabel, 0, state.screenH));
+   if (!state.firstFrameSeen) {
+      // (V4.0.2) a failure reason of several lines (showFailText) is centred as a block: half of the lines past the
+      // first go above the one-line centre
+      int y = uiLabelYForCenter(&statusLabel, 0, state.screenH);
+      int extra = statusLabel.tt.tex.h - uiGetTextMetrics(statusLabel.font, statusLabel.size).texH;
+      if (extra > 0) y -= extra / 2;
+      drawLabelAt(&statusLabel, state.screenW / 2 - statusLabel.tt.tex.w / 2, y);
+   }
 }
 
 static void termPlay(void)
 {
+   // (V4.0.2) an age-restricted video's worker may be in its minute of QuickJS or the ads' seconds: both end now
+   state.leaving = 1;
+   if (state.threadActive) stopResolve();
    if (state.threadActive) { joinThread(state.workerTid); state.threadActive = 0; }
    if (state.sbThreadActive) { joinThread(state.sbWorkerTid); state.sbThreadActive = 0; }   // usually already done
    if (state.subThreadActive) {   // (V3.0.3) a translation would go on to the end of the track: stop it

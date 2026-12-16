@@ -359,3 +359,19 @@
 350	Shorts : une page à eux dans la barre, et la recherche youtube shorts fonctionne à nouveau.
 351	La grande mise à jour des performances : TEE VP9 décode jusqu'à deux fois plus vite - la 1440p60 et la 4K30 devraient maintenant marcher sur chaque vidéo YouTube.
 352	Nouveau : la 4K à 60 images par seconde, en bêta - choisis 2160p60 dans START > Qualité. Elle n'est pas encore tout à fait stable et repasse souvent en 1440p60.
+353	Chargement du lecteur TV de YouTube...
+354	Préparation du lecteur TV de YouTube – une seule fois, environ une minute...
+355	Impossible de débloquer la vidéo soumise à une limite d'âge : le script du lecteur YouTube a échoué.
+356	Cette vidéo est soumise à une limite d'âge : connecte-toi avec un compte adulte pour la regarder.
+357	Déblocage de la vidéo soumise à une limite d'âge...
+358	YouTube ne débloque pas cette vidéo soumise à une limite d'âge pour ton compte.
+359	Temps de publicité YouTube avant cette vidéo : %d s
+360	Choisis ton compte Google, pas une chaîne
+361	Cette PS3 est connectée en tant que chaîne, et YouTube ne confirme l'âge que pour un compte Google. Déconnecte-toi dans Compte et reconnecte-toi en choisissant ton compte Google, pas la chaîne – tu pourras ensuite passer à la chaîne dans Compte.
+362	Cette PS3 est connectée en tant que chaîne, et YouTube ne confirme l'âge que pour un compte Google : pour les vidéos soumises à une limite d'âge, déconnecte-toi et reconnecte-toi en choisissant ton compte Google.
+363	Détermine de qui cette PS3 affiche les abonnements, À regarder plus tard, l'historique et les playlists. Les vidéos soumises à une limite d'âge passent de toute façon par ton compte Google.
+364	YouTube n'a pas indiqué quelles chaînes ce compte gère. O revient en arrière.
+365	Ton compte Google
+366	Les vidéos soumises à une limite d'âge se lisent si tu es connecté : la première prend environ une minute, une seule fois. Dans Compte > Chaîne, tu choisis quelle chaîne de ton compte Google cette PS3 utilise.
+367	Corrigé : les vidéos de plus d'une minute s'arrêtaient après 20 à 45 secondes et passaient à la suivante.
+368	TEE VP9 0.4.12 : 1440p60 et 4K plus rapides (jusqu'à 6%), chaque image identique au bit près.

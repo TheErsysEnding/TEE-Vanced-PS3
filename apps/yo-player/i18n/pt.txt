@@ -359,3 +359,19 @@
 350	Shorts: uma página própria na barra, e a busca por youtube shorts funciona de novo.
 351	A grande atualização de desempenho: o TEE VP9 decodifica até duas vezes mais rápido - 1440p60 e 4K30 devem funcionar agora em todos os vídeos do YouTube.
 352	Novo: 4K a 60 quadros por segundo, em beta - escolha 2160p60 em START > Qualidade. Ainda não é totalmente estável e muitas vezes volta para 1440p60.
+353	Carregando o player de TV do YouTube...
+354	Preparando o player de TV do YouTube – só uma vez, cerca de um minuto...
+355	Não foi possível desbloquear o vídeo com restrição de idade: o script do player do YouTube falhou.
+356	Este vídeo tem restrição de idade: faça login com uma conta de adulto para assistir.
+357	Desbloqueando o vídeo com restrição de idade...
+358	O YouTube não desbloqueia este vídeo com restrição de idade para a sua conta.
+359	Tempo de anúncios do YouTube antes deste vídeo: %d s
+360	Escolha sua conta Google, não um canal
+361	Este PS3 está conectado como um canal, e o YouTube só confirma a idade de contas Google. Em Conta, saia e faça login de novo escolhendo sua conta Google, não o canal – depois você pode trocar para o canal ali mesmo.
+362	Este PS3 está conectado como um canal, e o YouTube só confirma a idade de contas Google: para vídeos com restrição de idade, saia da conta e faça login de novo escolhendo sua conta Google.
+363	Define de quem são as inscrições, Assistir mais tarde, histórico e playlists que este PS3 mostra. Vídeos com restrição de idade passam pela sua conta Google de qualquer forma.
+364	O YouTube não informou quais canais esta conta gerencia. O volta.
+365	Sua conta Google
+366	Vídeos com restrição de idade são reproduzidos quando você está conectado: o primeiro leva cerca de um minuto, uma única vez. Em Conta > Canal você escolhe qual canal da sua conta do Google este PS3 usa.
+367	Corrigido: vídeos com mais de um minuto paravam após 20 a 45 segundos e pulavam para o próximo.
+368	TEE VP9 0.4.12: 1440p60 e 4K mais rápidos (até 6%), cada imagem idêntica bit a bit.

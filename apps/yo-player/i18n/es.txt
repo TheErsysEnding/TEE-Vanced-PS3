@@ -360,3 +360,19 @@
 350	Shorts: una página propia en la barra, y buscar youtube shorts vuelve a funcionar.
 351	La gran actualización de rendimiento: TEE VP9 decodifica hasta el doble de rápido - 1440p60 y 4K30 deberían funcionar ahora en todos los videos de YouTube.
 352	Nuevo: 4K a 60 imágenes por segundo, en beta - elige 2160p60 en START > Calidad. Aún no es del todo estable y a menudo vuelve a 1440p60.
+353	Cargando el reproductor de TV de YouTube...
+354	Preparando el reproductor de TV de YouTube – una sola vez, cerca de un minuto...
+355	No se pudo desbloquear el vídeo con restricción de edad: el script del reproductor de YouTube falló.
+356	Este vídeo tiene restricción de edad: inicia sesión con una cuenta de adulto para verlo.
+357	Desbloqueando el vídeo con restricción de edad...
+358	YouTube no desbloquea este vídeo con restricción de edad para tu cuenta.
+359	Tiempo de anuncios de YouTube antes de este vídeo: %d s
+360	Elige tu cuenta de Google, no un canal
+361	Esta PS3 tiene la sesión iniciada como canal y YouTube solo confirma la edad de las cuentas de Google. Cierra sesión en Cuenta y vuelve a iniciarla eligiendo tu cuenta de Google, no el canal. Después puedes cambiar al canal en Cuenta.
+362	Esta PS3 tiene la sesión iniciada como canal y YouTube solo confirma la edad de las cuentas de Google: para videos con restricción de edad, cierra sesión y vuelve a iniciarla eligiendo tu cuenta de Google.
+363	Elige de quién son las suscripciones, Ver más tarde, el historial y las listas que muestra esta PS3. Los videos con restricción de edad se reproducen con tu cuenta de Google en cualquier caso.
+364	YouTube no indicó qué canales administra esta cuenta. O vuelve atrás.
+365	Tu cuenta de Google
+366	Los videos con restricción de edad se reproducen si has iniciado sesión: el primero tarda cerca de un minuto, una sola vez. En Cuenta > Canal eliges qué canal de tu cuenta de Google usa esta PS3.
+367	Corregido: los videos de más de un minuto se detenían a los 20 o 45 segundos y pasaban al siguiente.
+368	TEE VP9 0.4.12: 1440p60 y 4K más rápidos (hasta un 6%), cada imagen idéntica bit a bit.

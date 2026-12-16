@@ -153,7 +153,7 @@
 150	Chapters
 151	Chapters: none
 152	Checking the quality...
-153	Choose your Google account and allow access
+153	Choose your Google account and allow access	*
 154	Could not read this file, so nothing was changed:\n\n%s
 155	Couldn't rebuild the stream
 156	Croatia
@@ -344,12 +344,28 @@
 341	Plays in TEE Vanced (Downloads): 480p at up to 30 fps, the smallest file.
 342	Up to 1080p  ·  MP4 for the XMB
 343	4K60 is new and not fully stable yet: it often falls back to 1440p60. Choose it in START > Quality.
-344	A new design: gold on black - the blue one stays in Settings > General > Design - and a new rail with Library and Quit; hold SELECT for the PS button.
-345	A slow connection pauses with a spinner instead of stuttering, and Auto steps down for it and back up later.
-346	Downloads in 2160p and 480p. Downloads to the XMB play to their end now, Shorts too (60 fps videos go there as 720p60).
-347	Fixed: a short stop right after a video started, a little video memory lost with every video, and the arrows in Settings.
+344	A new design: gold on black - the blue one stays in Settings > General > Design - and a new rail with Library and Quit; hold SELECT for the PS button.	*
+345	A slow connection pauses with a spinner instead of stuttering, and Auto steps down for it and back up later.	*
+346	Downloads in 2160p and 480p. Downloads to the XMB play to their end now, Shorts too (60 fps videos go there as 720p60).	*
+347	Fixed: a short stop right after a video started, a little video memory lost with every video, and the arrows in Settings.	*
 348	High resolutions need a LAN cable - from 1440p on it is a must, the PS3's Wi-Fi is far too weak. A good HDD should do, an SSD is best.
-349	New videos: the newest videos of the channels you follow, under Subscriptions - which loads much faster without an account.
-350	Shorts: a page of their own in the rail, and searching for youtube shorts works again.
+349	New videos: the newest videos of the channels you follow, under Subscriptions - which loads much faster without an account.	*
+350	Shorts: a page of their own in the rail, and searching for youtube shorts works again.	*
 351	The big performance update: TEE VP9 decodes up to twice as fast - 1440p60 and 4K30 should now work on every YouTube video.
-352	New: 4K at 60 frames a second, a beta - choose 2160p60 in START > Quality. It is not fully stable yet and often falls back to 1440p60.
+352	New: 4K at 60 frames a second, a beta - choose 2160p60 in START > Quality. It is not fully stable yet and often falls back to 1440p60.	*
+353	Loading YouTube's TV player...
+354	Preparing YouTube's TV player - once, about a minute...
+355	The age-restricted video could not be unlocked: YouTube's player script did not work out.
+356	This video is age-restricted: sign in with an adult account to watch it.
+357	Unlocking the age-restricted video...
+358	YouTube does not unlock this age-restricted video for your account.
+359	YouTube's ad time before this video: %d s
+360	Choose your Google account, not a channel
+361	This PS3 is signed in as a channel, and YouTube confirms the age only for a Google account. Sign out under Account and sign in again choosing your Google account, not the channel - you can switch to the channel under Account afterwards.
+362	This PS3 is signed in as a channel, and YouTube confirms the age only for a Google account: for age-restricted videos, sign out and sign in again choosing your Google account.
+363	Whose subscriptions, Watch Later, history and playlists this PS3 shows. Age-restricted videos play through your Google account either way.
+364	YouTube did not say which channels this account manages. O goes back.
+365	Your Google account
+366	Age-restricted videos play when you are signed in: the first one takes about a minute, once. Account > Channel picks which channel of your Google account this PS3 uses.
+367	Fixed: videos longer than a minute stopped after 20 to 45 seconds and went on to the next one.
+368	TEE VP9 0.4.12: 1440p60 and 4K faster (up to 6%), every picture bit-exact.

@@ -359,3 +359,19 @@
 350	Shorts: własna strona w pasku, a wyszukiwanie youtube shorts znów działa.
 351	Wielka aktualizacja wydajności: TEE VP9 dekoduje do dwóch razy szybciej - 1440p60 i 4K30 powinny teraz działać w każdym filmie z YouTube.
 352	Nowość: 4K w 60 klatkach na sekundę, jako beta - wybierz 2160p60 w START > Jakość. Nie jest jeszcze w pełni stabilne i często wraca do 1440p60.
+353	Wczytywanie odtwarzacza TV YouTube...
+354	Przygotowywanie odtwarzacza TV YouTube – tylko raz, około minuty...
+355	Nie udało się odblokować filmu z ograniczeniem wiekowym: skrypt odtwarzacza YouTube nie zadziałał.
+356	Ten film ma ograniczenie wiekowe: zaloguj się na konto osoby dorosłej, aby go obejrzeć.
+357	Odblokowywanie filmu z ograniczeniem wiekowym...
+358	YouTube nie odblokowuje tego filmu z ograniczeniem wiekowym dla Twojego konta.
+359	Czas reklam YouTube przed tym filmem: %d s
+360	Wybierz konto Google, nie kanał
+361	Ta PS3 jest zalogowana jako kanał, a YouTube potwierdza wiek tylko dla konta Google. Wyloguj się w sekcji Konto i zaloguj się ponownie, wybierając swoje konto Google, nie kanał – potem możesz przełączyć się na kanał w sekcji Konto.
+362	Ta PS3 jest zalogowana jako kanał, a YouTube potwierdza wiek tylko dla konta Google: aby oglądać filmy z ograniczeniem wiekowym, wyloguj się i zaloguj się ponownie, wybierając swoje konto Google.
+363	Określa, czyje subskrypcje, Do obejrzenia, historię i playlisty pokazuje ta PS3. Filmy z ograniczeniem wiekowym i tak są odtwarzane przez Twoje konto Google.
+364	YouTube nie podał, którymi kanałami zarządza to konto. O wraca.
+365	Twoje konto Google
+366	Filmy z ograniczeniem wiekowym działają po zalogowaniu: pierwszy wczytuje się jednorazowo około minuty. W Konto > Kanał wybierasz, którego kanału twojego konta Google używa ta PS3.
+367	Naprawiono: filmy dłuższe niż minuta zatrzymywały się po 20–45 sekundach i przechodziły do następnego.
+368	TEE VP9 0.4.12: 1440p60 i 4K szybciej (do 6%), każdy obraz zgodny co do bitu.

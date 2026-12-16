@@ -359,3 +359,19 @@
 350	Shorts: een eigen pagina in de balk, en zoeken naar youtube shorts werkt weer.
 351	De grote prestatie-update: TEE VP9 decodeert tot twee keer zo snel - 1440p60 en 4K30 zouden nu op elke YouTube-video moeten werken.
 352	Nieuw: 4K met 60 beelden per seconde, als bèta - kies 2160p60 onder START > Kwaliteit. Het is nog niet helemaal stabiel en valt vaak terug naar 1440p60.
+353	TV-speler van YouTube laden...
+354	TV-speler van YouTube voorbereiden – eenmalig, ongeveer een minuut...
+355	De video met leeftijdsbeperking kon niet worden ontgrendeld: het spelerscript van YouTube werkte niet mee.
+356	Deze video heeft een leeftijdsbeperking: log in met een volwassen account om hem te bekijken.
+357	Video met leeftijdsbeperking ontgrendelen...
+358	YouTube ontgrendelt deze video met leeftijdsbeperking niet voor je account.
+359	Advertentietijd van YouTube vóór deze video: %d s
+360	Kies je Google-account, geen kanaal
+361	Deze PS3 is ingelogd als kanaal, en YouTube bevestigt de leeftijd alleen voor een Google-account. Meld je af onder Account en log opnieuw in met je Google-account in plaats van het kanaal – daarna kun je onder Account naar het kanaal overschakelen.
+362	Deze PS3 is ingelogd als kanaal, en YouTube bevestigt de leeftijd alleen voor een Google-account: voor video's met leeftijdsbeperking meld je je af en log je opnieuw in met je Google-account.
+363	Bepaalt van wie deze PS3 de abonnementen, Later bekijken, geschiedenis en afspeellijsten toont. Video's met leeftijdsbeperking spelen hoe dan ook af via je Google-account.
+364	YouTube gaf niet aan welke kanalen dit account beheert. O gaat terug.
+365	Je Google-account
+366	Video's met een leeftijdsbeperking spelen als je bent ingelogd: de eerste duurt eenmalig ongeveer een minuut. Bij Account > Kanaal kies je welk kanaal van je Google-account deze PS3 gebruikt.
+367	Opgelost: video's langer dan een minuut stopten na 20 tot 45 seconden en gingen door naar de volgende.
+368	TEE VP9 0.4.12: 1440p60 en 4K sneller (tot 6%), elk beeld bit voor bit gelijk.

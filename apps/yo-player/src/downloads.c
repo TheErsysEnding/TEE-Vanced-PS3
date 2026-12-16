@@ -177,6 +177,10 @@ static void runOneDownload(const QueueItem *item)
       free(info);
       return;
    }
+   // (V4.0.2) an age-restricted video, through YouTube's TV client: its urls answer only once the ads YouTube put
+   // in front of it have had their time
+   while (info->streamsFromUs && sys_time_get_system_time() < info->streamsFromUs && !dl.cancelAll && !dl.cancelActive)
+      sleepMs(200);
    if (!isXmbQuality(item->quality)) { runAppDownload(item, info); free(info); return; }   // (Test 35) either XMB form
    runXmbDownload(item, info);
    free(info);

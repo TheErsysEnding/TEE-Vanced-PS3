@@ -359,3 +359,19 @@
 350	Shorts: vlastní stránka v panelu a hledání youtube shorts zase funguje.
 351	Velká aktualizace výkonu: TEE VP9 dekóduje až dvakrát rychleji - 1440p60 a 4K30 by teď měly fungovat u každého videa z YouTube.
 352	Nové: 4K s 60 snímky za sekundu, jako beta - zvol 2160p60 v START > Kvalita. Ještě není úplně stabilní a často spadne na 1440p60.
+353	Načítám TV přehrávač YouTube...
+354	Připravuji TV přehrávač YouTube – jen jednou, asi minutu...
+355	Video s věkovým omezením se nepodařilo odemknout: skript přehrávače YouTube selhal.
+356	Toto video má věkové omezení: přihlas se účtem dospělé osoby a pusť si ho.
+357	Odemykám video s věkovým omezením...
+358	YouTube toto video s věkovým omezením pro tvůj účet neodemkne.
+359	Reklamní čas YouTube před tímto videem: %d s
+360	Vyber svůj účet Google, ne kanál
+361	Tato PS3 je přihlášená jako kanál a YouTube ověřuje věk jen u účtu Google. Odhlas se v sekci Účet a přihlas se znovu svým účtem Google, ne kanálem – na kanál pak můžeš přepnout v sekci Účet.
+362	Tato PS3 je přihlášená jako kanál a YouTube ověřuje věk jen u účtu Google: pro videa s věkovým omezením se odhlas a znovu se přihlas svým účtem Google.
+363	Určuje, čí odběry, Přehrát později, historii a playlisty tato PS3 zobrazuje. Videa s věkovým omezením se tak jako tak přehrávají přes tvůj účet Google.
+364	YouTube neuvedl, které kanály tento účet spravuje. O se vrátí.
+365	Tvůj účet Google
+366	Videa s věkovým omezením hrají, když jsi přihlášený: první se jednou načítá asi minutu. V Účet > Kanál vybereš, který kanál tvého účtu Google tato PS3 používá.
+367	Opraveno: videa delší než minuta se po 20 až 45 sekundách zastavila a přešla na další.
+368	TEE VP9 0.4.12: 1440p60 a 4K rychlejší (až o 6%), každý snímek bitově shodný.

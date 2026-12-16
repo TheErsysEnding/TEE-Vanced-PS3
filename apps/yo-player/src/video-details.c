@@ -8,6 +8,7 @@
 
 #include "video-details.h"
 #include "extractor.h"
+#include "account.h"            // (V4.0.2) getAccountRevision: a sign-in changes what an age-restricted video shows
 #include "stream-select.h"      // listPlayableVideos / pickVideoForPlayback: what the player would play
 #include "decode-h264.h"        // isH264TeeUsable
 #include "settings.h"           // getQualityCap, getVideoDecoderSetting
@@ -33,6 +34,18 @@ static sys_ppu_thread_t jobTid;
 static int              jobActive;
 static volatile int     jobDone;
 static uint64_t         jobStartUs;
+// (V4.0.2) the sign-in the kept details go with (getAccountRevision): an age-restricted video's resolve fails
+// signed out, or signed in as a channel, and plays once signed in as the Google account - so what failed is asked
+// again after a sign-in, a sign-out or another channel, and a job begun before one is not kept when it failed
+static unsigned         accountSeen, jobAccount;
+
+// drops what failed - with another sign-in it may not
+static void forgetFailures(void)
+{
+   int kept = 0;
+   for (int i = 0; i < slotCount; i++) if (!slots[i].failed) slots[kept++] = slots[i];
+   slotCount = kept;
+}
 
 static int shorterSide(const StreamFormat *format)
 {
@@ -108,8 +121,17 @@ static void keepJob(void)
    slots[slot].used = useClock++;
 }
 
+// (V4.0.2) a finished job into a slot - unless it failed under a sign-in that has changed since
+static void keepFinishedJob(void)
+{
+   if (job.failed && jobAccount != getAccountRevision()) return;
+   keepJob();
+}
+
 void updateVideoDetails(const char *const *wanted, int count)
 {
+   unsigned account = getAccountRevision();
+   if (account != accountSeen) { accountSeen = account; forgetFailures(); }
    if (jobActive && jobDone) {
       joinThread(jobTid);
       jobActive = 0;
@@ -120,7 +142,7 @@ void updateVideoDetails(const char *const *wanted, int count)
       logInfo("[details] %s: %s%s in %d ms, user memory %u MB free\n", job.videoId,
               job.failed ? "not resolved" : quality[0] ? quality : "nothing playable", job.isLive ? " (live)" : "",
               (int)((sys_time_get_system_time() - jobStartUs) / 1000), freeMb);
-      keepJob();
+      keepFinishedJob();
    }
    if (jobActive) return;
    for (int i = 0; i < count; i++) {
@@ -132,6 +154,7 @@ void updateVideoDetails(const char *const *wanted, int count)
       strCopy(job.videoId, sizeof job.videoId, videoId);
       jobTeeUsable = getVideoDecoderSetting() != VIDEO_DECODER_SONY && isH264TeeUsable();
       jobQualityCap = getQualityCap();
+      jobAccount = account;
       jobDone = 0;
       jobStartUs = sys_time_get_system_time();
       // below the UI thread: the parse of a reply of a megabyte or two must not cost frames (and presses)
@@ -154,5 +177,5 @@ void stopVideoDetails(void)
    if (!jobActive) return;
    joinThread(jobTid);
    jobActive = 0;
-   keepJob();   // done by now: as good as any other
+   keepFinishedJob();   // done by now: as good as any other
 }

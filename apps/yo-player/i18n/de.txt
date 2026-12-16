@@ -359,3 +359,19 @@
 350	Shorts: eine eigene Seite in der Leiste, und die Suche nach youtube shorts klappt wieder.
 351	Das große Performance-Update: TEE VP9 decodiert bis zu doppelt so schnell - 1440p60 und 4K30 sollten jetzt bei jedem YouTube-Video funktionieren.
 352	Neu: 4K mit 60 Bildern pro Sekunde, als Beta - wähle 2160p60 unter START > Qualität. Es läuft noch nicht ganz stabil und fällt oft auf 1440p60 zurück.
+353	Lade YouTubes TV-Player...
+354	Bereite YouTubes TV-Player vor – einmalig, etwa eine Minute...
+355	Das altersbeschränkte Video ließ sich nicht freischalten: YouTubes Player-Skript hat nicht mitgespielt.
+356	Dieses Video ist altersbeschränkt: Melde dich mit einem volljährigen Konto an, um es anzusehen.
+357	Schalte das altersbeschränkte Video frei...
+358	YouTube schaltet dieses altersbeschränkte Video für dein Konto nicht frei.
+359	YouTubes Werbezeit vor diesem Video: %d s
+360	Wähle dein Google-Konto, keinen Kanal
+361	Diese PS3 ist als Kanal angemeldet, und YouTube bestätigt das Alter nur für ein Google-Konto. Melde dich unter Konto ab und wieder an und wähle dabei dein Google-Konto, nicht den Kanal – danach kannst du unter Konto zum Kanal wechseln.
+362	Diese PS3 ist als Kanal angemeldet, und YouTube bestätigt das Alter nur für ein Google-Konto: Für altersbeschränkte Videos melde dich ab und wieder an und wähle dabei dein Google-Konto.
+363	Legt fest, wessen Abos, Später ansehen, Verlauf und Playlists diese PS3 zeigt. Altersbeschränkte Videos laufen so oder so über dein Google-Konto.
+364	YouTube hat nicht mitgeteilt, welche Kanäle dieses Konto verwaltet. O geht zurück.
+365	Dein Google-Konto
+366	Altersbeschränkte Videos laufen, wenn du angemeldet bist: Das erste dauert einmalig etwa eine Minute. Unter Konto > Kanal wählst du, welchen Kanal deines Google-Kontos diese PS3 nutzt.
+367	Behoben: Videos, die länger als eine Minute sind, stoppten nach 20 bis 45 Sekunden und sprangen zum nächsten.
+368	TEE VP9 0.4.12: 1440p60 und 4K schneller (bis zu 6%), jedes Bild bitgenau.

@@ -20,6 +20,9 @@
 #include "dbg.h"                // logInfo (resolve diagnostics)
 #include "vfs.h"                // readFile/writeFile/deleteFile (persist the visitor session)
 #include "thread.h"             // (V3.0.0) the lock round the channels' pictures
+#include "js-engine.h"          // (V4.0.2) runJs: an age-restricted video's stream urls, worked out
+#include "i18n.h"               // ... tr: what the play screen says meanwhile
+#include <sys/sys_time.h>       // ... sys_time_get_system_time: from when the urls answer
 
 #include <stdlib.h>
 #include <stdio.h>
@@ -837,7 +840,22 @@ static int isExtractQuiet(void)
    return self == quietThread;
 }
 
-static int extract(const char *input, StreamInfo *out)
+static int resolveAgeGated(const char *videoId, StreamInfo *out, int quiet);   // (V4.0.2) below
+
+// (V4.0.2) the anonymous answer to a video YouTube plays only to a signed-in adult: LOGIN_REQUIRED "Sign in to
+// confirm your age" (hl=en), or an AGE_ status
+static int isAgeGateAnswer(const char *resp, const char *end)
+{
+   const char *play = strstr(resp, "\"playabilityStatus\"");
+   if (!play) return 0;
+   char status[32] = "", reason[160] = "";
+   jsonString(play, end, "status", status, sizeof status);
+   jsonString(play, end, "reason", reason, sizeof reason);
+   if (strncmp(status, "AGE_", 4) == 0) return 1;   // AGE_VERIFICATION_REQUIRED, AGE_CHECK_REQUIRED
+   return strcmp(status, "LOGIN_REQUIRED") == 0 && containsWord(reason, "your age");
+}
+
+static int extractOnce(const char *input, StreamInfo *out)
 {
    memset(out, 0, sizeof *out);
    int quiet = isExtractQuiet();
@@ -880,6 +898,13 @@ static int extract(const char *input, StreamInfo *out)
       jsonString(play ? play : resp, end, "status", playStatus, sizeof playStatus);
       if (strcmp(playStatus, "UNPLAYABLE") != 0 || strstr(resp, "\"streamingData\"")) break;
       logInfo("[yt] %s: UNPLAYABLE for VISIONOS (made for kids?) - asking as IOS\n", videoId);
+   }
+
+   // (V4.0.2) a video YouTube plays only to a signed-in adult: through its TV client, with the sign-in
+   if (!strstr(resp, "\"streamingData\"") && isAgeGateAnswer(resp, end)) {
+      free(resp);
+      resolveAgeGated(videoId, out, quiet);   // formats, or out->ageGate says why not
+      return 0;
    }
 
    // metadata
@@ -955,6 +980,77 @@ static int extract(const char *input, StreamInfo *out)
 
    free(resp);
    return 0;
+}
+
+// ---- (V4.0.2) addresses that serve the first minute only ----
+//
+// Since mid-December 2026 YouTube hands out VISIONOS stream addresses that googlevideo serves only from the start for
+// about a minute: the requests after that, and any first one further in, get 403 - videos stopped after 20-45 s
+// and autoplay went on to the next (a V4.0.0 user on HEN; RPCS3 the same). Which addresses are capped goes by the
+// anonymous visitor session asked with: probed on the PC 2026-12-15, the app's month-old session got capped
+// addresses for 6 of 8 videos, a session minted that minute for none (interleaved, the same videos). Minting a new
+// session at every start is a bot signal of its own (ensureVisitorData), so it is renewed only when it has worn
+// out: right after a resolve, a 1 KB window from the middle of the audio stream tells a capped address (403).
+
+#define CAP_PROBE_MIN_SECONDS 90   // a shorter video fits in the minute a capped address serves anyway
+#define CAP_PROBE_TRIES       3    // resolves at the most: the first, then two with a new session
+
+// the number after `key` in a url's query ("clen=" - the resource size), 0 when it is not there
+static unsigned long long urlNumber(const char *url, const char *key)
+{
+   const char *at = strstr(url, key);
+   unsigned long long value = 0;
+   if (at) for (at += strlen(key); *at >= '0' && *at <= '9'; at++) value = value * 10 + (unsigned long long)(*at - '0');
+   return value;
+}
+
+// 1 when googlevideo turns down a 1 KB window from the middle of the first audio stream; 0 when it serves it, or
+// when there is nothing to ask (no direct audio address, no size in it, no answer)
+static int servesFirstMinuteOnly(const StreamInfo *info)
+{
+   const StreamFormat *probe = NULL;
+   for (int i = 0; i < info->formatCount && !probe; i++) {
+      const StreamFormat *f = &info->formats[i];
+      if (f->hasAudio && !f->hasVideo && !f->needsCipher && !f->isLiveSegmented && strstr(f->url, "googlevideo.com"))
+         probe = f;
+   }
+   unsigned long long size = probe ? urlNumber(probe->url, "clen=") : 0;
+   if (size < 64 * 1024) return 0;
+   char *url = (char *)malloc(MAX_STREAM_URL + 64);
+   char *reply = (char *)malloc(4096);
+   int capped = 0;
+   if (url && reply) {
+      unsigned long long middle = size / 2;
+      snprintf(url, MAX_STREAM_URL + 64, "%s&range=%llu-%llu", probe->url, middle, middle + 1023);
+      HttpHeader headers[] = { { "User-Agent", WEB_UA } };   // the http stream's own (DEFAULT_UA)
+      int length = 0, status = 0;
+      int rc = fetchHttp("GET", url, headers, 1, NULL, 0, reply, 4096, &length, &status);
+      capped = rc == 0 && status == 403;
+      if (rc != 0 || (status != 200 && status != 206 && status != 403))
+         logWarn("[yt] the address check got no answer (rc=%d HTTP %d): taken as served\n", rc, status);
+   }
+   free(url);
+   free(reply);
+   return capped;
+}
+
+static int extract(const char *input, StreamInfo *out)
+{
+   int quiet = isExtractQuiet();
+   for (int attempt = 1; ; attempt++) {
+      int rc = extractOnce(input, out);
+      // the list view's details never play; a live stream goes by segments, an age-restricted video by the TV
+      // client (whose addresses are not capped, and answer nothing before YouTube's ad time)
+      if (rc != 0 || quiet || out->formatCount == 0 || out->isLive || out->isPostLive || out->ageGate != AGE_GATE_NONE ||
+          out->durationSeconds < CAP_PROBE_MIN_SECONDS || !servesFirstMinuteOnly(out))
+         return rc;
+      if (attempt >= CAP_PROBE_TRIES) {
+         logError("[yt] the addresses still serve the first minute only after %d sessions: played as they are\n", attempt);
+         return rc;
+      }
+      logWarn("[yt] the addresses serve the first minute only - the visitor session has worn out: a new one, asked again\n");
+      dropVisitorData();   // the next ensureVisitorData mints a session; extractOnce keeps it once it resolves
+   }
 }
 
 // copy src into out as a json string body value, escaping " and \ (and dropping
@@ -1406,7 +1502,8 @@ static int getChannel(const char *channelId, const char *token, SearchResults *o
 // HTTP 400 with the same token), so these go out as the TV app and come back in its format. Whatever the page
 // around them - shelves on the home feed, a grid in the history, a playlist's list - every item is a "tileRenderer",
 // a video, a Short, a channel or a playlist by its contentType; the home feed's ad is one with none. Only videos are
-// kept, as everywhere in the app. Playback stays anonymous (extract): nothing that plays depends on the sign-in.
+// kept, as everywhere in the app. Playback stays anonymous (extract): nothing that plays depends on the sign-in -
+// except (V4.0.2) a video YouTube plays only to a signed-in adult (resolveAgeGated, below).
 
 #define TV_CONTEXT_FMT \
    "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"" ACCOUNT_TV_CLIENT_VERSION "\"," \
@@ -1637,31 +1734,76 @@ static void parseTileResults(const char *resp, int respLen, int channels, Search
    if (channels) logInfo("[yt] channel tiles: %d of %d with a picture\n", pictures, out->count);
 }
 
-// POST a signed-in TV browse and parse its tiles. A 401 - the access token refused before its time - is answered
-// once with a fresh one.
+// ---- (V4.0.2) the channel picked under Account speaks (account.h) ----
+//
+// As YouTube's TV app sends it for a channel the Google account manages (a brand account): the Google account's own
+// token, and the channel's page id both in the header X-Goog-PageId and in the body as context.user.onBehalfOfUser -
+// read from the TV app's script (2026-12-02); SmartTube sends the header, Playlet the body. The Google account itself
+// sends neither, and accounts_list is asked without them.
+
+typedef struct {
+   char  pageId[ACCOUNT_PAGE_ID_CAP];   // "" = the Google account speaks: header and body as they are
+   char *body;                          // the body with the user object put in (malloc'd), or NULL
+   int   bodyLength;                    // the length of what is sent
+} Speaker;
+
+// who speaks for the signed-in request `body`: the channel picked (speaker->body, freed with dropSpeaker) - or, with
+// asGoogleAccount or none picked, the Google account (the body as it is)
+static void speakAs(Speaker *speaker, const char *body, int bodyLength, int asGoogleAccount)
+{
+   static const char CONTEXT[] = "\"context\":{";
+   speaker->body = NULL;
+   speaker->bodyLength = bodyLength;
+   speaker->pageId[0] = 0;
+   if (asGoogleAccount) return;
+   getAccountChannel(speaker->pageId, sizeof speaker->pageId, NULL, 0);
+   const char *at = speaker->pageId[0] ? strstr(body, CONTEXT) : NULL;
+   if (!at) { speaker->pageId[0] = 0; return; }
+   at += sizeof CONTEXT - 1;
+   char user[96];
+   int userLength = snprintf(user, sizeof user, "\"user\":{\"onBehalfOfUser\":\"%s\"},", speaker->pageId);
+   int head = (int)(at - body);
+   char *out = (char *)malloc((size_t)(bodyLength + userLength + 1));
+   if (!out) { speaker->pageId[0] = 0; return; }
+   memcpy(out, body, (size_t)head);
+   memcpy(out + head, user, (size_t)userLength);
+   memcpy(out + head + userLength, at, (size_t)(bodyLength - head));
+   out[bodyLength + userLength] = 0;
+   speaker->body = out;
+   speaker->bodyLength = bodyLength + userLength;
+}
+
+static void dropSpeaker(Speaker *speaker) { free(speaker->body); speaker->body = NULL; }
+
 // POST a signed-in TV request. The reply's body comes back in a buffer of its own (the caller frees it), NULL on any
-// failure. A 401 - the access token refused before its time - is answered once with a fresh one.
-static char *postAccountRaw(const char *url, const char *body, int bodyLen, const char *what, int cap, int *respLen)
+// failure. A 401 - the access token refused before its time - is answered once with a fresh one. (V4.0.2) As the
+// channel picked under Account, unless asGoogleAccount.
+static char *postAccountRawAs(const char *url, const char *body, int bodyLen, const char *what, int cap, int *respLen,
+                              int asGoogleAccount)
 {
    char *authorization = (char *)malloc(AUTHORIZATION_CAP);
    char *resp = (char *)malloc(cap);
    if (!authorization || !resp) { free(authorization); free(resp); return NULL; }
+   Speaker speaker;
+   speakAs(&speaker, body, bodyLen, asGoogleAccount);
    int ok = 0;
    for (int attempt = 0; attempt < 2; attempt++) {
       if (getAccountAuthorization(authorization, AUTHORIZATION_CAP) != 0) {
          logWarn("[yt] account %s: not signed in, or the sign-in could not be renewed\n", what);
          break;
       }
-      HttpHeader headers[6] = {
+      HttpHeader headers[7] = {
          { "Content-Type", "application/json" },
          { "User-Agent", ACCOUNT_TV_USER_AGENT },
          { "X-YouTube-Client-Name", "7" },
          { "X-YouTube-Client-Version", ACCOUNT_TV_CLIENT_VERSION },
          { "Authorization", authorization },
          { "Accept-Encoding", "identity" },
+         { "X-Goog-PageId", speaker.pageId },
       };
       int status = 0;
-      int rc = fetchHttp("POST", url, headers, 6, body, bodyLen, resp, cap, respLen, &status);
+      int rc = fetchHttp("POST", url, headers, speaker.pageId[0] ? 7 : 6, speaker.body ? speaker.body : body,
+                         speaker.bodyLength, resp, cap, respLen, &status);
       if (rc < 0) { logError("[yt] account %s: no answer (rc=%d)\n", what, rc); break; }
       if (status == 401 && attempt == 0) { dropAccountAccess(); continue; }
       if (status != 200) { logError("[yt] account %s: HTTP %d\n", what, status); break; }
@@ -1670,8 +1812,826 @@ static char *postAccountRaw(const char *url, const char *body, int bodyLen, cons
    }
    memset(authorization, 0, AUTHORIZATION_CAP);
    free(authorization);
+   dropSpeaker(&speaker);
    if (!ok) { free(resp); return NULL; }
    return resp;
+}
+
+static char *postAccountRaw(const char *url, const char *body, int bodyLen, const char *what, int cap, int *respLen)
+{
+   return postAccountRawAs(url, body, bodyLen, what, cap, respLen, 0);
+}
+
+// ---- (V4.0.2) the identities the sign-in can speak as (account.h) ----
+
+#define ACCOUNTS_LIST_URL  "https://www.youtube.com/youtubei/v1/account/accounts_list?prettyPrint=false"
+#define ACCOUNTS_LIST_CAP  (96 * 1024)
+
+// The text of a YouTube text object at `key` inside [from, to): its simpleText, or its first run's text.
+static int textOf(const char *from, const char *to, const char *key, char *out, int cap)
+{
+   out[0] = 0;
+   char pattern[48];
+   snprintf(pattern, sizeof pattern, "\"%s\":{", key);
+   const char *at = findIn(from, to, pattern);
+   if (!at) return 0;
+   const char *open = at + strlen(pattern) - 1, *close = objectEnd(open, to);
+   if (!close) return 0;
+   return jsonString(open, close, "simpleText", out, cap) || jsonString(open, close, "text", out, cap);
+}
+
+int getAccountIdentities(AccountIdentity *out, int max, int *brandSignIn)
+{
+   *brandSignIn = 0;
+   char body[640];
+   int bodyLength = snprintf(body, sizeof body,
+      "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"" ACCOUNT_TV_CLIENT_VERSION "\","
+      "\"hl\":\"en\",\"gl\":\"US\"}},\"accountReadMask\":{\"returnOwner\":true,\"returnBrandAccounts\":true,"
+      "\"returnPersonaAccounts\":false}}");
+   int respLength = 0;
+   // asked as the sign-in itself: the list is the same whoever speaks, and the TV app asks it so
+   char *resp = postAccountRawAs(ACCOUNTS_LIST_URL, body, bodyLength, "identities", ACCOUNTS_LIST_CAP, &respLength, 1);
+   if (!resp) return -1;
+   const char *end = resp + respLength;
+   int count = 0, brandByline = 0, owners = 0;
+   static const char ITEM[] = "\"accountItem\":{";
+   for (const char *at = resp; count < max && (at = findIn(at, end, ITEM)) != NULL; ) {
+      const char *open = at + sizeof ITEM - 2, *close = objectEnd(open, end);
+      if (!close) break;
+      at = close;
+      AccountIdentity *id = &out[count];
+      memset(id, 0, sizeof *id);
+      textOf(open, close, "accountName", id->name, sizeof id->name);
+      textOf(open, close, "channelHandle", id->handle, sizeof id->handle);
+      id->hasChannel = findIn(open, close, "\"hasChannel\":true") != NULL;
+      const char *page = findIn(open, close, "\"pageIdToken\":{");
+      if (page) jsonString(page, close, "pageId", id->pageId, sizeof id->pageId);
+      // the byline is the account's e-mail address - read here only for the brand account's own domain, kept nowhere
+      char byline[160];
+      textOf(open, close, "accountByline", byline, sizeof byline);
+      if (strstr(byline, "@pages.plusgoogle.com")) brandByline = 1;
+      memset(byline, 0, sizeof byline);
+      if (!id->name[0]) strCopy(id->name, sizeof id->name, id->handle);
+      if (id->pageId[0]) {
+         count++;
+      } else if (owners == 0) {   // the signed-in account itself goes first
+         AccountIdentity self = *id;
+         memmove(&out[1], &out[0], sizeof *out * (size_t)count);
+         out[0] = self;
+         owners++;
+         count++;
+      }
+   }
+   // a brand account signed in by itself: one identity, without a page id, under the brand domain
+   *brandSignIn = count == 1 && brandByline;
+   logInfo("[account] identities: %d (%d channel%s managed)%s\n", count, count - owners, count - owners == 1 ? "" : "s",
+           *brandSignIn ? ", and the sign-in is a channel's own (a brand account)" : "");
+   free(resp);
+   return count;
+}
+
+// ---- (V4.0.2) a video YouTube plays only to a signed-in adult: its TV client, with the sign-in ----
+//
+// Asked anonymously (extract), such a video is LOGIN_REQUIRED "Sign in to confirm your age". The sign-in above is
+// the TV app's, and only the TV clients take it (every other one answers HTTP 400) - and TVHTML5 plays the video
+// to an account YouTube knows to be of age. It asks as a Samsung TV (Tizen 2.4: the four device fields and that
+// TV's user agent; yt-dlp's tv_samsung): a TV that names no device is handed the "tcl" player script, and the
+// request then has to carry that script's eight-digit signatureTimestamp ("The page needs to be reloaded" for any
+// other) - probed 2026-12-01, with the same account the PC plays it with.
+//
+// The TV client's formats come ciphered: every url carries an "n", most a scrambled signature, which only the
+// player's own script turns into what googlevideo takes (HTTP 403 otherwise). QuickJS runs it (js-engine.h) with
+// yt-dlp's ejs solver (ejs-solver.c): once per player version on the whole script - 49 s and 103 MB on the
+// console - which leaves the prepared script on the disk (TV_PLAYER_DIR); then per video on that one: 5 s, 60 MB.
+// And googlevideo serves the urls only once the ads YouTube put in front of the video have had their time - its
+// 403 until then is what yt-dlp waits out too (available_at): StreamInfo.streamsFromUs.
+
+extern const char   EJS_SOLVER[];
+extern const size_t EJS_SOLVER_LENGTH;
+
+#define SAMSUNG_TV_UA \
+   "Mozilla/5.0 (SMART-TV; Linux; Tizen 2.4.0) AppleWebKit/538.1 (KHTML, like Gecko) Version/2.4.0 TV Safari/538.1"
+#define SAMSUNG_TV_VERSION "5.20260707"
+// two %s and a %d: visitorData, videoId, the player script's signatureTimestamp
+#define TV_PLAYER_BODY_FMT \
+   "{\"context\":{\"client\":{\"clientName\":\"TVHTML5\",\"clientVersion\":\"" SAMSUNG_TV_VERSION "\"," \
+   "\"deviceMake\":\"Samsung\",\"deviceModel\":\"UKS9800\",\"osName\":\"Tizen\",\"osVersion\":\"2.4.0\"," \
+   "\"userAgent\":\"" SAMSUNG_TV_UA "\",\"hl\":\"en\",\"gl\":\"US\",\"visitorData\":\"%s\"}}," \
+   "\"videoId\":\"%s\",\"contentCheckOk\":true,\"racyCheckOk\":true,\"playbackContext\":{\"contentPlaybackContext\":" \
+   "{\"html5Preference\":\"HTML5_PREF_WANTS\",\"signatureTimestamp\":%d}}}"
+
+#define TV_PLAYER_DIR      "tv-player"              // in the data folder: <version>.js (prepared), <version>.sts
+#define PATH_CAP_TV        192
+#define TV_SCRIPT_CAP      (5 * 1024 * 1024)        // the player script as it comes: 2.6 MB (2026-12)
+#define TV_PREPARED_CAP    (8 * 1024 * 1024)        // ... prepared: 3.7 MB
+#define JS_LIMIT_PREPARE   (120u * 1024 * 1024)     // the console: 103 MB on the whole script (2026-12-01)
+#define JS_LIMIT_SOLVE     (80u * 1024 * 1024)      // ... 60 MB on the prepared one
+#define MAX_N_CHALLENGES   16                       // one or two per video
+#define MAX_SIG_CHALLENGES 64                       // one per ciphered format
+#define CHALLENGE_CAP      256                      // n: 17 characters, a signature 100-110
+#define AD_WAIT_MAX_MS     (120 * 1000)
+#define AD_WAIT_MARGIN_US  (700 * 1000)
+
+// what a long resolve is doing (getResolveNote): written by the resolving thread into the other buffer, then flipped
+static char resolveNotes[2][160];
+static volatile int resolveNoteAt;
+static volatile int resolveStopped;   // stopResolve: QuickJS's stop
+
+static void setResolveNote(const char *text)
+{
+   int next = !resolveNoteAt;
+   strCopy(resolveNotes[next], sizeof resolveNotes[next], text ? text : "");
+   __sync_synchronize();
+   resolveNoteAt = next;
+}
+
+void getResolveNote(char *out, int cap)
+{
+   if (out && cap > 0) strCopy(out, cap, resolveNotes[resolveNoteAt]);
+}
+
+void stopResolve(void) { resolveStopped = 1; }
+
+// one age-restricted resolve at a time: two would each want QuickJS's 100 MB
+static sys_lwmutex_t ageLock;
+static volatile int ageLockState;   // 0 none, 1 being created, 2 ready
+
+static void ensureAgeLock(void)
+{
+   if (ageLockState == 2) return;
+   if (__sync_bool_compare_and_swap(&ageLockState, 0, 1)) { createLock(&ageLock); __sync_synchronize(); ageLockState = 2; }
+   else while (ageLockState != 2) yieldThread();
+}
+
+static int isHexDigit(char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+static int hexValue(char c) { return c <= '9' ? c - '0' : (c | 0x20) - 'a' + 10; }
+
+// the version of the player YouTube's pages load now, from the iframe API (a kilobyte):
+// 'https:\/\/www.youtube.com\/s\/player\/7c6eea4a\/www-widgetapi.vflset\/...'
+static int currentPlayerVersion(char *version, int cap)
+{
+   enum { PAGE_CAP = 64 * 1024 };
+   char *page = (char *)malloc(PAGE_CAP);
+   if (!page) return -1;
+   HttpHeader headers[] = { { "User-Agent", WEB_UA }, { "Accept-Encoding", "identity" } };
+   int length = 0, status = 0, rc = -1;
+   if (fetchHttp("GET", "https://www.youtube.com/iframe_api", headers, 2, NULL, 0, page, PAGE_CAP, &length, &status) == 0 &&
+       status == 200) {
+      const char *at = strstr(page, "\\/s\\/player\\/");
+      int skip = 13;
+      if (!at) { at = strstr(page, "/s/player/"); skip = 10; }
+      if (at) {
+         at += skip;
+         int n = 0;
+         while (n < 8 && isHexDigit(at[n])) n++;
+         if (n == 8 && !isHexDigit(at[8]) && cap > 8) { memcpy(version, at, 8); version[8] = 0; rc = 0; }
+      }
+   }
+   if (rc != 0) logError("[age] the player's version: HTTP %d, %d bytes, none found\n", status, length);
+   free(page);
+   return rc;
+}
+
+static void tvPlayerPath(char *out, int cap, const char *version, const char *ext)
+{
+   snprintf(out, cap, "%s/" TV_PLAYER_DIR "/%s%s", getAppDataDir(), version, ext);
+}
+
+// a whole file, 0-terminated (malloc'd), NULL when it is not there, is empty or is bigger than max
+static char *readAll(const char *path, size_t max, size_t *length)
+{
+   VfsStat info;
+   if (statPath(path, &info) != 0 || info.isDir || info.size == 0 || info.size > (uint64_t)max) return NULL;
+   char *text = (char *)malloc((size_t)info.size + 1);
+   if (!text) return NULL;
+   if (readFile(path, text, (int)info.size + 1) < (int)info.size) { free(text); return NULL; }
+   text[info.size] = 0;
+   if (length) *length = (size_t)info.size;
+   return text;
+}
+
+// the timestamp in the player script that the request names it by: "signatureTimestamp:20779"
+static int signatureTimestampOf(const char *script)
+{
+   const char *at = strstr(script, "signatureTimestamp:");
+   return at ? atoi(at + 19) : 0;
+}
+
+// the TV player script of that version: 2.6 MB, malloc'd and 0-terminated
+static char *downloadTvPlayer(const char *version, size_t *length)
+{
+   char url[160];
+   snprintf(url, sizeof url, "https://www.youtube.com/s/player/%s/tv-player-ias.vflset/tv-player-ias.js", version);
+   char *script = (char *)malloc(TV_SCRIPT_CAP);
+   if (!script) return NULL;
+   HttpHeader headers[] = { { "User-Agent", WEB_UA }, { "Accept-Encoding", "identity" } };
+   int got = 0, status = 0;
+   if (fetchHttp("GET", url, headers, 2, NULL, 0, script, TV_SCRIPT_CAP, &got, &status) != 0 || status != 200 ||
+       got <= 0 || got >= TV_SCRIPT_CAP - 1) {
+      logError("[age] TV player %s: HTTP %d, %d bytes\n", version, status, got);
+      free(script);
+      return NULL;
+   }
+   script[got] = 0;
+   *length = (size_t)got;
+   return script;
+}
+
+// the other versions' files go: one prepared player is all the disk keeps
+static void dropOtherTvPlayers(const char *version)
+{
+   char folder[PATH_CAP_TV], name[96], path[PATH_CAP_TV + 96];
+   snprintf(folder, sizeof folder, "%s/" TV_PLAYER_DIR, getAppDataDir());
+   VfsDir dir;
+   if (openDir(folder, &dir) != 0) return;
+   VfsEntryType type;
+   while (readDir(&dir, name, sizeof name, &type) == 1) {
+      if (type != VFS_ENTRY_FILE || strncmp(name, version, strlen(version)) == 0) continue;
+      snprintf(path, sizeof path, "%s/%s", folder, name);
+      deleteFile(path);
+   }
+   closeDir(&dir);
+}
+
+// ---- the challenges: every url's n, every ciphered format's signature ----
+
+typedef struct {
+   int  count;
+   char in[MAX_SIG_CHALLENGES][CHALLENGE_CAP];
+   char out[MAX_SIG_CHALLENGES][CHALLENGE_CAP];
+} ChallengeSet;
+
+typedef struct { ChallengeSet n, sig; } TvChallenges;
+
+static void addChallenge(ChallengeSet *set, int max, const char *text, int length)
+{
+   if (length <= 0 || length >= CHALLENGE_CAP) return;
+   for (int i = 0; i < set->count; i++)
+      if ((int)strlen(set->in[i]) == length && memcmp(set->in[i], text, (size_t)length) == 0) return;
+   if (set->count >= max) return;
+   memcpy(set->in[set->count], text, (size_t)length);
+   set->in[set->count][length] = 0;
+   set->out[set->count][0] = 0;
+   set->count++;
+}
+
+static const char *answerOf(const ChallengeSet *set, const char *text, int length)
+{
+   for (int i = 0; i < set->count; i++)
+      if ((int)strlen(set->in[i]) == length && memcmp(set->in[i], text, (size_t)length) == 0)
+         return set->out[i][0] ? set->out[i] : NULL;
+   return NULL;
+}
+
+// the JSON string text [p, q) unescaped (\u0026, \/, \", \\): its length, or -1 when it does not fit cap
+static int unescapeJsonText(const char *p, const char *q, char *out, int cap)
+{
+   int n = 0;
+   while (p < q) {
+      char c = *p++;
+      if (c == '\\' && p < q) {
+         char e = *p++;
+         if (e == 'u' && q - p >= 4) {
+            int value = hex4(p);
+            p += 4;
+            if (value < 0 || value >= 0x80) return -1;   // a url has none
+            c = (char)value;
+         } else if (e == 'n') c = '\n';
+         else if (e == 't') c = '\t';
+         else c = e;
+      }
+      if (n >= cap - 1) return -1;
+      out[n++] = c;
+   }
+   out[n] = 0;
+   return n;
+}
+
+// [p, q) percent-decoded ('+' is a space, as a form's query has it): its length, or -1 when it does not fit cap
+static int percentDecode(const char *p, const char *q, char *out, int cap)
+{
+   int n = 0;
+   while (p < q) {
+      char c = *p++;
+      if (c == '%' && q - p >= 2 && isHexDigit(p[0]) && isHexDigit(p[1])) {
+         c = (char)(hexValue(p[0]) * 16 + hexValue(p[1]));
+         p += 2;
+      } else if (c == '+') c = ' ';
+      if (n >= cap - 1) return -1;
+      out[n++] = c;
+   }
+   out[n] = 0;
+   return n;
+}
+
+// `key`'s value in a query (k=v&k=v), percent-decoded: 1, or 0 when it is not there (or does not fit)
+static int queryParam(const char *query, const char *key, char *out, int cap)
+{
+   size_t keyLength = strlen(key);
+   for (const char *p = query; p && *p; ) {
+      const char *amp = strchr(p, '&');
+      const char *partEnd = amp ? amp : p + strlen(p);
+      if ((size_t)(partEnd - p) > keyLength && strncmp(p, key, keyLength) == 0 && p[keyLength] == '=')
+         return percentDecode(p + keyLength + 1, partEnd, out, cap) >= 0;
+      p = amp ? amp + 1 : NULL;
+   }
+   return 0;
+}
+
+// where a url's n parameter's value starts, its length in *length; NULL when it has none
+static const char *urlNValue(const char *url, int *length)
+{
+   for (const char *p = strchr(url, '?'); p; p = strchr(p + 1, '&')) {
+      if (p[1] == 'n' && p[2] == '=') {
+         const char *value = p + 3, *amp = strchr(value, '&');
+         *length = amp ? (int)(amp - value) : (int)strlen(value);
+         return value;
+      }
+   }
+   return NULL;
+}
+
+// one stream entry of the TV answer: its url, and - a ciphered one - its scrambled signature and the name the
+// worked-out one goes under ("sig")
+typedef struct {
+   char url[MAX_STREAM_URL + 512];
+   char s[CHALLENGE_CAP];
+   char sp[16];
+} TvStream;
+
+// the entry whose value is the JSON string [p, q): a "url", or a "signatureCipher" (s=...&sp=sig&url=...)
+static int readTvStream(int ciphered, const char *p, const char *q, TvStream *stream, char *scratch, int scratchCap)
+{
+   stream->s[0] = 0;
+   strCopy(stream->sp, sizeof stream->sp, "signature");
+   if (!ciphered) return unescapeJsonText(p, q, stream->url, sizeof stream->url) >= 0 ? 0 : -1;
+   if (unescapeJsonText(p, q, scratch, scratchCap) < 0) return -1;
+   if (!queryParam(scratch, "url", stream->url, sizeof stream->url) || !queryParam(scratch, "s", stream->s, sizeof stream->s))
+      return -1;
+   char sp[16];
+   if (queryParam(scratch, "sp", sp, sizeof sp) && sp[0]) strCopy(stream->sp, sizeof stream->sp, sp);
+   return 0;
+}
+
+// The streamingData's stream entries. With out NULL their n values and signatures go into c. Otherwise the answer
+// is copied into out with each entry's url worked out - a "signatureCipher" turned into a "url" with the signature,
+// every n replaced - and its new length comes back (-1: out is too small). An entry without its answers stays as
+// it came: not playable (needsCipher), or googlevideo's 403. (V4.0.2) With bare, a "signatureCipher" without
+// its answer becomes its url as it is: for the list view's details, which read the formats and never play them.
+static int passTvStreams(const char *resp, const char *end, TvChallenges *c, char *out, int cap, int bare)
+{
+   enum { SCRATCH_CAP = 8192 };
+   const char *streaming = strstr(resp, "\"streamingData\"");
+   const char *brace = streaming ? strchr(streaming, '{') : NULL;
+   const char *regionEnd = brace ? objectEnd(brace, end) : NULL;
+   TvStream *stream = (TvStream *)malloc(sizeof *stream);
+   char *scratch = (char *)malloc(SCRATCH_CAP);
+   char *url = (char *)malloc(MAX_STREAM_URL + 512);
+   int written = 0, failed = !stream || !scratch || !url;
+#define EMIT(from, count) do { \
+      int count_ = (int)(count); \
+      if (out && !failed) { if (written + count_ >= cap) failed = 1; else { memcpy(out + written, (from), (size_t)count_); written += count_; } } \
+   } while (0)
+   const char *p = resp;
+   if (!failed && regionEnd) {
+      EMIT(resp, streaming - resp);
+      p = streaming;
+      while (!failed && p < regionEnd) {
+         const char *u = findIn(p, regionEnd, "\"url\":\"");
+         const char *s = findIn(p, regionEnd, "\"signatureCipher\":\"");
+         const char *at = u && (!s || u < s) ? u : s;
+         if (!at) break;
+         int ciphered = at == s;
+         const char *valueStart = at + (ciphered ? 19 : 7);
+         const char *valueEnd = valueStart;
+         while (valueEnd < regionEnd && *valueEnd != '"') valueEnd += *valueEnd == '\\' ? 2 : 1;
+         if (valueEnd >= regionEnd) break;
+         EMIT(p, at - p);
+         p = valueEnd + 1;
+         if (readTvStream(ciphered, valueStart, valueEnd, stream, scratch, SCRATCH_CAP) != 0 ||
+             !strstr(stream->url, "googlevideo.com/videoplayback")) {
+            EMIT(at, p - at);
+            continue;
+         }
+         int nLength = 0;
+         const char *n = urlNValue(stream->url, &nLength);
+         if (!out) {
+            if (n) addChallenge(&c->n, MAX_N_CHALLENGES, n, nLength);
+            if (ciphered) addChallenge(&c->sig, MAX_SIG_CHALLENGES, stream->s, (int)strlen(stream->s));
+            continue;
+         }
+         const char *nAnswer = n ? answerOf(&c->n, n, nLength) : NULL;
+         const char *sigAnswer = ciphered ? answerOf(&c->sig, stream->s, (int)strlen(stream->s)) : NULL;
+         int length;
+         if (n && nAnswer)
+            length = snprintf(url, MAX_STREAM_URL + 512, "%.*s%s%s", (int)(n - stream->url), stream->url, nAnswer, n + nLength);
+         else
+            length = snprintf(url, MAX_STREAM_URL + 512, "%s", stream->url);
+         if (sigAnswer && length > 0 && length < MAX_STREAM_URL + 512)
+            length += snprintf(url + length, (size_t)(MAX_STREAM_URL + 512 - length), "&%s=%s", stream->sp, sigAnswer);
+         if ((ciphered && !sigAnswer && !bare) || length <= 0 || length >= MAX_STREAM_URL || strchr(url, '"') ||
+             strchr(url, '\\')) {
+            EMIT(at, p - at);   // left as it was
+            continue;
+         }
+         EMIT("\"url\":\"", 7);
+         EMIT(url, length);
+         EMIT("\"", 1);
+      }
+   }
+   EMIT(p, end - p);
+#undef EMIT
+   free(stream);
+   free(scratch);
+   free(url);
+   if (failed) return -1;
+   if (out) out[written] = 0;
+   return written;
+}
+
+// ---- the solver run ----
+
+// the challenge as a JavaScript string: letters, digits and -_=. as they are, anything else \xNN
+static void putJsString(char *out, size_t cap, size_t *at, const char *text)
+{
+   if (*at + 2 >= cap) return;
+   out[(*at)++] = '"';
+   for (const unsigned char *p = (const unsigned char *)text; *p && *at + 6 < cap; p++) {
+      if ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '-' || *p == '_' ||
+          *p == '=' || *p == '.')
+         out[(*at)++] = (char)*p;
+      else
+         *at += (size_t)snprintf(out + *at, cap - *at, "\\x%02x", *p);
+   }
+   out[(*at)++] = '"';
+}
+
+static void putText(char *out, size_t cap, size_t *at, const char *text)
+{
+   size_t length = strlen(text);
+   if (*at + length >= cap) return;
+   memcpy(out + *at, text, length);
+   *at += length;
+}
+
+// ejs's solver and, after it, the call: on the whole player script (`prepare`) or on the prepared one, __input.
+// Its answer: "n <challenge> <answer>" / "sig <challenge> <answer>" lines ("error <kind> <text>" for one that
+// failed), a "--" line, then the prepared script (only when it was made).
+static char *buildSolverScript(int prepare, const TvChallenges *c, size_t *length)
+{
+   size_t cap = EJS_SOLVER_LENGTH + 4096 + (size_t)(c->n.count + c->sig.count) * (CHALLENGE_CAP * 4 + 4);
+   char *script = (char *)malloc(cap);
+   if (!script) return NULL;
+   memcpy(script, EJS_SOLVER, EJS_SOLVER_LENGTH);
+   size_t at = EJS_SOLVER_LENGTH;
+   putText(script, cap, &at, "\n;(function () {\n var requests = [{ type: \"n\", challenges: [");
+   for (int i = 0; i < c->n.count; i++) { if (i) putText(script, cap, &at, ","); putJsString(script, cap, &at, c->n.in[i]); }
+   putText(script, cap, &at, "] }, { type: \"sig\", challenges: [");
+   for (int i = 0; i < c->sig.count; i++) { if (i) putText(script, cap, &at, ","); putJsString(script, cap, &at, c->sig.in[i]); }
+   putText(script, cap, &at, "] }];\n var r = jsc({ type: \"");
+   putText(script, cap, &at, prepare ? "player" : "preprocessed");
+   putText(script, cap, &at,
+           "\", player: __input, preprocessed_player: __input, requests: requests, output_preprocessed: true });\n"
+           " var text = \"\";\n"
+           " for (var i = 0; i < r.responses.length; i++) {\n"
+           "  var res = r.responses[i], kind = requests[i].type;\n"
+           "  if (res.type !== \"result\") { text += \"error \" + kind + \" \" + String(res.error).split(\"\\n\")[0] + \"\\n\"; continue; }\n"
+           "  for (var k in res.data) text += kind + \" \" + k + \" \" + res.data[k] + \"\\n\";\n"
+           " }\n"
+           " return text + \"--\\n\" + (r.preprocessed_player || \"\");\n"
+           "})()\n");
+   if (at >= cap) { free(script); return NULL; }
+   script[at] = 0;
+   *length = at;
+   return script;
+}
+
+// the run's answer into c; *prepared at the prepared script after the "--" line (empty without one). The count of
+// answers comes back.
+static int readSolverAnswer(char *answer, TvChallenges *c, char **prepared)
+{
+   int solved = 0;
+   *prepared = NULL;
+   for (char *p = answer; p && *p; ) {
+      char *eol = strchr(p, '\n');
+      if (eol) *eol = 0;
+      if (strcmp(p, "--") == 0) { *prepared = eol ? eol + 1 : p + 2; break; }
+      ChallengeSet *set = strncmp(p, "n ", 2) == 0 ? &c->n : strncmp(p, "sig ", 4) == 0 ? &c->sig : NULL;
+      if (set) {
+         char *in = strchr(p, ' ') + 1, *gap = strchr(in, ' ');
+         if (gap) {
+            *gap = 0;
+            for (int i = 0; i < set->count; i++)
+               if (strcmp(set->in[i], in) == 0 && strlen(gap + 1) < CHALLENGE_CAP) {
+                  strCopy(set->out[i], CHALLENGE_CAP, gap + 1);
+                  solved++;
+               }
+         }
+      } else if (strncmp(p, "error ", 6) == 0) {
+         logError("[age] solver: %.200s\n", p + 6);
+      }
+      p = eol ? eol + 1 : NULL;
+   }
+   return solved;
+}
+
+// ---- the ads in front of the video ----
+
+static const char *lastBefore(const char *from, const char *limit, const char *needle)
+{
+   const char *last = NULL;
+   for (const char *q = findIn(from, limit, needle); q; q = findIn(q + 1, limit, needle)) last = q;
+   return last;
+}
+
+// how long the ads YouTube put in front of the video take, in ms: what googlevideo waits for before it serves the
+// urls. As yt-dlp reads it (_get_available_at_timestamp): each instreamVideoAdRenderer of a placement at the start
+// (AD_PLACEMENT_KIND_START) or of a slot before the content (SLOT_TRIGGER_EVENT_BEFORE_CONTENT) - its skip offset
+// when it may be skipped, else its length (playerVars' length_seconds).
+static int preRollAdMs(const char *resp, const char *end)
+{
+   static const char RENDERER[] = "\"instreamVideoAdRenderer\"";
+   int total = 0;
+   for (const char *p = findIn(resp, end, RENDERER); p; ) {
+      const char *next = findIn(p + 1, end, RENDERER);
+      const char *kind = lastBefore(resp, p, "\"AD_PLACEMENT_KIND_");
+      const char *slot = lastBefore(resp, p, "\"SLOT_TRIGGER_EVENT_");
+      const char *mark = kind > slot ? kind : slot;
+      int before = mark && (strncmp(mark, "\"AD_PLACEMENT_KIND_START\"", 25) == 0 ||
+                            strncmp(mark, "\"SLOT_TRIGGER_EVENT_BEFORE_CONTENT\"", 35) == 0);
+      if (before) {
+         const char *rendererEnd = next ? next : end;
+         const char *skip = findIn(p, rendererEnd, "\"skipOffsetMilliseconds\":");
+         const char *seconds = findIn(p, rendererEnd, "length_seconds=");
+         int ms = skip ? atoi(skip + 25) : seconds ? atoi(seconds + 15) * 1000 : 0;
+         if (ms > 0) total += ms;
+      }
+      p = next;
+   }
+   return total > AD_WAIT_MAX_MS ? AD_WAIT_MAX_MS : total;
+}
+
+// ---- the resolve ----
+
+// the player request as the Samsung TV, with the sign-in - (V4.0.2) as the channel picked under Account, unless
+// asGoogleAccount: 0 with the answer in resp, or -1
+static int postTvPlayer(const char *videoId, int sts, char *resp, int cap, int *respLength, int asGoogleAccount)
+{
+   if (ensureVisitorData() != 0) return -1;
+   char body[1400];
+   int bodyLength = snprintf(body, sizeof body, TV_PLAYER_BODY_FMT, visitorData, videoId, sts);
+   if (bodyLength <= 0 || bodyLength >= (int)sizeof body) return -1;
+   char *authorization = (char *)malloc(AUTHORIZATION_CAP);
+   if (!authorization) return -1;
+   Speaker speaker;
+   speakAs(&speaker, body, bodyLength, asGoogleAccount);
+   int rc = -1;
+   for (int attempt = 0; attempt < 2 && rc != 0; attempt++) {
+      if (getAccountAuthorization(authorization, AUTHORIZATION_CAP) != 0) {
+         logWarn("[age] the sign-in could not be renewed\n");
+         break;
+      }
+      HttpHeader headers[] = {
+         { "Content-Type", "application/json" },
+         { "User-Agent", SAMSUNG_TV_UA },
+         { "X-YouTube-Client-Name", "7" },
+         { "X-YouTube-Client-Version", SAMSUNG_TV_VERSION },
+         { "X-Goog-Visitor-Id", visitorData },
+         { "Origin", "https://www.youtube.com" },
+         { "Accept-Encoding", "identity" },
+         { "Authorization", authorization },
+         { "X-Goog-PageId", speaker.pageId },
+      };
+      int status = 0;
+      if (fetchHttp("POST", PLAYER_URL, headers, speaker.pageId[0] ? 9 : 8, speaker.body ? speaker.body : body,
+                    speaker.bodyLength, resp, cap, respLength, &status) != 0) {
+         logError("[age] TV player request: no answer\n");
+         break;
+      }
+      if (status == 401 && attempt == 0) { dropAccountAccess(); continue; }   // the token went stale before its time
+      if (status != 200) { logError("[age] TV player request: HTTP %d\n", status); break; }
+      rc = 0;
+   }
+   memset(authorization, 0, AUTHORIZATION_CAP);
+   free(authorization);
+   dropSpeaker(&speaker);
+   return rc;
+}
+
+// the version whose prepared player the disk has (dropOtherTvPlayers keeps one): 0, or -1 when there is none
+static int findPreparedVersion(char *version, int cap)
+{
+   char folder[PATH_CAP_TV], name[96];
+   snprintf(folder, sizeof folder, "%s/" TV_PLAYER_DIR, getAppDataDir());
+   VfsDir dir;
+   if (openDir(folder, &dir) != 0) return -1;
+   VfsEntryType type;
+   int rc = -1;
+   while (rc != 0 && readDir(&dir, name, sizeof name, &type) == 1) {
+      int n = 0;
+      while (n < 8 && isHexDigit(name[n])) n++;
+      if (type == VFS_ENTRY_FILE && n == 8 && strcmp(name + 8, ".sts") == 0 && cap > 8) {
+         memcpy(version, name, 8);
+         version[8] = 0;
+         rc = 0;
+      }
+   }
+   closeDir(&dir);
+   return rc;
+}
+
+// One go with the player script of `version`. YouTube takes the timestamps of several versions at a time - two
+// player requests a minute apart named e7620c75 and b485e332 (2026-12-01) - so the prepared one serves until
+// YouTube calls it too old: then *stale, and its files are gone.
+// (V4.0.2) The list view's details want a version's signatureTimestamp but not its script prepared: the script is
+// downloaded for it once a session (the prepared one's .sts serves when there is one). 0 when it cannot be had.
+static int detailsTimestampOf(const char *version)
+{
+   static char knownVersion[16];
+   static int  knownSts;
+   if (knownSts > 0 && strcmp(knownVersion, version) == 0) return knownSts;
+   size_t length = 0;
+   char *script = downloadTvPlayer(version, &length);
+   int sts = script ? signatureTimestampOf(script) : 0;
+   free(script);
+   if (sts > 0) { strCopy(knownVersion, sizeof knownVersion, version); knownSts = sts; }
+   return sts;
+}
+
+static int tryTvResolve(const char *videoId, const char *version, StreamInfo *out, int quiet, int *stale)
+{
+   *stale = 0;
+   char stsPath[PATH_CAP_TV], scriptPath[PATH_CAP_TV];
+   tvPlayerPath(stsPath, sizeof stsPath, version, ".sts");
+   tvPlayerPath(scriptPath, sizeof scriptPath, version, ".js");
+   // quiet: the list view's details (video-details.c, the only quiet resolve). They read the formats' qualities and
+   // never play them, so no player script is run for them - 5 s and 60 MB a video on the console, and the screen
+   // would wait for it when a video is opened meanwhile (stopVideoDetails) - and none is prepared
+   int detailsOnly = quiet;
+
+   // the player script: prepared before (the disk), or the whole one to prepare now
+   size_t scriptLength = 0;
+   char stsText[16] = "";
+   int sts = readFile(stsPath, stsText, sizeof stsText) > 0 ? atoi(stsText) : 0;
+   char *script = NULL;
+   int prepare = 0;
+   if (detailsOnly) {
+      if (sts <= 0) sts = detailsTimestampOf(version);
+      if (sts <= 0) { logError("[age] TV player %s: no signatureTimestamp for the details\n", version); return -1; }
+   } else {
+      script = sts > 0 ? readAll(scriptPath, TV_PREPARED_CAP, &scriptLength) : NULL;
+      prepare = script == NULL;
+      if (prepare) {
+         setResolveNote(tr("Loading YouTube's TV player..."));
+         script = downloadTvPlayer(version, &scriptLength);
+         if (!script) return -1;
+         sts = signatureTimestampOf(script);
+         if (sts <= 0) { logError("[age] TV player %s: no signatureTimestamp\n", version); free(script); return -1; }
+      }
+   }
+   logInfo("[age] %s: TV player %s, signatureTimestamp %d, %s (%u KB)\n", videoId, version, sts,
+           detailsOnly ? "for the details only" : prepare ? "to prepare" : "prepared", (unsigned)(scriptLength >> 10));
+
+   char *resp = (char *)malloc(RESP_CAP);
+   int respLength = 0, rc = -1;
+   if (!resp) { free(script); return -1; }
+   char pageId[ACCOUNT_PAGE_ID_CAP];
+   getAccountChannel(pageId, sizeof pageId, NULL, 0);
+   uint64_t answeredUs = 0;
+   const char *end = resp;
+   // as the channel picked under Account first (YouTube then asks the Google account behind it); should that still
+   // want "your primary account", once more as the Google account itself
+   for (int asGoogleAccount = 0; ; asGoogleAccount++) {
+      if (postTvPlayer(videoId, sts, resp, RESP_CAP, &respLength, asGoogleAccount) != 0) { free(resp); free(script); return -1; }
+      answeredUs = sys_time_get_system_time();
+      end = resp + respLength;
+      char playStatus[32] = "", reason[256] = "";
+      const char *play = strstr(resp, "\"playabilityStatus\"");
+      jsonString(play ? play : resp, end, "status", playStatus, sizeof playStatus);
+      jsonString(play ? play : resp, end, "reason", reason, sizeof reason);
+      if (strcmp(playStatus, "OK") == 0 && strstr(resp, "\"streamingData\"")) break;
+      logError("[age] %s: the TV client with the sign-in%s: %s (%s)\n", videoId,
+               pageId[0] ? (asGoogleAccount ? ", as the Google account" : ", as the channel picked") : "",
+               playStatus[0] ? playStatus : "-", reason[0] ? reason : "-");
+      if (pageId[0] && !asGoogleAccount && strstr(reason, "primary account")) continue;
+      // "The page needs to be reloaded": the timestamp - the prepared script is no good any more
+      if (strstr(reason, "reloaded")) { deleteFile(scriptPath); deleteFile(stsPath); *stale = !prepare; }
+      // UNPLAYABLE "... Sign in to your primary account to confirm your age.": the sign-in is a channel's, a brand
+      // account - which has no birthday (a tester's, 2026-12-02; pytubefix #108, SmartTube #1299)
+      else if (strstr(reason, "primary account")) out->ageGate = AGE_GATE_CHANNEL;
+      else out->ageGate = AGE_GATE_REFUSED;
+      free(resp);
+      free(script);
+      return -1;
+   }
+
+   // the challenges, worked out by the player script in QuickJS
+   TvChallenges *c = (TvChallenges *)calloc(1, sizeof *c);
+   char *code = NULL, *answer = NULL, *rewritten = NULL;
+   size_t codeLength = 0;
+   if (!c) goto done;
+   if (!detailsOnly) {
+      passTvStreams(resp, end, c, NULL, 0, 0);
+      if (c->n.count == 0 && c->sig.count == 0) { logError("[age] %s: no stream to work out\n", videoId); goto done; }
+      code = buildSolverScript(prepare, c, &codeLength);
+      if (!code) goto done;
+      setResolveNote(prepare ? tr("Preparing YouTube's TV player - once, about a minute...")
+                             : tr("Unlocking the age-restricted video..."));
+      resolveStopped = 0;
+      JsRunInfo info;
+      if (runJs(code, codeLength, script, scriptLength, prepare ? JS_LIMIT_PREPARE : JS_LIMIT_SOLVE, &resolveStopped,
+                &answer, &info) != 0) {
+         logError("[age] %s: the solver failed after %u ms (heap up to %u KB): %s\n", videoId, info.ms,
+                  (unsigned)(info.peakBytes >> 10), info.error);
+         // a prepared script that throws is prepared anew next time - not one the memory ran out for
+         if (!prepare && !resolveStopped && !strstr(info.error, "memory")) { deleteFile(scriptPath); deleteFile(stsPath); }
+         goto done;
+      }
+      char *prepared = NULL;
+      int solved = readSolverAnswer(answer, c, &prepared);
+      logInfo("[age] %s: %d of %d challenges in %u ms, heap up to %u KB\n", videoId, solved, c->n.count + c->sig.count,
+              info.ms, (unsigned)(info.peakBytes >> 10));
+      if (prepare && prepared && prepared[0]) {
+         char folder[PATH_CAP_TV];
+         snprintf(folder, sizeof folder, "%s/" TV_PLAYER_DIR, getAppDataDir());
+         makeDir(folder);
+         dropOtherTvPlayers(version);
+         snprintf(stsText, sizeof stsText, "%d", sts);
+         if (writeFile(scriptPath, prepared, (uint64_t)strlen(prepared)) == 0 && writeFile(stsPath, stsText, strlen(stsText)) == 0)
+            logInfo("[age] TV player %s prepared: %u KB on the disk\n", version, (unsigned)(strlen(prepared) >> 10));
+      }
+      if (solved == 0) goto done;
+   }
+
+   // the answer with every url worked out (for the details: every url as it came), then read as any player answer
+   int rewrittenCap = respLength + (c->sig.count + 8) * 512 + 1024;
+   rewritten = (char *)malloc((size_t)rewrittenCap);
+   int rewrittenLength = rewritten ? passTvStreams(resp, end, c, rewritten, rewrittenCap, detailsOnly) : -1;
+   if (rewrittenLength <= 0) { logError("[age] %s: the answer could not be rewritten\n", videoId); goto done; }
+   const char *rEnd = rewritten + rewrittenLength;
+   const char *details = strstr(rewritten, "\"videoDetails\"");
+   jsonString(details ? details : rewritten, rEnd, "title", out->title, sizeof out->title);
+   jsonString(details ? details : rewritten, rEnd, "shortDescription", out->description, sizeof out->description);
+   char lengthText[16];
+   if (jsonString(details ? details : rewritten, rEnd, "lengthSeconds", lengthText, sizeof lengthText))
+      out->durationSeconds = atoi(lengthText);
+   parseCaptionTracks(rewritten, rEnd, out);
+   parseFormats(rewritten, rEnd, out);
+   int playable = 0;
+   for (int i = 0; i < out->formatCount; i++) {
+      const StreamFormat *f = &out->formats[i];
+      if (!f->needsCipher && f->url[0]) playable++;
+      if (!quiet)
+         logInfo("[age] fmt itag=%d %dx%d %dfps %s vid=%d aud=%d cipher=%d\n", f->itag, f->width, f->height, f->fps,
+                 f->container, f->hasVideo, f->hasAudio, f->needsCipher);
+   }
+   int adMs = preRollAdMs(resp, end);
+   out->streamsFromUs = adMs > 0 ? answeredUs + (uint64_t)adMs * 1000 + AD_WAIT_MARGIN_US : 0;
+   logInfo("[age] %s: %d formats, %d playable; YouTube's ads before it: %d ms\n", videoId, out->formatCount, playable, adMs);
+   if (playable > 0) { out->ageGate = AGE_GATE_OPEN; rc = 0; }
+
+done:
+   free(rewritten);
+   free(answer);
+   free(code);
+   free(c);
+   free(resp);
+   free(script);
+   return rc;
+}
+
+static int resolveAgeGatedLocked(const char *videoId, StreamInfo *out, int quiet)
+{
+   if (!isAccountSignedIn()) {
+      logInfo("[age] %s is age-restricted, and no account is signed in\n", videoId);
+      out->ageGate = AGE_GATE_SIGN_IN;
+      return -1;
+   }
+   out->ageGate = AGE_GATE_SCRIPT;   // until it is through
+   // the prepared player on the disk first (no 50 s of preparing, no version to ask for); the current one when
+   // there is none, or when YouTube calls the prepared one too old
+   char version[16];
+   int fromDisk = findPreparedVersion(version, sizeof version) == 0;
+   if (!fromDisk && currentPlayerVersion(version, sizeof version) != 0) return -1;
+   int stale = 0;
+   int rc = tryTvResolve(videoId, version, out, quiet, &stale);
+   if (rc != 0 && stale && !resolveStopped) {
+      logInfo("[age] the prepared player %s is too old for YouTube now - preparing the current one\n", version);
+      out->ageGate = AGE_GATE_SCRIPT;
+      if (currentPlayerVersion(version, sizeof version) == 0) rc = tryTvResolve(videoId, version, out, quiet, &stale);
+   }
+   return rc;
+}
+
+static int resolveAgeGated(const char *videoId, StreamInfo *out, int quiet)
+{
+   ensureAgeLock();
+   lock(&ageLock);
+   int rc = resolveAgeGatedLocked(videoId, out, quiet);
+   if (!quiet) setResolveNote("");   // under the lock: the next resolve's note is not wiped (the details set none)
+   unlock(&ageLock);
+   if (rc != 0) out->formatCount = 0;   // the play screen goes by ageGate
+   return rc;
 }
 
 static int postAccountBrowse(const char *body, int bodyLen, const char *what, int nextPage, int channels,
@@ -1835,22 +2795,26 @@ static int changeAccountOnYouTube(AccountAction action, const char *id)
    char *authorization = (char *)malloc(AUTHORIZATION_CAP);
    char *resp = (char *)malloc(ACTION_REPLY_CAP);
    if (!authorization || !resp) { free(authorization); free(resp); return -1; }
+   Speaker speaker;   // (V4.0.2) the channel picked under Account follows and keeps, not the Google account
+   speakAs(&speaker, body, (int)strlen(body), 0);
    int rc = -1;
    for (int attempt = 0; attempt < 2; attempt++) {
       if (getAccountAuthorization(authorization, AUTHORIZATION_CAP) != 0) {
          logWarn("[yt] account %s: not signed in, or the sign-in could not be renewed\n", what);
          break;
       }
-      HttpHeader headers[6] = {
+      HttpHeader headers[7] = {
          { "Content-Type", "application/json" },
          { "User-Agent", ACCOUNT_TV_USER_AGENT },
          { "X-YouTube-Client-Name", "7" },
          { "X-YouTube-Client-Version", ACCOUNT_TV_CLIENT_VERSION },
          { "Authorization", authorization },
          { "Accept-Encoding", "identity" },
+         { "X-Goog-PageId", speaker.pageId },
       };
       int respLen = 0, status = 0;
-      rc = fetchHttp("POST", url, headers, 6, body, (int)strlen(body), resp, ACTION_REPLY_CAP, &respLen, &status);
+      rc = fetchHttp("POST", url, headers, speaker.pageId[0] ? 7 : 6, speaker.body ? speaker.body : body,
+                     speaker.bodyLength, resp, ACTION_REPLY_CAP, &respLen, &status);
       if (rc < 0) { logError("[yt] account %s: no answer (rc=%d)\n", what, rc); break; }
       if (status == 401 && attempt == 0) { dropAccountAccess(); continue; }
       int took = status == 200 && findIn(resp, resp + respLen, "STATUS_SUCCEEDED") != NULL;
@@ -1863,6 +2827,7 @@ static int changeAccountOnYouTube(AccountAction action, const char *id)
    memset(authorization, 0, AUTHORIZATION_CAP);
    free(authorization);
    free(resp);
+   dropSpeaker(&speaker);
    return rc;
 }
 
