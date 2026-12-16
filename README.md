@@ -9,17 +9,23 @@ hardware. A fork of **[mohasi's Yo! Player](https://github.com/mohasi/ps3-dev)**
 (Apache-2.0) — see [NOTICE](NOTICE); the application and its libraries are his
 work. The H.264 decoder it plays most videos with, and the VP9 decoder that plays 1440p and 4K, are TEE's own (below).
 
-**Status: V4.0.2.** Every version up to v3.0.3 was installed and used on a real
+**Status: V4.0.3.** Every version up to v3.0.3 was installed and used on a real
 console before being called done. V4's playback, its downloads to the XMB and its
 new design were played on TEE's console through 37 test builds (V3.1.1 Test 3 to
 Test 39) before the tag, and the release package itself there: its language question
 and welcome page in German, and 1440p60. V4.0.2's age-restricted videos and its fix
-for videos that stopped after a minute were tried by users on their own consoles; see
-[CHANGELOG.md](CHANGELOG.md) for what was tried where.
+for videos that stopped after a minute were tried by users on their own consoles,
+V4.0.3 by TEE on his; see [CHANGELOG.md](CHANGELOG.md) for what was tried where.
 
 ---
 
 ## What this fork adds
+
+**V4.0.3: downloads in the video's own formats.** R3 lists the formats YouTube
+offers for a video - size, frame rate, codec and file size, 24 to 60 fps and unusual
+sizes as they are - and downloads the one you pick. For the XMB there is 720p now, and
+the sound alone as an M4A for its Music column (YouTube's AAC, unchanged). Fixed: VP9
+videos stopped about a second before their end with the loading circle.
 
 **V4.0.2: age-restricted videos and a fix.** Signed in, age-restricted videos play:
 they come through YouTube's TV client, whose stream addresses TEE Vanced works out on
@@ -110,11 +116,13 @@ its quality and what else it has (subtitles, audio tracks, a live stream's
 rewind), and Channel and Subscribe buttons. UP off the first video or O goes back
 to the cards.
 
-**Downloads.** R3 downloads a video into the app's own Downloads page - 2160p or
-1440p VP9, 1080p60 or 480p H.264 - which plays it from the disk, or as an MP4 into
-the XMB's Video column (album TEE Vanced): up to 1080p, a 60 fps video as 720p60 -
-1080p60 is more than the XMB's own player keeps up with -, or 480p. Since V4 those
-MP4s play to their end in the XMB, Shorts too (GitHub issue #10). The rail and the
+**Downloads.** R3 downloads a video into the app's own Downloads page, in any of the
+formats YouTube offers for it that the PS3 plays (since V4.0.3: H.264 up to 1080p, VP9
+up to 4K, listed with size, frame rate and file size), which plays it from the disk;
+or as an MP4 into the XMB's Video column (album TEE Vanced): up to 1080p, a 60 fps
+video as 720p60 - 1080p60 is more than the XMB's own player keeps up with -, 720p or
+480p; or the sound alone as an M4A into the XMB's Music column. Since V4 those MP4s
+play to their end in the XMB, Shorts too (GitHub issue #10). The rail and the
 Downloads page (All, In progress, Finished) show how far each one is, a note says
 when it is in or failed, and one that did not finish is offered again at the next
 start.

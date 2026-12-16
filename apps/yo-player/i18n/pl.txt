@@ -386,3 +386,6 @@
 377	Odtwarzane w TEE Vanced (Pobrane), z dźwiękiem Opus.
 378	YouTube nie oferuje tego filmu w żadnym formacie, który odtwarza PS3.
 379	Nie udało się wczytać formatów YouTube dla tego filmu.
+380	Pobieranie: R3 pokazuje formaty, które YouTube oferuje dla filmu - rozdzielczość, fps, kodek i rozmiar - i pobiera wybrany.
+381	Naprawiono: filmy VP9 (1440p, 4K) zatrzymywały się około sekundy przed końcem z kółkiem ładowania.
+382	Dla XMB także 720p oraz sam dźwięk jako M4A do kolumny Muzyka (AAC z YouTube, bez zmian).

@@ -386,3 +386,6 @@
 377	Se lit dans TEE Vanced (Téléchargements), avec le son Opus.
 378	YouTube ne propose cette vidéo dans aucun format que la PS3 lit.
 379	Les formats YouTube de cette vidéo n'ont pas pu être chargés.
+380	Téléchargements : R3 liste les formats que YouTube propose pour la vidéo - définition, i/s, codec et taille - et télécharge celui que tu choisis.
+381	Corrigé : les vidéos VP9 (1440p, 4K) s'arrêtaient environ une seconde avant la fin avec le cercle de chargement.
+382	Pour le XMB aussi en 720p, et le son seul en M4A pour sa colonne Musique (l'AAC de YouTube, tel quel).

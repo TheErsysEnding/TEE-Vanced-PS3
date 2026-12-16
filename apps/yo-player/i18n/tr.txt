@@ -386,3 +386,6 @@
 377	TEE Vanced'de (İndirilenler), Opus sesiyle oynatılır.
 378	YouTube bu videoyu PS3'ün oynattığı hiçbir biçimde sunmuyor.
 379	Bu videonun YouTube biçimleri yüklenemedi.
+380	İndirmeler: R3, YouTube'un video için sunduğu biçimleri listeler - çözünürlük, fps, codec ve dosya boyutu - ve seçtiğini indirir.
+381	Düzeltildi: VP9 videolar (1440p, 4K) bitişten yaklaşık bir saniye önce yükleme halkasıyla duruyordu.
+382	XMB için artık 720p de var, ayrıca Müzik sütunu için yalnızca ses M4A olarak (YouTube'un AAC sesi, değiştirilmeden).

@@ -386,3 +386,6 @@
 377	Si riproduce in TEE Vanced (Download), con l'audio Opus.
 378	YouTube non offre questo video in nessun formato che la PS3 riproduce.
 379	Non è stato possibile caricare i formati YouTube di questo video.
+380	Download: R3 elenca i formati che YouTube offre per il video - risoluzione, fps, codec e dimensione - e scarica quello che scegli.
+381	Corretto: i video VP9 (1440p, 4K) si fermavano circa un secondo prima della fine con il cerchio di caricamento.
+382	Per la XMB anche 720p, e solo l'audio come M4A per la colonna Musica (l'AAC di YouTube, invariato).

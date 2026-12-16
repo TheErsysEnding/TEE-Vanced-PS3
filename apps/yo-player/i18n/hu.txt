@@ -386,3 +386,6 @@
 377	A TEE Vanced-ben (Letöltések) játssza, Opus hanggal.
 378	A YouTube ezt a videót egyetlen olyan formátumban sem kínálja, amelyet a PS3 lejátszik.
 379	A videó YouTube-formátumait nem sikerült betölteni.
+380	Letöltések: az R3 felsorolja, milyen formátumokban kínálja a YouTube a videót - felbontás, fps, kodek és fájlméret -, és a választottat tölti le.
+381	Javítva: a VP9-videók (1440p, 4K) nagyjából egy másodperccel a vége előtt megálltak a töltőkörrel.
+382	Az XMB-hez most 720p is, és csak a hang M4A-ként a Zene oszlopba (a YouTube AAC hangja, változatlanul).

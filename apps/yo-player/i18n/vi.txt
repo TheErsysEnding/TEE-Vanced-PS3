@@ -386,3 +386,6 @@
 377	Phát trong TEE Vanced (Nội dung tải xuống), với âm thanh Opus.
 378	YouTube không cung cấp video này ở định dạng nào mà PS3 phát được.
 379	Không thể tải các định dạng YouTube của video này.
+380	Tải xuống: R3 liệt kê các định dạng YouTube cung cấp cho video - độ phân giải, fps, codec và dung lượng - và tải định dạng bạn chọn.
+381	Đã sửa: video VP9 (1440p, 4K) dừng lại khoảng một giây trước khi kết thúc với vòng tải.
+382	Cho XMB nay có cả 720p, và chỉ âm thanh dạng M4A cho cột Âm nhạc (AAC của YouTube, giữ nguyên).

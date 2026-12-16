@@ -386,3 +386,6 @@
 377	Se redă în TEE Vanced (Descărcări), cu sunet Opus.
 378	YouTube nu oferă acest videoclip în niciun format pe care îl redă PS3.
 379	Formatele YouTube ale acestui videoclip nu au putut fi încărcate.
+380	Descărcări: R3 arată formatele pe care YouTube le oferă pentru videoclip - rezoluție, fps, codec și mărime - și îl descarcă pe cel ales.
+381	Remediat: videoclipurile VP9 (1440p, 4K) se opreau cu aproximativ o secundă înainte de final, cu cercul de încărcare.
+382	Pentru XMB acum și 720p, plus doar sunetul ca M4A pentru coloana Muzică (AAC-ul de la YouTube, neschimbat).

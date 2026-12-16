@@ -3,6 +3,51 @@
 Every release listed here was installed and used on a real PS3 (EVILNAT 4.92 DEX)
 before it was tagged. Anything that had not been is said so plainly.
 
+## V4.0.3 (v4.0.3) — 2026-12-16
+
+Where each part was tried before the tag: in RPCS3 (below), and TEE installed Test 3 - which is V4.0.3 but for its
+version name and the welcome page - on his console and it worked for him ("scheint zu klappen").
+
+### In short
+
+- **Fixed: VP9 videos (1440p, 4K) stopped about a second before their end** with the loading circle, and only
+  stepping back let them finish (reported on PSX-Place for V4.0.0). The network pause V4 brought - a loading circle
+  instead of stutter while the connection falls behind - took the end of a video for a slow connection: with VP9 the
+  player measures its lead as the last picture handed to the decoder minus the clock, which has to run down at the end,
+  and the 1080p stream that runs beside 1440p is never read to its end, so the streams never counted as complete. The
+  pause then waited for 3 s of lead that could not come. Now no pause begins, and one under way ends, once the video's
+  last block is in the decoder. Reproduced in RPCS3 with V4.0.2 ("paused (234 ms in the decoder, the download
+  96615 kbit/s ...)"); with the fix both videos of the report play to their end in 1440p, and H.264 too.
+- **Downloads list the video's own formats.** R3 asks YouTube for the video's streams and lists every one the PS3
+  plays - H.264 up to 1080p, VP9 above - by its size, frame rate and codec, with what the download comes to (video and
+  sound, as YouTube gives their sizes): "3840 × 2160 · 60 fps · VP9  904 MB", "854 × 480 · 24 fps · H.264  10 MB".
+  24, 25, 30, 50 and 60 fps and unusual sizes show as they are. The picked stream is downloaded exactly so; should
+  YouTube no longer offer it when the download begins, the nearest of the same codec below it is taken (and the log
+  says so). The page starts on the first stream at or below the height picked last; the list scrolls.
+- **For the XMB: 720p, and the sound alone.** Below the streams the XMB's forms stay: up to 1080p, **720p** (720p30, or
+  720p60 for a 60-fps video) and 480p as MP4 for the Video column, and **Sound only**: YouTube's AAC stream (itag 140,
+  128 kbit/s) as it is, written into an M4A of its own and handed to the XMB's **Music** column through the system's
+  music export. Asked for on PSX-Place together with MP3 / 192 kbit/s - YouTube serves no 192 kbit/s, and an MP3 would
+  be a conversion of the same sound that loses, so the AAC goes as it is.
+- The welcome page lists V4.0.3's changes, and V4.0.2's for whoever comes from V4.0.0.
+
+### The test builds
+
+- **V4.0.3 Test 1 End** (2026-12-16): the end-of-video fix. RPCS3: q6fgVVmdpgY ended at 2037 s, _c2e1NcI3Sc at
+  1347 s (the one that hung with V4.0.2), both 1440p VP9; q6fgVVmdpgY in 1080p H.264 too.
+- **V4.0.3 Test 2 XMB** (2026-12-16): 720p and Sound only for the XMB. mux-mp4 writes an M4A (no video track, the M4A
+  brand), video-export runs the music utility (cellMusicExport) beside the video one. RPCS3: a 22-minute sound in
+  5 s (AAC-LC 44.1 kHz stereo, its full length, decodes clean in ffmpeg), LXb3EKWsInQ as 720p60 (itag 298), both
+  handed over; the page, its warning and the result in German.
+- **V4.0.3 Test 3 Formats** (2026-12-16): the streams on the R3 page (a quiet resolve on a thread of its own when the
+  page opens; the job keeps the stream's itag, size, rate and codec, so an interrupted download starts again in it).
+  RPCS3: LXb3EKWsInQ lists 8 streams (4K60 and 1440p60 VP9, H.264 1080p60 to 144p) and downloads 854 × 480 as itag
+  135 (27.1 MB; the page said 26 MB); the age-restricted wfN4PVaOU5Q lists its 24-fps streams and downloads its 480p
+  after the full resolve. Bench keys for such checks: download=<videoId>|<form>[|<title>], download-page=<videoId>.
+
+Not seen on a console before the tag: whether the XMB's Music column takes and plays the M4A (RPCS3 only copies the
+file), and the 720p XMB download there.
+
 ## V4.0.2 (v4.0.2) — 2026-12-16
 
 Where each part was tried before the tag: age-restricted videos by a tester on his own PS3 (Test 9 and Test 10,
