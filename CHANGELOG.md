@@ -3,7 +3,7 @@
 Every release listed here was installed and used on a real PS3 (EVILNAT 4.92 DEX)
 before it was tagged. Anything that had not been is said so plainly.
 
-## V4.0.2 (v4.0.2) — not released yet
+## V4.0.2 (v4.0.2) — 2026-12-16
 
 Where each part was tried before the tag: age-restricted videos by a tester on his own PS3 (Test 9 and Test 10,
 signed in with his Google account and his channel picked: they play and download) and in RPCS3 with a test account;
