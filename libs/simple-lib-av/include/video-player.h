@@ -77,6 +77,9 @@ int  isVideoVp9(const VideoPlayer *player);      // the picture comes from the T
 // come. *full: it took no more just now, its input full. -1 for H.264, before the clock runs and during a seek: there the
 // http ring is the cushion (http.h getHttpStreamHealth). UI thread
 int  getVideoInputAheadMs(VideoPlayer *player, int *full);
+// (V4.0.3) the demuxer has handed the video's last block to the decoder: nothing more can come over the network, so the
+// play screen waits for none (its last pictures play out). UI thread
+int  isVideoInputEnded(const VideoPlayer *player);
 int  isVideoOnLowTrack(const VideoPlayer *player);   // (Test 14) 1080p VP9 in place of 1440p: the picture on screen
 int  isAudioOpus(const VideoPlayer *player);     // (V3.0.0) the sound is Opus, on TEE Opus (VP9's own track)
 

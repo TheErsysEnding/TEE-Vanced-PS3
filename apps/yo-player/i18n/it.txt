@@ -375,3 +375,17 @@
 366	I video con limiti di età si riproducono se hai effettuato l'accesso: il primo richiede circa un minuto, una sola volta. In Account > Canale scegli quale canale del tuo account Google usa questa PS3.
 367	Corretto: i video più lunghi di un minuto si fermavano dopo 20-45 secondi e passavano al successivo.
 368	TEE VP9 0.4.12: 1440p60 e 4K più veloci (fino al 6%), ogni immagine identica bit per bit.
+369	720p  ·  MP4 per la XMB
+370	Per la XMB, l'audio va nella sua colonna Musica e il sistema prende il file: TEE Vanced non lo mostrerà né lo riprodurrà più.
+371	Va nella colonna Musica dell'XMB: l'audio AAC di YouTube (128 kbit/s), invariato.
+372	Va nella colonna Video dell'XMB: 720p, o 720p60 per un video a 60 fps.
+373	Nella colonna Musica della XMB: «%s%s»
+374	Solo audio  ·  M4A per la XMB
+375	Una diretta non si può scaricare.
+376	Si riproduce in TEE Vanced (Download), con l'audio AAC.
+377	Si riproduce in TEE Vanced (Download), con l'audio Opus.
+378	YouTube non offre questo video in nessun formato che la PS3 riproduce.
+379	Non è stato possibile caricare i formati YouTube di questo video.
+380	Download: R3 elenca i formati che YouTube offre per il video - risoluzione, fps, codec e dimensione - e scarica quello che scegli.
+381	Corretto: i video VP9 (1440p, 4K) si fermavano circa un secondo prima della fine con il cerchio di caricamento.
+382	Per la XMB anche 720p, e solo l'audio come M4A per la colonna Musica (l'AAC di YouTube, invariato).

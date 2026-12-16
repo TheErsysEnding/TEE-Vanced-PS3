@@ -45,7 +45,12 @@
 
 // one label each; translated, a point may pass a Label's 255 bytes (uiInitLongLabel). (V4.0.2) What V4.0.2 brings:
 // page 1 stays V4's performance update, for whoever comes from v3.x
+// (V4.0.3) V4.0.3's three first, then V4.0.2's: whoever updates from V4.0.0 never saw those
 static const char *CHANGES[] = {
+   N_("Downloads: R3 lists the formats YouTube offers for the video - size, frame rate, codec and file size - and "
+      "downloads the one you pick."),
+   N_("For the XMB also 720p, and the sound alone as an M4A for its Music column (YouTube's AAC, unchanged)."),
+   N_("Fixed: VP9 videos (1440p, 4K) stopped about a second before their end with the loading circle."),
    N_("Age-restricted videos play when you are signed in: the first one takes about a minute, once. Account > Channel "
       "picks which channel of your Google account this PS3 uses."),
    N_("Fixed: videos longer than a minute stopped after 20 to 45 seconds and went on to the next one."),

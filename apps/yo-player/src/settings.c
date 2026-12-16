@@ -619,8 +619,8 @@ const char *getSubtitleLanguage(void)
 
 int setDownloadQuality(int quality)
 {
-   static const char *values[6] = { "1440", "1080", "xmb", "2160", "480", "xmb480" };   // DownloadQuality's numbers
-   if (quality < 0 || quality > 5) return -1;
+   static const char *values[8] = { "1440", "1080", "xmb", "2160", "480", "xmb480", "xmb720", "xmbsound" };   // DownloadQuality's numbers
+   if (quality < 0 || quality > 7) return -1;
    if (quality == downloadQuality) return 0;
    downloadQuality = quality;
    return saveSetting("download-quality", values[quality]);

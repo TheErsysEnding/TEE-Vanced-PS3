@@ -376,3 +376,17 @@
 366	Los videos con restricción de edad se reproducen si has iniciado sesión: el primero tarda cerca de un minuto, una sola vez. En Cuenta > Canal eliges qué canal de tu cuenta de Google usa esta PS3.
 367	Corregido: los videos de más de un minuto se detenían a los 20 o 45 segundos y pasaban al siguiente.
 368	TEE VP9 0.4.12: 1440p60 y 4K más rápidos (hasta un 6%), cada imagen idéntica bit a bit.
+369	720p  ·  MP4 para el XMB
+370	Para el XMB, el sonido va a su columna Música y el sistema se queda con el archivo: TEE Vanced no lo mostrará ni lo reproducirá después.
+371	Va a la columna Música del XMB: el sonido AAC de YouTube (128 kbit/s), sin cambios.
+372	Va a la columna Video del XMB: 720p, o 720p60 para un video de 60 fps.
+373	En la columna Música del XMB: «%s%s»
+374	Solo sonido  ·  M4A para el XMB
+375	Una transmisión en vivo no se puede descargar.
+376	Se reproduce en TEE Vanced (Descargas), con sonido AAC.
+377	Se reproduce en TEE Vanced (Descargas), con sonido Opus.
+378	YouTube no ofrece este video en ningún formato que reproduzca la PS3.
+379	No se pudieron cargar los formatos de YouTube para este video.
+380	Descargas: R3 muestra los formatos que YouTube ofrece para el video - resolución, fps, códec y tamaño - y descarga el que elijas.
+381	Corregido: los videos VP9 (1440p, 4K) se detenían cerca de un segundo antes del final con el círculo de carga.
+382	Para el XMB también 720p, y solo el sonido como M4A para su columna Música (el AAC de YouTube, sin cambios).

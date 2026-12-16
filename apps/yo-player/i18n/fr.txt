@@ -375,3 +375,17 @@
 366	Les vidéos soumises à une limite d'âge se lisent si tu es connecté : la première prend environ une minute, une seule fois. Dans Compte > Chaîne, tu choisis quelle chaîne de ton compte Google cette PS3 utilise.
 367	Corrigé : les vidéos de plus d'une minute s'arrêtaient après 20 à 45 secondes et passaient à la suivante.
 368	TEE VP9 0.4.12 : 1440p60 et 4K plus rapides (jusqu'à 6%), chaque image identique au bit près.
+369	720p  ·  MP4 pour le XMB
+370	Pour le XMB, le son va dans sa colonne Musique et le système prend le fichier : TEE Vanced ne l'affichera ni ne le lira plus.
+371	Va dans la colonne Musique du XMB : le son AAC de YouTube (128 kbit/s), tel quel.
+372	Va dans la colonne Vidéo du XMB : 720p, ou 720p60 pour une vidéo à 60 i/s.
+373	Dans la colonne Musique du XMB : « %s%s »
+374	Son uniquement  ·  M4A pour le XMB
+375	Un direct ne peut pas être téléchargé.
+376	Se lit dans TEE Vanced (Téléchargements), avec le son AAC.
+377	Se lit dans TEE Vanced (Téléchargements), avec le son Opus.
+378	YouTube ne propose cette vidéo dans aucun format que la PS3 lit.
+379	Les formats YouTube de cette vidéo n'ont pas pu être chargés.
+380	Téléchargements : R3 liste les formats que YouTube propose pour la vidéo - définition, i/s, codec et taille - et télécharge celui que tu choisis.
+381	Corrigé : les vidéos VP9 (1440p, 4K) s'arrêtaient environ une seconde avant la fin avec le cercle de chargement.
+382	Pour le XMB aussi en 720p, et le son seul en M4A pour sa colonne Musique (l'AAC de YouTube, tel quel).

@@ -58,6 +58,7 @@ typedef struct {
    char videoId[16]; char title[160]; char author[48]; char duration[12]; int quality;
    int  fromGallery;     // (V3.0.0) an XMB download that replaces the app's own copy: deleted once the XMB has this
    int  remuxLocal;      // ... and is made from that copy's files, without YouTube
+   DownloadFormat format;   // (V4.0.3 Test 3) DOWNLOAD_APP_FORMAT: the stream picked on the R3 page
 } QueueItem;
 
 static struct {
@@ -164,6 +165,12 @@ cleanup:
 static void runAppDownload(const QueueItem *item, const StreamInfo *info);   // below
 static void runXmbDownload(const QueueItem *item, StreamInfo *info);         // below
 static const StreamFormat *pick480p(const StreamInfo *info);                // below (Test 35)
+static const StreamFormat *pickH264UpTo(const StreamInfo *info, int shorterMax, int fpsMax);   // below (V4.0.3)
+static void runXmbSoundDownload(const QueueItem *item, const StreamInfo *info);                // below (V4.0.3)
+static const StreamFormat *pickListedFormat(const StreamInfo *info, const QueueItem *item);    // below (V4.0.3 Test 3)
+static void formatLabel(char *out, int cap, const DownloadFormat *format);                     // below (V4.0.3 Test 3)
+static int  enqueueItem(const SearchResult *item, DownloadQuality quality, int fromGallery, int remuxLocal,
+                        const DownloadFormat *format);                                         // below
 static void finishJob(const char *videoId);                                  // below
 static int  readJob(const char *videoId, QueueItem *item);                   // below (V3.0.0, listDownloads)
 
@@ -182,7 +189,8 @@ static void runOneDownload(const QueueItem *item)
    while (info->streamsFromUs && sys_time_get_system_time() < info->streamsFromUs && !dl.cancelAll && !dl.cancelActive)
       sleepMs(200);
    if (!isXmbQuality(item->quality)) { runAppDownload(item, info); free(info); return; }   // (Test 35) either XMB form
-   runXmbDownload(item, info);
+   if (item->quality == DOWNLOAD_XMB_SOUND) runXmbSoundDownload(item, info);   // (V4.0.3) the Music column
+   else runXmbDownload(item, info);
    free(info);
 }
 
@@ -205,7 +213,9 @@ static void runXmbDownload(const QueueItem *item, StreamInfo *info)
       audioUrl = localAudio[0] ? localAudio : NULL;
    } else {
       // (Test 35) 480p when asked for; else what the XMB's player keeps up with: 1080p at 30 fps, a 60-fps video at 720p60
-      const StreamFormat *video = item->quality == DOWNLOAD_XMB_480P ? pick480p(info) : NULL;
+      // (V4.0.3) 720p when asked for: 720p30, or 720p60 for a 60-fps video - the most YouTube has up to 720p
+      const StreamFormat *video = item->quality == DOWNLOAD_XMB_480P ? pick480p(info)
+                                : item->quality == DOWNLOAD_XMB_720P ? pickH264UpTo(info, 720, 60) : NULL;
       if (!video) video = pickBestVideo(info);
       const StreamFormat *audio = (video && !video->hasAudio) ? pickBestAudio(info) : NULL;
       if (!video) { logError("[dl] no downloadable video for %s\n", item->videoId); return; }
@@ -267,8 +277,11 @@ static void writeJob(const QueueItem *item)
    makeDirPath(getDownloadsDir());
    makeDirPath(folder);
    jobPath(path, sizeof path, item->videoId);
-   int length = snprintf(text, sizeof text, "title=%s\nchannel=%s\nid=%s\nduration=%s\nquality=%d\nmove=%d\n",
-                         item->title, item->author, item->videoId, item->duration, item->quality, item->fromGallery);
+   // (V4.0.3 Test 3) and the stream picked on the R3 page
+   int length = snprintf(text, sizeof text, "title=%s\nchannel=%s\nid=%s\nduration=%s\nquality=%d\nmove=%d\n"
+                         "itag=%d\nwidth=%d\nheight=%d\nfps=%d\nvp9=%d\n",
+                         item->title, item->author, item->videoId, item->duration, item->quality, item->fromGallery,
+                         item->format.itag, item->format.width, item->format.height, item->format.fps, item->format.isVp9);
    if (length > 0 && length < (int)sizeof text) writeFile(path, text, (uint64_t)length);
 }
 
@@ -286,20 +299,114 @@ static void finishJob(const char *videoId)
 // below - the most lines first, then the most frames. NULL when the video has none.
 // (V3.1.1 Test 35) 480p H.264 in MP4 at up to 30 fps - by its shorter side, so a Short standing up (480x854) is one -,
 // the most pixels of those; a video-only stream before one with its sound in it. NULL when there is none.
-static const StreamFormat *pick480p(const StreamInfo *info)
+static const StreamFormat *pick480p(const StreamInfo *info) { return pickH264UpTo(info, 480, 30); }
+
+// (V4.0.3) the same for any size: H.264 in MP4 up to shorterMax lines by the shorter side and up to fpsMax frames, the
+// most pixels, then the most frames, then a video-only stream before one with its sound in it. NULL when there is none.
+static const StreamFormat *pickH264UpTo(const StreamInfo *info, int shorterMax, int fpsMax)
 {
    const StreamFormat *best = NULL;
    for (int i = 0; i < info->formatCount; i++) {
       const StreamFormat *f = &info->formats[i];
       if (!f->hasVideo || f->needsCipher || !f->url[0] || f->isLiveSegmented || f->isVp9) continue;
-      if (strcmp(f->container, "mp4") != 0 || f->fps > 30) continue;
+      if (strcmp(f->container, "mp4") != 0 || f->fps > fpsMax) continue;
       int shorter = f->width < f->height ? f->width : f->height;
-      if (shorter > 480) continue;
-      int better = !best || f->width * f->height > best->width * best->height ||
-                   (f->width * f->height == best->width * best->height && best->hasAudio && !f->hasAudio);
+      if (shorter > shorterMax) continue;
+      int pixels = f->width * f->height, bestPixels = best ? best->width * best->height : 0;
+      int better = !best || pixels > bestPixels ||
+                   (pixels == bestPixels && f->fps > best->fps) ||
+                   (pixels == bestPixels && f->fps == best->fps && best->hasAudio && !f->hasAudio);
       if (better) best = f;
    }
    return best;
+}
+
+// (V4.0.3 Test 3) what the R3 page lists: a video-only stream YouTube offers that the app plays - H.264 in MP4 (up to
+// 1080p) or VP9 (above 1080p: the extractor keeps no other) - with an address that needs nothing more
+int isAppDownloadFormat(const StreamFormat *f)
+{
+   if (!f || !f->hasVideo || f->hasAudio || f->needsCipher || !f->url[0] || f->isLiveSegmented || f->vp9Fallback) return 0;
+   return f->isVp9 || strcmp(f->container, "mp4") == 0;
+}
+
+// (V4.0.3 Test 3) "1350p30 · VP9" - "p" by the shorter side, as the Downloads page names its downloads
+static void formatLabel(char *out, int cap, const DownloadFormat *format)
+{
+   int shorter = format->width > 0 && format->width < format->height ? format->width : format->height;
+   snprintf(out, (size_t)cap, "%dp%d \xC2\xB7 %s", shorter, format->fps, format->isVp9 ? "VP9" : "H.264");
+}
+
+// (V4.0.3 Test 3) the stream picked on the R3 page: its itag; where YouTube no longer offers that one, the most pixels and
+// then frames of the same codec at or below it. NULL when there is nothing of the kind (the caller falls back further).
+static const StreamFormat *pickListedFormat(const StreamInfo *info, const QueueItem *item)
+{
+   const DownloadFormat *want = &item->format;
+   for (int i = 0; i < info->formatCount; i++)
+      if (info->formats[i].itag == want->itag && isAppDownloadFormat(&info->formats[i])) return &info->formats[i];
+   const StreamFormat *best = NULL;
+   for (int i = 0; i < info->formatCount; i++) {
+      const StreamFormat *f = &info->formats[i];
+      if (!isAppDownloadFormat(f) || f->isVp9 != want->isVp9) continue;
+      if (f->width * f->height > want->width * want->height || f->fps > want->fps) continue;
+      int pixels = f->width * f->height, bestPixels = best ? best->width * best->height : 0;
+      if (!best || pixels > bestPixels || (pixels == bestPixels && f->fps > best->fps)) best = f;
+   }
+   if (best) logInfo("[dl] %s: itag %d is not offered now - itag %d (%dx%d %d fps) instead\n", item->videoId, want->itag,
+                     best->itag, best->width, best->height, best->fps);
+   else logInfo("[dl] %s: itag %d is not offered now, nor anything of its kind below it\n", item->videoId, want->itag);
+   return best;
+}
+
+// (V4.0.3) the sound alone for the XMB's Music column (asked for on PSX-Place): YouTube's AAC stream (itag 140, about
+// 128 kbit/s) as it is - no conversion, so nothing is lost - written into an M4A of its own and handed to the music export.
+// The file is named for the video id in the staging folder, as the XMB's videos are; the XMB shows the title.
+static void runXmbSoundDownload(const QueueItem *item, const StreamInfo *info)
+{
+   const StreamFormat *audio = pickBestAudio(info);
+   if (!audio) { logError("[dl] %s has no AAC sound to download\n", item->videoId); return; }
+   if (audio->isLiveSegmented) { logInfo("[dl] %s is a live stream, not downloadable\n", item->videoId); return; }
+   logInfo("[dl] %s for the XMB's Music column: audio itag %d\n", item->videoId, audio->itag);
+   lock(&dl.mutex);
+   strCopy(dl.activeFormat, sizeof dl.activeFormat, "M4A \xC2\xB7 XMB");
+   unlock(&dl.mutex);
+
+   char finalPath[MAX_PATH_LEN], partPath[MAX_PATH_LEN];
+   snprintf(finalPath, sizeof finalPath, "%s/%s.m4a", getVideoStagingDir(), item->videoId);
+   snprintf(partPath, sizeof partPath, "%s.part", finalPath);
+   logInfo("[dl] %s -> %s\n", item->videoId, finalPath);
+   dl.revision++;   // the Downloads page lists the job from here on, with its form
+
+   VideoDemuxer *demuxer = (VideoDemuxer *)malloc(sizeof *demuxer);
+   if (!demuxer) return;
+   int rc = -1;
+   if (openAudioDemuxer(demuxer, audio->url) != 0) logError("[dl] %s: the sound did not open\n", item->videoId);
+   else {
+      Mp4Muxer mux;
+      if (openMp4Muxer(&mux, partPath, NULL, 0, 0, 0, demuxer->audioRate, demuxer->audioChannels) == 0) {
+         uint64_t total = demuxer->durationNs ? demuxer->durationNs
+                                              : (uint64_t)durationToSeconds(item->duration) * 1000000000ull;
+         AudioAu au;
+         int got = 0, failed = 0;
+         while (!dl.cancelAll && !dl.cancelActive && (got = readAudioAu(demuxer, &au)) == 1) {
+            if (writeMp4Audio(&mux, au.data, au.size, au.pts)) { failed = 1; break; }
+            if (total) { uint64_t done = au.pts * 100 / total; dl.percent = done > 99 ? 99 : (int)done; }
+         }
+         if (!failed && got < 0) failed = 1;
+         if (closeMp4Muxer(&mux)) failed = 1;
+         if (!failed && !dl.cancelAll && !dl.cancelActive) { dl.percent = 100; rc = 0; }
+      }
+      closeVideoDemuxer(demuxer);
+   }
+   free(demuxer);
+
+   if (rc != 0) { deleteFile(partPath); logInfo("[dl] %s %s\n", item->videoId, dl.cancelAll || dl.cancelActive ? "cancelled" : "failed"); }
+   else if (renamePath(partPath, finalPath) != 0) { deleteFile(partPath); logError("[dl] %s rename failed\n", item->videoId); }
+   else {
+      logInfo("[dl] %s done\n", item->videoId);
+      dl.outcome = OUTCOME_DONE;
+      queueMusicExport(finalPath, item->title, item->author);
+      finishJob(item->videoId);
+   }
 }
 
 // tier 2: VP9 above 1440p up to 2160p (Test 34), 1: VP9 above 1080p up to 1440p, 0: MP4 H.264 up to 1080p
@@ -372,7 +479,9 @@ static void runAppDownload(const QueueItem *item, const StreamInfo *info)
 {
    // (Test 34) 2160p, or 1440p where a video has none, or 1080p60 H.264 where it has neither
    int vp9Wanted = item->quality == DOWNLOAD_1440P || item->quality == DOWNLOAD_2160P;
-   const StreamFormat *video = item->quality == DOWNLOAD_2160P ? pickAppVideo(info, 2) : NULL;
+   // (V4.0.3 Test 3) the stream picked on the R3 page, as it is
+   const StreamFormat *video = item->quality == DOWNLOAD_APP_FORMAT ? pickListedFormat(info, item)
+                             : item->quality == DOWNLOAD_2160P ? pickAppVideo(info, 2) : NULL;
    if (item->quality == DOWNLOAD_480P) {   // (Test 35) 480p, or the H.264 below if a video has none
       video = pick480p(info);
       if (video && video->hasAudio) video = NULL;   // the gallery takes the two streams apart, never a muxed one
@@ -578,7 +687,12 @@ int listDownloads(SearchResults *out)
          strCopy(item->duration, sizeof item->duration, pending[p].duration);
          if (states[p] == 1 && activeFormat[0]) strCopy(item->views, sizeof item->views, activeFormat);
          else if (isXmbQuality(pending[p].quality) || pending[p].fromGallery || pending[p].remuxLocal)   // (Test 35)
-            strCopy(item->views, sizeof item->views, pending[p].quality == DOWNLOAD_XMB_480P ? "480p \xC2\xB7 XMB" : "XMB");
+            strCopy(item->views, sizeof item->views, pending[p].quality == DOWNLOAD_XMB_480P   ? "480p \xC2\xB7 XMB"
+                                                    : pending[p].quality == DOWNLOAD_XMB_720P   ? "720p \xC2\xB7 XMB"   // (V4.0.3)
+                                                    : pending[p].quality == DOWNLOAD_XMB_SOUND  ? "M4A \xC2\xB7 XMB"
+                                                                                                  : "XMB");
+         else if (pending[p].quality == DOWNLOAD_APP_FORMAT && pending[p].format.itag > 0)   // (V4.0.3 Test 3)
+            formatLabel(item->views, sizeof item->views, &pending[p].format);
          else strCopy(item->views, sizeof item->views, pending[p].quality == DOWNLOAD_2160P ? "2160p \xC2\xB7 VP9"
                                                        : pending[p].quality == DOWNLOAD_1440P ? "1440p60 \xC2\xB7 VP9"
                                                        : pending[p].quality == DOWNLOAD_480P  ? "480p \xC2\xB7 H.264"
@@ -664,6 +778,13 @@ static int readJob(const char *videoId, QueueItem *item)
    infoValue(text, "quality", value, sizeof value);
    item->quality = atoi(value);
    if (item->quality < 0 || item->quality >= DOWNLOAD_QUALITY_COUNT) item->quality = DOWNLOAD_XMB;
+   // (V4.0.3 Test 3) the stream picked on the R3 page; a job written before has none of these (0)
+   value[0] = 0; infoValue(text, "itag", value, sizeof value);   item->format.itag = atoi(value);
+   value[0] = 0; infoValue(text, "width", value, sizeof value);  item->format.width = atoi(value);
+   value[0] = 0; infoValue(text, "height", value, sizeof value); item->format.height = atoi(value);
+   value[0] = 0; infoValue(text, "fps", value, sizeof value);    item->format.fps = atoi(value);
+   value[0] = 0; infoValue(text, "vp9", value, sizeof value);    item->format.isVp9 = atoi(value);
+   if (item->quality == DOWNLOAD_APP_FORMAT && item->format.itag <= 0) item->quality = DOWNLOAD_1440P;   // as before
    if (!item->title[0]) strCopy(item->title, sizeof item->title, videoId);
    return 0;
 }
@@ -733,7 +854,7 @@ void restartInterruptedDownloads(void)
       strCopy(item.title, sizeof item.title, job.title);
       strCopy(item.author, sizeof item.author, job.author);
       strCopy(item.duration, sizeof item.duration, job.duration);
-      enqueueDownloadAs(&item, (DownloadQuality)job.quality);   // writes the job again
+      enqueueItem(&item, (DownloadQuality)job.quality, 0, 0, &job.format);   // writes the job again (V4.0.3 Test 3: its stream too)
       logInfo("[dl] %s queued again\n", ids[i]);
    }
 }
@@ -770,6 +891,7 @@ static void downloadWorker(uint64_t arg)
       strCopy(dl.activeId, sizeof dl.activeId, item.videoId);
       dl.activeQuality = item.remuxLocal || item.fromGallery ? DOWNLOAD_XMB : item.quality;
       dl.activeFormat[0] = 0;
+      if (item.quality == DOWNLOAD_APP_FORMAT) formatLabel(dl.activeFormat, sizeof dl.activeFormat, &item.format);   // (V4.0.3 Test 3)
       dl.cancelActive = 0;
       dl.outcome = OUTCOME_FAILED;
       unlock(&dl.mutex);
@@ -784,7 +906,9 @@ static void downloadWorker(uint64_t arg)
          const char *more = strcmp(title, item.title) != 0 ? "..." : "";
          int toXmb = isXmbQuality(item.quality) || item.fromGallery || item.remuxLocal;   // (Test 35)
          if (dl.outcome == OUTCOME_DONE)
-            snprintf(dl.resultText, sizeof dl.resultText, toXmb ? tr("In the XMB's Video column: \"%s%s\"") : tr("Downloaded \"%s%s\""),
+            snprintf(dl.resultText, sizeof dl.resultText,
+                     item.quality == DOWNLOAD_XMB_SOUND ? tr("In the XMB's Music column: \"%s%s\"")   // (V4.0.3)
+                     : toXmb ? tr("In the XMB's Video column: \"%s%s\"") : tr("Downloaded \"%s%s\""),
                      title, more);
          else
             snprintf(dl.resultText, sizeof dl.resultText, tr("Download failed at %d%%: \"%s%s\""),
@@ -803,9 +927,15 @@ static void downloadWorker(uint64_t arg)
 
 void enqueueDownload(const SearchResult *item) { enqueueDownloadAs(item, DOWNLOAD_XMB); }
 
-static int enqueueItem(const SearchResult *item, DownloadQuality quality, int fromGallery, int remuxLocal);
+static int enqueueItem(const SearchResult *item, DownloadQuality quality, int fromGallery, int remuxLocal,
+                       const DownloadFormat *format);
 
-void enqueueDownloadAs(const SearchResult *item, DownloadQuality quality) { enqueueItem(item, quality, 0, 0); }
+void enqueueDownloadAs(const SearchResult *item, DownloadQuality quality) { enqueueItem(item, quality, 0, 0, NULL); }
+
+void enqueueDownloadFormat(const SearchResult *item, const DownloadFormat *format)   // (V4.0.3 Test 3)
+{
+   if (format && format->itag > 0) enqueueItem(item, DOWNLOAD_APP_FORMAT, 0, 0, format);
+}
 
 int remuxFileForXmb(const char *path, const char *title)   // (V3.1.1 Test 36)
 {
@@ -837,10 +967,11 @@ int moveDownloadToXmb(const char *videoId)
    // the XMB's player keeps up with H.264 at 30 fps, or at 720p and below: such a copy is remuxed as it is
    int remuxLocal = !info.isVp9 && (info.fps <= 30 || info.height <= 720);
    logInfo("[dl] %s to the XMB: %s\n", videoId, remuxLocal ? "remuxing the app's copy" : "downloading the XMB's MP4");
-   return enqueueItem(&item, DOWNLOAD_XMB, 1, remuxLocal);
+   return enqueueItem(&item, DOWNLOAD_XMB, 1, remuxLocal, NULL);
 }
 
-static int enqueueItem(const SearchResult *item, DownloadQuality quality, int fromGallery, int remuxLocal)
+static int enqueueItem(const SearchResult *item, DownloadQuality quality, int fromGallery, int remuxLocal,
+                       const DownloadFormat *format)
 {
    if (!dl.initialized || !item->videoId[0]) return -1;
 
@@ -862,6 +993,8 @@ static int enqueueItem(const SearchResult *item, DownloadQuality quality, int fr
          dl.queue[dl.count].quality = (int)quality;
          dl.queue[dl.count].fromGallery = fromGallery;
          dl.queue[dl.count].remuxLocal = remuxLocal;
+         if (format) dl.queue[dl.count].format = *format;   // (V4.0.3 Test 3)
+         else memset(&dl.queue[dl.count].format, 0, sizeof dl.queue[dl.count].format);
          writeJob(&dl.queue[dl.count]);   // from now until it is done (findInterruptedDownloads)
          dl.count++;
          dl.revision++;                   // (V3.0.0) the Downloads page lists it, waiting

@@ -24,6 +24,10 @@
 //                    XMB's own player, in the album TEE Vanced. The file name: letters, digits, '-', '_' and '.' only
 //   xmb-export-raw=<file>|<title>   (V3.1.1 Test 38) the same, but the file goes to the XMB as it is: a copy ("r" in
 //                    front of its name) without the XMB downloads' remux - to tell that remux from the file's own streams
+//   download=<videoId>|<form>[|<title>]   (V4.0.3) a download queued at the job's first frame, as R3's page queues it:
+//                    form 2160, 1440, 1080, 480 (the app's Downloads page), xmb, xmb720, xmb480 or xmbsound (the XMB's)
+//   download-page=<videoId>   (V4.0.3 Test 3) R3's page for that video, opened at the job's first frame - to see the
+//                    streams it lists (a long start-delay keeps the runs off it)
 // The seconds are whole ones, 0 to 3600 (timeout 1 to 3600). An unknown key, or a value its key does not take, is said
 // in the log and left at its default.
 //
@@ -107,6 +111,7 @@
 #include "stream-select.h"      // (V3.1.1 Test 25) setStream4k60
 #include "video-export.h"       // (Test 36) xmb-export=: queueVideoExport, getVideoStagingDir
 #include "downloads.h"          // ... remuxFileForXmb
+#include "screens/download-choice.h"   // (V4.0.3 Test 3) download-page=: openDownloadChoice
 #include "vfs.h"                // ... fileExists
 #include "app-paths.h"          // getAppDataDir, APP_VERSION
 #include "app.h"                // requestAppExit, appExitRequested
@@ -491,6 +496,34 @@ static void runJsTests(void)
    jsTestCount = 0;
 }
 
+// (V4.0.3) the job's download= lines, queued on its first frame
+#define MAX_BENCH_DOWNLOADS 8
+static struct { char videoId[16], title[128]; DownloadQuality quality; } benchDownloads[MAX_BENCH_DOWNLOADS];
+static int benchDownloadCount;
+static char benchDownloadPage[16];   // (V4.0.3 Test 3) download-page=
+
+static void startBenchDownloads(void)
+{
+   for (int i = 0; i < benchDownloadCount; i++) {
+      SearchResult item;
+      memset(&item, 0, sizeof item);
+      snprintf(item.videoId, sizeof item.videoId, "%s", benchDownloads[i].videoId);
+      snprintf(item.title, sizeof item.title, "%s", benchDownloads[i].title);
+      enqueueDownloadAs(&item, benchDownloads[i].quality);
+      logInfo("[bench] download: %s as form %d, \"%s\"\n", item.videoId, (int)benchDownloads[i].quality, item.title);
+   }
+   benchDownloadCount = 0;
+   if (benchDownloadPage[0]) {   // (Test 3) R3's page for it, over Home
+      SearchResult item;
+      memset(&item, 0, sizeof item);
+      snprintf(item.videoId, sizeof item.videoId, "%s", benchDownloadPage);
+      snprintf(item.title, sizeof item.title, "%s", benchDownloadPage);
+      logInfo("[bench] download-page: %s\n", benchDownloadPage);
+      openDownloadChoice(&item);
+      benchDownloadPage[0] = 0;
+   }
+}
+
 static void readGlobal(int number, const char *key, const char *value)
 {
    if      (strcmp(key, "start-delay") == 0) readSeconds(number, key, value, &bench.startDelay, 0);
@@ -539,6 +572,36 @@ static void readGlobal(int number, const char *key, const char *value)
       jsTests[jsTestCount].script[scriptLength] = 0;
       snprintf(jsTests[jsTestCount].input, sizeof jsTests[0].input, "%s", bar ? bar + 1 : "");
       jsTestCount++;
+   } else if (strcmp(key, "download-page") == 0) {   // (V4.0.3 Test 3) <videoId>
+      if (strlen(value) != 11) { logWarn("[bench] line %d: download-page takes a video id\n", number); return; }
+      snprintf(benchDownloadPage, sizeof benchDownloadPage, "%s", value);
+   } else if (strcmp(key, "download") == 0) {   // (V4.0.3) <videoId>|<form>[|<title>]
+      static const struct { const char *word; DownloadQuality quality; } FORMS[] = {
+         { "2160", DOWNLOAD_2160P }, { "1440", DOWNLOAD_1440P }, { "1080", DOWNLOAD_1080P60 }, { "480", DOWNLOAD_480P },
+         { "xmb", DOWNLOAD_XMB }, { "xmb720", DOWNLOAD_XMB_720P }, { "xmb480", DOWNLOAD_XMB_480P }, { "xmbsound", DOWNLOAD_XMB_SOUND },
+      };
+      if (benchDownloadCount >= MAX_BENCH_DOWNLOADS) {
+         logWarn("[bench] line %d: more than %d download lines - left out\n", number, MAX_BENCH_DOWNLOADS);
+         return;
+      }
+      const char *bar = strchr(value, '|');
+      int idLength = bar ? (int)(bar - value) : 0;
+      if (idLength != 11) { logWarn("[bench] line %d: download takes <videoId>|<form>[|<title>]\n", number); return; }
+      char form[16];
+      const char *bar2 = strchr(bar + 1, '|');
+      int formLength = bar2 ? (int)(bar2 - bar - 1) : (int)strlen(bar + 1);
+      if (formLength <= 0 || formLength >= (int)sizeof form) { logWarn("[bench] line %d: download has no form\n", number); return; }
+      memcpy(form, bar + 1, (size_t)formLength);
+      form[formLength] = 0;
+      int found = -1;
+      for (int i = 0; i < (int)(sizeof FORMS / sizeof FORMS[0]); i++) if (strcmp(form, FORMS[i].word) == 0) found = i;
+      if (found < 0) { logWarn("[bench] line %d: download's form \"%s\" is not one of 2160 1440 1080 480 xmb xmb720 xmb480 xmbsound\n", number, form); return; }
+      memcpy(benchDownloads[benchDownloadCount].videoId, value, 11);
+      benchDownloads[benchDownloadCount].videoId[11] = 0;
+      snprintf(benchDownloads[benchDownloadCount].title, sizeof benchDownloads[0].title, "%s",
+               bar2 && bar2[1] ? bar2 + 1 : benchDownloads[benchDownloadCount].videoId);
+      benchDownloads[benchDownloadCount].quality = FORMS[found].quality;
+      benchDownloadCount++;
    } else {
       logWarn("[bench] line %d: \"%.24s\" is no key of a job - ignored\n", number, key);
    }
@@ -1156,6 +1219,7 @@ void updateBench(void)
    if (!bench.jobStartUs) { bench.jobStartUs = now; bench.nextRunUs = now + (uint64_t)bench.startDelay * SECOND_US; }
    if (xmbExportCount) startXmbExports();   // (Test 36) the export knows its folder by now
    if (jsTestCount) runJsTests();           // (V4.0.2) once, at the job's first frame
+   if (benchDownloadCount || benchDownloadPage[0]) startBenchDownloads();   // (V4.0.3) the same
    // the XMB's Quit (or the console going off) in the middle of a job: not a crash, so no bench.crashed next start
    if (appExitRequested) { stopJob("stopped: the app is closing"); return; }
    if (bench.stage == BENCH_WAITING) updateWaiting(now);

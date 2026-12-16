@@ -2073,6 +2073,7 @@ int getVideoInputAheadMs(VideoPlayer *player, int *full)
    if (full) *full = fullAt && nowUs - fullAt < 250000ull;
    return ahead > 0 ? (int)(ahead / 1000000) : 0;
 }
+int isVideoInputEnded(const VideoPlayer *player) { return player && player->inputEnded; }   // (V4.0.3) see video-player.h
 int isAudioOpus(const VideoPlayer *player) { return player && player->opus; }
 // (V3.0.4 Test 2) by the picture on screen: the feeder reads seconds ahead of it, so its stream (vp9OnLow) told R3's
 // panel "1440p" while 1080p still played

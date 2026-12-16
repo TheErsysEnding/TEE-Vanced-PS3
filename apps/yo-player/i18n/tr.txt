@@ -375,3 +375,17 @@
 366	Yaş sınırlı videolar giriş yaptığında oynar: ilki bir kereliğine yaklaşık bir dakika sürer. Hesap > Kanal bölümünde bu PS3'ün Google hesabının hangi kanalını kullanacağını seçersin.
 367	Düzeltildi: bir dakikadan uzun videolar 20-45 saniye sonra duruyor ve bir sonrakine geçiyordu.
 368	TEE VP9 0.4.12: 1440p60 ve 4K daha hızlı (en fazla yüzde 6), her kare bit düzeyinde aynı.
+369	720p  ·  XMB için MP4
+370	XMB için ses onun Müzik sütununa gider ve dosyayı sistem alır: TEE Vanced onu artık listelemez ve oynatmaz.
+371	XMB'nin Müzik sütununa gider: YouTube'un AAC sesi (128 kbit/s), değiştirilmeden.
+372	XMB'nin Video sütununa gider: 720p, 60 fps bir videoda 720p60.
+373	XMB'nin Müzik sütununda: "%s%s"
+374	Yalnızca ses  ·  XMB için M4A
+375	Canlı yayın indirilemez.
+376	TEE Vanced'de (İndirilenler), AAC sesiyle oynatılır.
+377	TEE Vanced'de (İndirilenler), Opus sesiyle oynatılır.
+378	YouTube bu videoyu PS3'ün oynattığı hiçbir biçimde sunmuyor.
+379	Bu videonun YouTube biçimleri yüklenemedi.
+380	İndirmeler: R3, YouTube'un video için sunduğu biçimleri listeler - çözünürlük, fps, codec ve dosya boyutu - ve seçtiğini indirir.
+381	Düzeltildi: VP9 videolar (1440p, 4K) bitişten yaklaşık bir saniye önce yükleme halkasıyla duruyordu.
+382	XMB için artık 720p de var, ayrıca Müzik sütunu için yalnızca ses M4A olarak (YouTube'un AAC sesi, değiştirilmeden).
