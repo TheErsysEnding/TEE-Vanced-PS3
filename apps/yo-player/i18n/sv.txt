@@ -389,3 +389,7 @@
 380	Nedladdningar: R3 visar formaten som YouTube erbjuder för videon - upplösning, fps, codec och filstorlek - och laddar ner det du väljer.
 381	Åtgärdat: VP9-videor (1440p, 4K) stannade ungefär en sekund före slutet med laddningscirkeln.
 382	För XMB nu även 720p, och bara ljudet som M4A för musikkolumnen (YouTubes AAC, oförändrat).
+383	Bildyta
+384	Om din tv skär av bildens kanter, gör den mindre tills du ser ramens alla fyra hörn.
+385	Återställ
+386	Spara

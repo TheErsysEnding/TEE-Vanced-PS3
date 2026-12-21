@@ -383,3 +383,7 @@
 380	Downloads: R3 lists the formats YouTube offers for the video - size, frame rate, codec and file size - and downloads the one you pick.
 381	Fixed: VP9 videos (1440p, 4K) stopped about a second before their end with the loading circle.
 382	For the XMB also 720p, and the sound alone as an M4A for its Music column (YouTube's AAC, unchanged).
+383	Display area
+384	If your TV cuts off the edges of the picture, make it smaller until you see all four corners of the frame.
+385	Reset
+386	Save

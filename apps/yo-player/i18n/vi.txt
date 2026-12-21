@@ -389,3 +389,7 @@
 380	Tải xuống: R3 liệt kê các định dạng YouTube cung cấp cho video - độ phân giải, fps, codec và dung lượng - và tải định dạng bạn chọn.
 381	Đã sửa: video VP9 (1440p, 4K) dừng lại khoảng một giây trước khi kết thúc với vòng tải.
 382	Cho XMB nay có cả 720p, và chỉ âm thanh dạng M4A cho cột Âm nhạc (AAC của YouTube, giữ nguyên).
+383	Vùng hiển thị
+384	Nếu TV cắt mất các mép hình, hãy thu nhỏ cho đến khi bạn thấy cả bốn góc của khung.
+385	Đặt lại
+386	Lưu

@@ -134,6 +134,13 @@ void  drawGfxYuvPlanes(int x, int y, int w, int h, const GfxYuvPlanes *planes);
 int getGfxScreenWidth(void);
 int getGfxScreenHeight(void);
 
+// (TEE Vanced V4.0.4) the display area: everything drawn on the screen - the UI and the video alike - is shrunk to this
+// share of the screen around its middle, for a TV that cuts the picture's edges off (overscan). In per cent, 80 to 100
+// (100 = the whole screen, the default); it applies from the next frame on. The virtual canvas stays 1920x1080: the
+// viewport does the shrinking, so no draw call changes and nothing costs more. Offscreen targets are never shrunk.
+void setGfxDisplayArea(int percent);
+int  getGfxDisplayArea(void);
+
 // the rsx clocks the console is actually running at. stock is 500 / 650 MHz;
 // an overclocked cfw reports higher values here.
 int getGfxCoreClockMhz(void);

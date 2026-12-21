@@ -89,6 +89,7 @@ static int       targetH = 0;
 static int       surfaceW = 0;
 static int       surfaceH = 0;
 static int       targetIsDisplay = 0;   // drawing to the screen buffer (vs an offscreen target)
+static int       displayAreaPercent = 100;   // (TEE Vanced V4.0.4) setGfxDisplayArea: the screen's share the canvas takes
 static uint32_t  framePitch = 0;
 static uint32_t  frameOffset[FRAME_COUNT];
 static uint32_t  backBuffer = 0;
@@ -496,7 +497,13 @@ static void writeSurfaceState(uint32_t offset, uint32_t pitch, int w, int h)
 
    cellGcmSetSurface(CTX, &sf);
 
-   float scale[4]  = { w * 0.5f,  h * -0.5f, 0.5f, 0.0f };
+   // (TEE Vanced V4.0.4) on the screen buffer the canvas takes the display area's share of it, round the middle: the
+   // viewport's scale shrinks every vertex alike (clip space stays -1..1), the offset keeps the middle where it was.
+   // The scissor stays the whole surface, so clearGfx still clears the border round it. Offscreen targets: 1:1 as ever.
+   float area = 1.0f;
+   for (int i = 0; i < FRAME_COUNT; i++)
+      if (offset == frameOffset[i] && displayAreaPercent < 100) area = (float)displayAreaPercent / 100.0f;
+   float scale[4]  = { w * 0.5f * area,  h * -0.5f * area, 0.5f, 0.0f };
    float offs[4]   = { w * 0.5f,  h *  0.5f, 0.5f, 0.0f };
    cellGcmSetViewport(CTX, 0, 0, w, h, 0.0f, 1.0f, scale, offs);
    cellGcmSetScissor(CTX, 0, 0, w, h);
@@ -1426,7 +1433,8 @@ void drawGfxTexture(int x, int y, int w, int h, GfxTexture tex, float u0, float 
    // nearest is crisp only at 1:1. on a sub-1080p screen every draw is shrunk from the virtual
    // canvas, so force smooth filtering there or text and sprites go blocky. offscreen targets
    // stay 1:1 (their logical size is their real size) and keep the caller's choice.
-   if (filter == GFX_FILTER_NEAREST && targetIsDisplay && screenW != VIRTUAL_W)
+   // (TEE Vanced V4.0.4) likewise on a display area below 100 %: the canvas is shrunk then too
+   if (filter == GFX_FILTER_NEAREST && targetIsDisplay && (screenW != VIRTUAL_W || displayAreaPercent < 100))
       filter = GFX_FILTER_LINEAR;
 
    // flush if texture or filter mode changes
@@ -1634,6 +1642,16 @@ void finishGfx(void)
 // virtual canvas size, not the TV's real resolution -- all layout happens in this space
 int getGfxScreenWidth(void)  { return VIRTUAL_W; }
 int getGfxScreenHeight(void) { return VIRTUAL_H; }
+
+// (TEE Vanced V4.0.4) the next frame's setRenderTarget (and, shared, its emitTargetState) writes the viewport with it
+void setGfxDisplayArea(int percent)
+{
+   if (percent < 80) percent = 80;
+   if (percent > 100) percent = 100;
+   displayAreaPercent = percent;
+}
+
+int getGfxDisplayArea(void) { return displayAreaPercent; }
 
 int getGfxCoreClockMhz(void)
 {

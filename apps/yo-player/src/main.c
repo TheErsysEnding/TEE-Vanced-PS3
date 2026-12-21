@@ -76,6 +76,7 @@ int main(int argc, char **argv)
 
    initStats(5, 5, 14, activeTheme->textSecondary);
    loadSettings();         // user-editable settings.txt (created with defaults on first launch)
+   setGfxDisplayArea(getDisplayArea());   // (V4.0.4) the screen's share the app draws on (overscan)
    int throttleSeconds, throttleAfter, throttleKbps = getNetThrottle(&throttleSeconds, &throttleAfter);   // (V3.1.1 Test 4)
    if (throttleKbps) setHttpStreamThrottle((uint32_t)throttleKbps, (uint32_t)throttleSeconds, (uint32_t)throttleAfter);
    initI18n();             // (V3.1.0) the app's language (language= in the settings; none yet: Home asks first)
@@ -115,7 +116,12 @@ int main(int argc, char **argv)
       updateBench();         // (V3.1.0 Test 3) starts, reads and ends a bench job's runs; nothing without a job
 
       beginGfxFrame();
-      clearGfx(activeTheme->appBg);
+      // (V4.0.4) a display area below 100 %: the border round it black, as a TV's own border, and the canvas in the app's
+      // background (the viewport puts this fill exactly on the shrunk area)
+      if (getGfxDisplayArea() < 100) {
+         clearGfx(0xFF000000);
+         fillGfxRectangle(0, 0, getGfxScreenWidth(), getGfxScreenHeight(), activeTheme->appBg);
+      } else clearGfx(activeTheme->appBg);
       drawScreen();
       endGfxFrame();
    }

@@ -72,6 +72,10 @@ static const char *DEFAULT_SETTINGS =
    "# what Subscriptions opens with: channels = a tile for every channel you follow, videos = their newest videos\n"
    "# together, newest first. The app sets it too: L1/R1 between the two, the one you were on last is kept.\n"
    "\n"
+   "display-area=100\n"
+   "# how much of the screen the app draws on, in per cent: 100 = all of it; less shrinks the picture round its\n"
+   "# middle for a TV that cuts the edges off (overscan), 80 to 100. The app sets it too: Settings > Display area.\n"
+   "\n"
    SUBTITLE_SETTING_BLOCK
    "\n"
    "subtitle-color=white\n"
@@ -92,6 +96,7 @@ static int qualityCap = 0;   // quality=: the highest video height to play, 0 = 
 static char subtitleLanguage[12] = "auto";   // (V3.0.0) subtitle-language=: off, auto or a code (V3.0.3: auto)
 static int updateCheck = 1;                  // (V3.0.0 Test 12) update-check=: on / off
 static int subscriptionsVideos = 0;          // (V3.1.1) subscriptions-view=: channels (0) / videos (1)
+static int displayArea = 100;                // (V4.0.4) display-area=: the screen's share the app draws on, 80 - 100
 static int netThrottleKbps, netThrottleSeconds, netThrottleAfter;   // (V3.1.1 Test 4) net-throttle=: a test line (not in the file)
 static int displaySyncByFlips = 1;           // (V3.1.0 Test 3) display-sync=: flips / wall
 static int logAsync = 1;                     // ... log=: async / sync
@@ -385,6 +390,13 @@ void loadSettings(void)
       if (netThrottleKbps) logInfo("[settings] net-throttle %d kbit/s, %d s, from %d s\n", netThrottleKbps, netThrottleSeconds,
                                    netThrottleAfter);
    }
+   const char *area = findSettingValue(text, "display-area");   // (V4.0.4) a number of per cent, 80 to 100
+   if (area) {
+      int value = 0, digits = 0;
+      while (digits < 4 && area[digits] >= '0' && area[digits] <= '9') value = value * 10 + (area[digits++] - '0');
+      if (digits > 0 && value >= 80 && value <= 100) displayArea = value;
+      else logWarn("[settings] display-area takes 80 to 100, using 100\n");
+   }
    const char *view = findSettingValue(text, "subscriptions-view");   // (V3.1.1)
    if (view) {
       if      (settingValueEquals(view, "channels")) subscriptionsVideos = 0;
@@ -615,6 +627,18 @@ const char *getSubtitleLanguage(void)
    if (strcmp(subtitleLanguage, "auto") != 0) return subtitleLanguage;
    const ContentRegion *region = getContentRegionAt(getContentRegionIndex());
    return region && region->language ? region->language : "en";
+}
+
+int getDisplayArea(void) { return displayArea; }   // (V4.0.4)
+
+int setDisplayArea(int percent)
+{
+   if (percent < 80 || percent > 100) return -1;
+   if (percent == displayArea) return 0;
+   displayArea = percent;
+   char value[8];
+   snprintf(value, sizeof value, "%d", percent);
+   return saveSetting("display-area", value);
 }
 
 int setDownloadQuality(int quality)

@@ -389,3 +389,7 @@
 380	Téléchargements : R3 liste les formats que YouTube propose pour la vidéo - définition, i/s, codec et taille - et télécharge celui que tu choisis.
 381	Corrigé : les vidéos VP9 (1440p, 4K) s'arrêtaient environ une seconde avant la fin avec le cercle de chargement.
 382	Pour le XMB aussi en 720p, et le son seul en M4A pour sa colonne Musique (l'AAC de YouTube, tel quel).
+383	Zone visible
+384	Si ta TV coupe les bords de l'image, réduis-la jusqu'à voir les quatre coins du cadre.
+385	Réinitialiser
+386	Enregistrer

@@ -389,3 +389,7 @@
 380	Letöltések: az R3 felsorolja, milyen formátumokban kínálja a YouTube a videót - felbontás, fps, kodek és fájlméret -, és a választottat tölti le.
 381	Javítva: a VP9-videók (1440p, 4K) nagyjából egy másodperccel a vége előtt megálltak a töltőkörrel.
 382	Az XMB-hez most 720p is, és csak a hang M4A-ként a Zene oszlopba (a YouTube AAC hangja, változatlanul).
+383	Képterület
+384	Ha a tévéd levágja a kép széleit, kicsinyítsd, amíg a keret mind a négy sarkát látod.
+385	Visszaállítás
+386	Mentés

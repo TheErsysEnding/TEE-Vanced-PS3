@@ -52,6 +52,11 @@ int saveThemeSetting(const char *slug);
 // settings.txt download-quality=2160|1440|1080|480|xmb: the R3 page's last choice (downloads.h DownloadQuality: 3, 0, 1, 4, 2)
 int getDownloadQuality(void);
 int setDownloadQuality(int quality);
+// (V4.0.4) settings.txt display-area=80..100: the share of the screen the app draws on, in per cent (gfx.h
+// setGfxDisplayArea), for a TV that cuts the picture's edges off. setDisplayArea changes and saves it: 0 saved, -1 not
+// (an out-of-range value, or the file could not be written - the caller applies it to the screen either way).
+int getDisplayArea(void);
+int setDisplayArea(int percent);
 
 // settings.txt quality=auto|<height>: the highest video height to play (0 = auto, the best that plays smoothly).
 // setQualityCap changes it and saves it (0 saved, -1 not saved - the cap still applies for this run).

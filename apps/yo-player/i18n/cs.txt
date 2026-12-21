@@ -389,3 +389,7 @@
 380	Stahování: R3 ukazuje formáty, které YouTube pro video nabízí - rozlišení, fps, kodek a velikost - a stáhne ten, který vybereš.
 381	Opraveno: videa VP9 (1440p, 4K) se asi sekundu před koncem zastavila s kolečkem načítání.
 382	Pro XMB teď i 720p a jen zvuk jako M4A do sloupce Hudba (AAC z YouTube, beze změny).
+383	Výřez obrazu
+384	Pokud tvoje televize ořezává okraje obrazu, zmenšuj ho, dokud neuvidíš všechny čtyři rohy rámečku.
+385	Obnovit
+386	Uložit
