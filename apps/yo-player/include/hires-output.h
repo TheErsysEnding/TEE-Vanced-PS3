@@ -11,8 +11,9 @@
 // mode - every picture then stays one or two vertical blanks on the screen, 24 pictures a second at 24 Hz without the 3:2
 // of 60 Hz -, and back after it. A console without the mod answers those resolutions too, but really shows no more than
 // they say, so nothing is guessed: the mod's marker file, the mode itself in the hypervisor's table (the marker outlives a
-// restart, the mode does not), and after the change what the hypervisor says it drives the screen with. The hypervisor's
-// memory is only ever read. Whatever does not fit: 1080p60, as if there were no mod.
+// restart, the mode does not), and after the change what the hypervisor says it drives the screen with - or, where that is
+// not to be found, the rate the screen really runs at. The hypervisor's memory is only ever read. Whatever does not fit:
+// 1080p60, as if there were no mod.
 
 typedef struct {
    int width, height;   // 3840 x 2160 or 2560 x 1440
@@ -36,5 +37,5 @@ void updateHires(void);       // each frame while a video plays: measures the sc
 
 // the bench's hires-sim=4k24|1440p50|1440p30: as if the mod had that mode ready, with the display buffers of its size, but
 // the video output left as it is and lv1 never read - for RPCS3, which knows neither. With -fail behind it the mode never
-// comes: the way back to 1080p60
+// comes (as far as lv1 goes: with RPCS3's vertical blanks at the mode's rate it is taken by that): the way back to 1080p60
 void setHiresSimulation(const char *name);

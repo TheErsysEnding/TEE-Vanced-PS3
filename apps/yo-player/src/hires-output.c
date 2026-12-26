@@ -28,6 +28,7 @@
 #define WAIT_MAX_US     5000000ull    // so long may the mode take to come through one of the two resolutions
 #define WRONG_MODE_US   3000000ull    // ... and so long, when the screen changed to something else
 #define BACK_MAX_US     3000000ull    // ... and the way back
+#define RATE_WINDOW_US  1000000ull    // the vertical blanks of so long tell the mode's rate from the XMB's (isRateOf)
 #define SETTLE_US       2000000ull    // a TV shows nothing for about so long after a change of mode
 #define MEASURE_FROM_US 3000000ull    // the screen's real rate, for the log: from here ...
 #define MEASURE_US      10000000ull   // ... over so long
@@ -125,6 +126,7 @@ static int isDriven(const HiresMode *mode)
 // and what the system itself says of the screen
 static int lv1Ms, flipMs, blackFrames;
 static uint32_t changeVblank;
+static int baseMilliHz;               // the screen's rate in 1080p
 
 static void sayHowItWent(const char *what, uint64_t startUs)
 {
@@ -135,6 +137,16 @@ static void sayHowItWent(const char *what, uint64_t startUs)
            "system says 0x%x, state %d, resolution %d, rates 0x%x\n", what, lv1Ms, flipMs, blackFrames,
            getGfxVblankCount() - changeVblank, (int)((nowUs() - startUs) / 1000), rc, state.state, state.displayMode.resolutionId,
            state.displayMode.refreshRates);
+}
+
+// lv1's words on the mode in use lie in its heap, where TEE's consoles have them; another model may have them elsewhere. The
+// vertical blanks tell it as well: the mode's 24, 30 or 50 in a second against the XMB's 60. (Not where those are the same)
+static int isRateOf(const HiresMode *mode, uint32_t vblanks, uint64_t us)
+{
+   int milliHz = (int)((uint64_t)vblanks * 1000000000ull / us), off = milliHz - mode->milliHz, apart = baseMilliHz - mode->milliHz;
+   if (off < 0) off = -off;
+   if (apart < 0) apart = -apart;
+   return off * 100 <= mode->milliHz * 6 && apart * 100 >= mode->milliHz * 15;
 }
 
 static void showBlack(void)
@@ -152,10 +164,26 @@ static int waitForMode(const HiresMode *mode)
    lv1Ms = flipMs = -1;
    blackFrames = 0;
    changeVblank = getGfxVblankCount();
+   uint64_t windowUs = 0;   // the present second's begin, from startUs
+   uint32_t windowVblank = changeVblank;
+   int byRate = 0;
    for (;;) {
       uint64_t waitedUs = nowUs() - startUs;
       int driven = isDriven(mode);
       if (driven && lv1Ms < 0) lv1Ms = (int)(waitedUs / 1000);
+      if (waitedUs - windowUs >= RATE_WINDOW_US) {
+         uint32_t vblank = getGfxVblankCount();
+         if (!driven && isRateOf(mode, vblank - windowVblank, waitedUs - windowUs)) {
+            if (!byRate) logInfo("[hires] %u vertical blanks in %d ms are the mode's: lv1's words on it must lie elsewhere (%08x "
+                                 "%08x)\n", vblank - windowVblank, (int)((waitedUs - windowUs) / 1000),
+                                 simulated.width ? 0u : (unsigned)(peekLv1(LV1_ACTIVE) >> 32),
+                                 simulated.width ? 0u : (unsigned)peekLv1(LV1_ACTIVE));
+            byRate = 1;
+         }
+         windowUs = waitedUs;
+         windowVblank = vblank;
+      }
+      if (!driven && byRate) driven = 1;
       if (waitedUs > WAIT_MAX_US) return 0;
       appPoll();
       if (appExitRequested) return 0;
@@ -202,6 +230,7 @@ int enterHires(const HiresMode *mode)
    static const int IDS[2] = { CELL_VIDEO_OUT_RESOLUTION_1440x1080, CELL_VIDEO_OUT_RESOLUTION_1600x1080 };
    int first = mode->height == 2160 ? 0 : 1, changed = 0;
    uint64_t startUs = nowUs();
+   baseMilliHz = getGfxRefreshMilliHz();
    for (int attempt = 0; attempt < 2 && !appExitRequested; attempt++) {
       GfxOutput output;
       output.resolutionId = simulated.width ? CELL_VIDEO_OUT_RESOLUTION_1080 : IDS[(first + attempt) & 1];
