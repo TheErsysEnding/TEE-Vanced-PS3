@@ -64,7 +64,8 @@ int main(int argc, char **argv)
    if (initGfx(GFX_VSYNC_ON) != 0) return 1;
    // (V3.1.0 Test 3) the player paces display sync by the screen's vblanks and flips, and gives a picture back once the
    // flip after it has happened
-   static const VideoDisplayHooks displayHooks = { getGfxNextFlipId, getGfxFlipsDone, getGfxVblanksMissed };
+   static const VideoDisplayHooks displayHooks = { getGfxNextFlipId, getGfxFlipsDone, getGfxVblanksMissed,
+                                                   getGfxRefreshMilliHz };   // (V4.0.4 Test 2)
    setVideoDisplayHooks(&displayHooks);
    if (initAudio() != 0) return 1;
    if (initFont() != 0) return 1;

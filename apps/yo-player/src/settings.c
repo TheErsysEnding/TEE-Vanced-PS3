@@ -76,6 +76,10 @@ static const char *DEFAULT_SETTINGS =
    "# how much of the screen the app draws on, in per cent: 100 = all of it; less shrinks the picture round its\n"
    "# middle for a TV that cuts the edges off (overscan), 80 to 100. The app sets it too: Settings > Display area.\n"
    "\n"
+   "hdmi-mod=auto\n"
+   "# only with TEE's HDMI mod for CFW (4K at 24 Hz, 1440p at 50 or 30 Hz): auto = a video whose frame rate fits the\n"
+   "# mode that is on plays in it, everything else stays in 1080p; off = always 1080p\n"
+   "\n"
    SUBTITLE_SETTING_BLOCK
    "\n"
    "subtitle-color=white\n"
@@ -97,6 +101,7 @@ static char subtitleLanguage[12] = "auto";   // (V3.0.0) subtitle-language=: off
 static int updateCheck = 1;                  // (V3.0.0 Test 12) update-check=: on / off
 static int subscriptionsVideos = 0;          // (V3.1.1) subscriptions-view=: channels (0) / videos (1)
 static int displayArea = 100;                // (V4.0.4) display-area=: the screen's share the app draws on, 80 - 100
+static int hdmiModAllowed = 1;               // (V4.0.4 Test 2) hdmi-mod=: auto (1) / off (0)
 static int netThrottleKbps, netThrottleSeconds, netThrottleAfter;   // (V3.1.1 Test 4) net-throttle=: a test line (not in the file)
 static int displaySyncByFlips = 1;           // (V3.1.0 Test 3) display-sync=: flips / wall
 static int logAsync = 1;                     // ... log=: async / sync
@@ -397,6 +402,12 @@ void loadSettings(void)
       if (digits > 0 && value >= 80 && value <= 100) displayArea = value;
       else logWarn("[settings] display-area takes 80 to 100, using 100\n");
    }
+   const char *hdmiMod = findSettingValue(text, "hdmi-mod");   // (V4.0.4 Test 2)
+   if (hdmiMod) {
+      if      (settingValueEquals(hdmiMod, "auto")) hdmiModAllowed = 1;
+      else if (settingValueEquals(hdmiMod, "off"))  hdmiModAllowed = 0;
+      else logWarn("[settings] hdmi-mod takes auto or off, using auto\n");
+   }
    const char *view = findSettingValue(text, "subscriptions-view");   // (V3.1.1)
    if (view) {
       if      (settingValueEquals(view, "channels")) subscriptionsVideos = 0;
@@ -630,6 +641,7 @@ const char *getSubtitleLanguage(void)
 }
 
 int getDisplayArea(void) { return displayArea; }   // (V4.0.4)
+int getHdmiModAllowed(void) { return hdmiModAllowed; }   // (V4.0.4 Test 2)
 
 int setDisplayArea(int percent)
 {

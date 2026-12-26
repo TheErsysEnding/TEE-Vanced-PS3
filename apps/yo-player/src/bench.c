@@ -26,6 +26,12 @@
 //                    front of its name) without the XMB downloads' remux - to tell that remux from the file's own streams
 //   download=<videoId>|<form>[|<title>]   (V4.0.3) a download queued at the job's first frame, as R3's page queues it:
 //                    form 2160, 1440, 1080, 480 (the app's Downloads page), xmb, xmb720, xmb480 or xmbsound (the XMB's)
+//   hires-sim=4k24|1440p50|1440p30   (V4.0.4 Test 2) for RPCS3: as if TEE's HDMI mod had that mode ready (hires-output.h) -
+//                    the display buffers get its size, the video output stays as it is; with -fail behind it (4k24-fail)
+//                    the mode is asked for and never comes
+//   frame-dump=<seconds>   (V4.0.4 Test 2) so often while a run plays, the picture on the screen as it is in the display
+//                    buffer goes to frame.raw in DBG_DIR (its size and bytes a line are in the log; X R G B) - RPCS3 shows
+//                    no more of a 3840x2160 buffer than its upper left quarter, and needs "Write Color Buffers" for it
 //   download-page=<videoId>   (V4.0.3 Test 3) R3's page for that video, opened at the job's first frame - to see the
 //                    streams it lists (a long start-delay keeps the runs off it)
 // The seconds are whole ones, 0 to 3600 (timeout 1 to 3600). An unknown key, or a value its key does not take, is said
@@ -112,6 +118,7 @@
 #include "video-export.h"       // (Test 36) xmb-export=: queueVideoExport, getVideoStagingDir
 #include "downloads.h"          // ... remuxFileForXmb
 #include "screens/download-choice.h"   // (V4.0.3 Test 3) download-page=: openDownloadChoice
+#include "hires-output.h"       // (V4.0.4 Test 2) hires-sim=: setHiresSimulation
 #include "vfs.h"                // ... fileExists
 #include "app-paths.h"          // getAppDataDir, APP_VERSION
 #include "app.h"                // requestAppExit, appExitRequested
@@ -203,6 +210,9 @@ typedef struct {
    uint32_t            missed;           // getGfxVblanksMissed then
    int                 seeked;           // (V3.1.1 Test 9) seek= has been done
 } BenchRunState;
+
+static int      frameDumpSec;   // (V4.0.4 Test 2) frame-dump=, 0: none
+static uint64_t frameDumpedUs;
 
 static struct {
    BenchStage    stage;
@@ -300,6 +310,25 @@ static void addResult(const char *text)
    int stamp = dbgFormatTimestamp(line);   // "[HH:MM:SS.mmm] ", without a NUL
    snprintf(line + stamp, sizeof line - (size_t)stamp, "%s", text);
    appendLine(RESULTS_PATH, DBG_DIR, line);
+}
+
+// (V4.0.4 Test 2) frame-dump=: the display buffer flipped last, as it is. (A console's CPU reads video memory slowly: a 4K
+// picture holds the app up for some seconds)
+static void dumpFrame(void)
+{
+   static uint8_t part[64 * 1024];
+   int w = 0, h = 0, pitch = 0;
+   const uint8_t *pixels = getGfxDisplayBuffer(&w, &h, &pitch);
+   VfsFile file;
+   if (!pixels || openFs(DBG_DIR "/frame.raw", VFS_O_WRONLY | VFS_O_CREAT | VFS_O_TRUNC, &file) != 0) return;
+   size_t end = (size_t)pitch * (size_t)h;
+   for (size_t at = 0; at < end; at += sizeof part) {
+      size_t n = end - at < sizeof part ? end - at : sizeof part;
+      memcpy(part, pixels + at, n);
+      if (writeFs(&file, part, n) != (int64_t)n) break;
+   }
+   closeFs(&file);
+   logInfo("[bench] frame.raw: %d x %d, %d bytes a line\n", w, h, pitch);
 }
 
 // a comment line in bench.running: where the job is, for bench.crashed to tell should it never come to its end
@@ -572,6 +601,11 @@ static void readGlobal(int number, const char *key, const char *value)
       jsTests[jsTestCount].script[scriptLength] = 0;
       snprintf(jsTests[jsTestCount].input, sizeof jsTests[0].input, "%s", bar ? bar + 1 : "");
       jsTestCount++;
+   } else if (strcmp(key, "frame-dump") == 0) {   // (V4.0.4 Test 2)
+      if (!readNumber(value, &frameDumpSec) || frameDumpSec > 3600) frameDumpSec = 0;
+   } else if (strcmp(key, "hires-sim") == 0) {   // (V4.0.4 Test 2)
+      setHiresSimulation(value);
+      logInfo("[bench] the HDMI mod is simulated: %.12s\n", value);
    } else if (strcmp(key, "download-page") == 0) {   // (V4.0.3 Test 3) <videoId>
       if (strlen(value) != 11) { logWarn("[bench] line %d: download-page takes a video id\n", number); return; }
       snprintf(benchDownloadPage, sizeof benchDownloadPage, "%s", value);
@@ -1166,6 +1200,10 @@ static void updateRun(uint64_t now)
       return;
    }
    if (hasPlayScreenFailed()) { endRun(RESULT_FAILED, now); return; }   // a rebuild that did not open
+   if (frameDumpSec && now - frameDumpedUs >= (uint64_t)frameDumpSec * SECOND_US) {   // (V4.0.4 Test 2)
+      dumpFrame();
+      frameDumpedUs = sys_time_get_system_time();
+   }
    VideoPlayer *player = on->player;
    if (player && hasVideoPlayerFailed(player)) {
       // play.c may still go over to H.264 (fallBackFromVp9, by the next frame): "failed" only when it does not

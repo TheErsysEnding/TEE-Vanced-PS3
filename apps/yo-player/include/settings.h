@@ -57,6 +57,9 @@ int setDownloadQuality(int quality);
 // (an out-of-range value, or the file could not be written - the caller applies it to the screen either way).
 int getDisplayArea(void);
 int setDisplayArea(int percent);
+// (V4.0.4 Test 2) settings.txt hdmi-mod=auto|off: whether a video may change over to a big mode of TEE's HDMI mod
+// (hires-output.h). 1 auto, the default - without the mod it makes no difference -, 0 off.
+int getHdmiModAllowed(void);
 
 // settings.txt quality=auto|<height>: the highest video height to play (0 = auto, the best that plays smoothly).
 // setQualityCap changes it and saves it (0 saved, -1 not saved - the cap still applies for this run).
