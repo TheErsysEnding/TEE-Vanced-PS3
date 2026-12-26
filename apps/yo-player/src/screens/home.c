@@ -426,7 +426,7 @@ static int fetchSubscriptionsFromFeed(const char *token, SearchResults *out);   
 
 // (V3.0.0) Signed in, Subscriptions is the account's own list of the channels it follows (FEchannels): every one of
 // them - 339 on TEE's account - in one request, each tile the channel's name and picture, "@handle . subscribers"
-// under it (TEE: "wirklich nur die channels ... mit den jeweiligen namen", then "All, profile pictures"). Built from
+// under it (TEE's wish: nothing but the channels, all of them, with their names and profile pictures). Built from
 // the feed below, the page had asked for 30 pages of uploads and still showed only the channels that had uploaded
 // lately. Should the list not come, the feed's channels stand in.
 static int fetchAccountSubscriptionChannels(const char *token, SearchResults *out)
@@ -1099,8 +1099,8 @@ static void openSelectedChannel(const SearchResult *item)
 
 // L1/R1. (V3.1.1 Test 33) They walk the tabs of the page on screen, round, and never leave it - Trending's three, Live's
 // six, Subscriptions' two (the one reached last is what the star opens from then on), the Library's four, the Downloads
-// page's three; For you has none. Before Test 33 they walked one ring through every page, which TEE found too much of
-// a rattle ("das muss noch etwas strukturierter ablaufen").
+// page's three; For you has none. Before Test 33 they walked one ring through every page, which was too much of
+// a rattle: a page's own tabs come first (TEE's wish).
 static void switchCategory(int delta)
 {
    cacheCurrent();
@@ -1454,9 +1454,9 @@ static void updateHome(void)
 {
    // (V3.1.0) the first start asks for the language before anything else - not while a bench job runs, with nobody at
    // the console to answer - and a new language (that picker, or Settings > Language) makes the page anew in it.
-   // (V4) A new version's first start asks too, before it shows what is new - in the language picked there (TEE: "beim
-   // erst start die möglichkeit bekommen die 22 sprachen eine davon aufzuwählen ... und dann in der jeweiligen sprache
-   // einmalig die changelogs"). Once: the welcome page, closed, marks the version as seen.
+   // (V4) A new version's first start asks too, before it shows what is new: the picker with its 22
+   // languages comes first, then the version's changes in the language picked there
+   // (TEE's wish). Once: the welcome page, closed, marks the version as seen.
    static int languageChecked;
    if (!languageChecked && !isBenchActive()) {
       languageChecked = 1;

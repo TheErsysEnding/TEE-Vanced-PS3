@@ -68,12 +68,12 @@ typedef struct {
 #define VP9_RECOVERIES     5      // (Test 12) read failures a player tries again from where they stopped
 #define VP9_LOOKAHEAD_NS   10000000000ull   // (Test 14) the rule looks this far ahead in the 1440p stream's cues
 #define VP9_STAY_NS        10000000000ull   // ... and goes back up to 1440p no sooner than this after a change
-// T_down / T_up on the SPEs alone, logged with every change so they can be tuned. (V3.1.1 Test 6, TEE: "Schwellen anheben")
+// T_down / T_up on the SPEs alone, logged with every change so they can be tuned. (V3.1.1 Test 6) Raised:
 // 15 / 12 Mbit/s were for TEE VP9 0.3.x; on 0.4.1 TEE's console held the Elden Ring DLC's passage at 17:11 in 1440p60 -
 // 60.0 pictures a second, none late, its busiest 5 s at 36 Mbit/s - and LXb3EKWsInQ's busy scene, where 15 sent both to
 // 1080p (Test 5). 36 / 30, the VP9 project's M4.8: the start of that passage ("40.2 Mbit/s ahead") still goes 1080p for a
 // while; the safety net stays behind it
-// (V3.1.1 Test 28) TEE: "hebt ggf für 1440p60 fps und 4k30 fps die hemschwelle an bezüglich dem fallback". The VP9
+// (V3.1.1 Test 28) Raised again for 1440p60 and 4K30, as far as the decoder allows it (TEE's decision). The VP9
 // project's projection from the console runs with TEE VP9 0.4.10 / 0.4.11 and 15 % headroom for the player: Elden Ring
 // (38 Mbit/s) 81 pictures a second, its entropy stage 10.95 ms a frame, which grows with the bytes - 60 a second with
 // headroom up to about 49 Mbit/s, the pixel stage 120 there. 45 / 38
@@ -140,7 +140,7 @@ typedef struct {
 // (0.3.1, SPEs alone, 7 pictures, 4 tasks): a London rain walk at 18 Mbit/s 33.8 pictures a second, Costa Rica at 25
 // Mbit/s 31.3, a forest in wind at 22 Mbit/s 25.5, fireworks at 44 Mbit/s 14.6 - an ordinary 4K30 video holds, a
 // heavy one does not. A 60 fps video has no 4K30 stream (its 4K is 60 fps: 315), so it never comes here.
-// (V3.1.1 Test 28) It does now (TEE: "baut erstmal die tee vanced app mit 4k60fps"): VP9_SETUPS_4K60, 1440p60 beside it
+// (V3.1.1 Test 28) It does now, 4K60 being a part of the app from here on: VP9_SETUPS_4K60, 1440p60 beside it
 #define VP9_4K_ROWS         1472            // a stream taller (or wider than 2560) is 4K: the decoder is opened for its size
 // (V3.1.0 Test 6) T_down / T_up for 4K on the SPEs alone, from TEE's console: at ~17.5 Mbit/s 4K30 does not hold - a
 // Norway film (KLuTLF3x9sA / sTsjt8J4OmA, 17.6 Mbit/s) 23 of 30 pictures a second (the decoder 29.5 a second while busy, its
@@ -177,7 +177,7 @@ typedef struct {
 // (V3.1.1 Test 16) TEE VP9 0.4.6: the same sums hold for every frame, a key frame or not - a large inter frame (a hidden
 // alt-ref with film grain: the Blackmagic film's 1579296 bytes with 11.6 MB of records stopped 0.4.5) gets what it may
 // need too. (V3.1.1 Test 19 / 21) The RSX part is out of the build
-// (V3.1.1 Test 30) TEE: "Grenze auf 1,9 MB". The VP9 project, from its reference streams: large 4K key frames have
+// (V3.1.1 Test 30) 1.9 MB, TEE's decision. The VP9 project, from its reference streams: large 4K key frames have
 // 7.2 - 7.75 bytes of records a byte - 1.9 MB x 8.3 are 16.15 MB, within the tasks' 16.5 MB; the Blackmagic stream's
 // 2.02 MB key frame (14.9 MB of records) is bit-exact with the decoder's own pools. A block may be half the input
 // (10 MB at 4K30, 6 MB at 4K60): 3 MB and more. The forest's 2785 KB stays above it and goes to 1440p
@@ -720,13 +720,13 @@ static int vp9ConsiderChange(VideoPlayer *player, const VideoAu *au)
    uint64_t pts = au->pts;
    // (V3.0.4 Test 2) a 1440p key frame too big for TEE VP9 (vp9KeyFrameLimit) never reaches it: 1080p from its key
    // frame at the same time, as seamless as a change for the bitrate - the stop it would have been is not a change
-   // the player can make without a break (Test 1 built it anew in 1080p60 H.264 for the rest of the video; TEE: "warum
-   // nicht so hybrid wie wir es bisher haben?"). The rule below takes it back up when the next 10 s allow - unless the
+   // the player can make without a break (Test 1 built it anew in 1080p60 H.264 for the rest of the video, a
+   // hard cut where the other changes are smooth). The rule below takes it back up when the next 10 s allow - unless the
    // key frame there is too big as well, which sends it straight back here. Before a change planned for later, too.
    // (Test 3) Test 2 looked for that 1080p key frame among the cues only, and dropped 1440p up to the next one when
    // the key frame was not cued: YouTube cues every ~5.5 s but starts a cluster - on a key frame - every 0.03 - 7 s.
    // On LHGughAkidk 1440p's 681 KB key frame at 17.2 s starts such a cluster: 1440p dropped up to 1080p's cue at 22 s,
-   // the picture held 4.8 s (TEE: "gefreezed auf 0 fps"), and again after a seek back. Now the change goes to 1080p's
+   // the picture held 4.8 s (0 pictures a second), and again after a seek back. Now the change goes to 1080p's
    // cluster at that time, cued or not, and at once: each of the 1440p key frames above 500 KB of LHGughAkidk (9),
    // LXb3EKWsInQ (0) and the Elden Ring DLC (9 in its first 25 minutes) has a 1080p key frame at the same time.
    // (V3.1.0) 4K's key frames by 4K's limit, 1440p from its key frame at the same time

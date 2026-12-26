@@ -2,8 +2,8 @@
 //
 // Three pages on the app's ground, inside the safe area, in the language chosen at the first start (V3.1.0: Home asks
 // for it before this). Page 1 (V4): the performance update - 1440p60 and 4K30 "should" work on every YouTube video,
-// 4K60 is not fully stable yet, and high resolutions want a LAN cable and a good HDD or an SSD (TEE: "eine LAN
-// verbindung ist ab 1440p definitiv meiner meinung nach nötig da der wlan chip der ps3 viel zu schwach ist") - with
+// 4K60 is not fully stable yet, and high resolutions want a LAN cable and a good HDD or an SSD (from 1440p
+// up the cable is as good as necessary, the PS3's own Wi-Fi being too slow for such a stream) - with
 // the link to tell TEE how it went. Page 2: the version's other changes. Page 3: "Support TheErsysEnding:" with the link
 // and the QR code the About card shows. X goes on (and closes the last page), O closes at once.
 

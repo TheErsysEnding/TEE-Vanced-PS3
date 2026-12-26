@@ -446,8 +446,8 @@ static float getWordWidth(Font *f, const GlyphItem *items, int nItems, int j0, u
 //    right to left the runs themselves in reverse, the brackets of right-to-left runs mirrored;
 //  - a line cut to fit (an ellipsis, or a clip) loses its end in reading order - for a right-to-left line its left
 //    end, where the "..." then goes.
-// The line is placed as the caller asks: left aligned in the app's menus - only the letters of a line run right to left
-// (TEE: "nicht das das ganze menü mit umgewandelt wird von rechts nach links"). Text without such letters takes none of
+// The line is placed as the caller asks: left aligned in the app's menus - only the letters of a line run right to left,
+// the menus as a whole are not mirrored (a decision of TEE's, not a gap). Text without such letters takes none of
 // this; the render loop below then only skips its own wrap decisions for the lines laid out here.
 
 enum { BIDI_N, BIDI_L, BIDI_R, BIDI_D };   // neutral, left to right, right to left, digit
