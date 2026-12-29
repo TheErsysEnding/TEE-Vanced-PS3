@@ -31,10 +31,10 @@ static const char *DEFAULT_SETTINGS =
    "# off = never skip anything, ads = skip paid promotions only (sponsors, self-promo,\n"
    "# like/subscribe reminders), all = also skip intros, outros, filler and non-music sections\n"
    "\n"
-   "theme=tee\n"
-   "# which colour theme to start in - one of the [Name] blocks in themes.txt (lower case,\n"
-   "# spaces become hyphens). tee is the gold one, tee-blue the blue one\n"
-   "# (Settings > Design switches them); youtube-classic is the old palette.\n"
+   "theme=youtube\n"
+   "# which design to start in - one of the [Name] blocks in themes.txt (lower case,\n"
+   "# spaces become hyphens). youtube is the web site's look, youtube-tv the Android TV app's\n"
+   "# (Settings > Design switches them).\n"
    "\n"
    "region=US\n"
    "# the country whose YouTube the lists come from: Trending and Live follow it, Search and Sports only\n"
@@ -108,10 +108,11 @@ static char languageSetting[16];             // (V3.1.0) language=: the menu's l
 // The countries the lists can come from, in the picker's order: the German-speaking three first, then A-Z by
 // English name. Only these codes are ever sent - YouTube answers an unknown or lower-case gl with HTTP 200 and
 // an empty page, not an error - and each one was probed in November 2026: its Trending lists and Live chips came
-// back filled, apart from Live News in some (youtube.c falls back to a search there). Left out: India, where
-// many titles are in scripts neither font of the console can draw, and China, which YouTube does not take. South
-// Korea stays only while its Hangul titles prove legible on the console; deleting its line is the whole change -
-// nothing else refers to a position in this table.
+// back filled, apart from Live News in some (youtube.c falls back to a search there). India's language is English:
+// gl=IN brings India's lists while hl stays en, so nothing switches to Hindi - Tamil, Telugu and the other
+// languages' own content is picked separately for Live and Trending (content-focus=, below). Left out: China,
+// which YouTube does not take. South Korea stays only while its Hangul titles prove legible on the console;
+// deleting its line is the whole change - nothing else refers to a position in this table.
 static const ContentRegion REGIONS[] = {
    { "DE", N_("Germany"), "de" },
    { "AT", N_("Austria"), "de" },
@@ -128,6 +129,7 @@ static const ContentRegion REGIONS[] = {
    { "FR", N_("France"), "fr" },
    { "GR", N_("Greece"), "el" },
    { "HU", N_("Hungary"), "hu" },
+   { "IN", N_("India"), "en" },
    { "IE", N_("Ireland"), "en" },
    { "IT", N_("Italy"), "it" },
    { "JP", N_("Japan"), "ja" },
@@ -156,6 +158,31 @@ static const ContentRegion REGIONS[] = {
 static volatile int regionIndex = -1;
 static unsigned     regionRevision;
 static int          regionUnsaved;   // the region in use is not what settings.txt says (its save failed)
+
+// ---- Live & Trending content (content-focus=) ----
+
+// What Live and Trending show, apart from the region: 0 follows the region, then a language of India - its live
+// streams and the week's most watched found by a search for its name with gl=IN (probed 2026-12-29: "tamil news"
+// with the Live filter gave 12 Tamil news streams of 12) - then any country of REGIONS, whose lists come as they
+// would with that region. Search, Shorts and channels keep the region. The words are English: the titles carry
+// them ("Tamil News Live"), and hl stays en.
+static const struct { const char *slug, *name, *code, *word; } FOCUS_LANGUAGES[] = {
+   { "tamil",     N_("Tamil"),     "TA", "tamil" },
+   { "telugu",    N_("Telugu"),    "TE", "telugu" },
+   { "malayalam", N_("Malayalam"), "ML", "malayalam" },
+   { "kannada",   N_("Kannada"),   "KN", "kannada" },
+   { "hindi",     N_("Hindi"),     "HI", "hindi" },
+   { "bengali",   N_("Bengali"),   "BN", "bengali" },
+   { "marathi",   N_("Marathi"),   "MR", "marathi" },
+   { "punjabi",   N_("Punjabi"),   "PA", "punjabi" },
+   { "gujarati",  N_("Gujarati"),  "GU", "gujarati" },
+};
+#define FOCUS_LANGUAGE_COUNT ((int)(sizeof FOCUS_LANGUAGES / sizeof FOCUS_LANGUAGES[0]))
+#define FOCUS_COUNTRY_FIRST  (1 + FOCUS_LANGUAGE_COUNT)
+#define FOCUS_COUNT          (FOCUS_COUNTRY_FIRST + REGION_COUNT)
+
+// as regionIndex: written by the UI thread only, read once per request by the list workers
+static volatile int focusIndex = 0;
 
 // The default, looked up by code so that reordering the table - or removing a line from it - cannot move it.
 static int defaultRegionIndex(void)
@@ -474,6 +501,22 @@ void loadSettings(void)
    } else {
       logInfo("[settings] region %s (default)\n", inUse->code);
    }
+
+   const char *focus = findSettingValue(text, "content-focus");
+   if (focus) {
+      char word[24];
+      copySettingWord(focus, word, sizeof word);
+      int found = strEq(word, "region") ? 0 : -1;
+      for (int i = 0; i < FOCUS_LANGUAGE_COUNT && found < 0; i++)
+         if (strEq(word, FOCUS_LANGUAGES[i].slug)) found = 1 + i;
+      if (found < 0) {
+         int country = parseRegion(word);
+         if (country >= 0) found = FOCUS_COUNTRY_FIRST + country;
+      }
+      if (found >= 0) focusIndex = found;
+      else logWarn("[settings] unknown content-focus \"%s\", following the region\n", word);
+   }
+   logInfo("[settings] content-focus %s\n", getContentFocusName(getContentFocusIndex()));
 }
 
 // Puts region=<code> into settings.txt and keeps every other line, comments and blank lines included. The
@@ -593,6 +636,52 @@ int setContentRegionIndex(int index)
    int rc = saveRegion(REGIONS[index].code);
    regionUnsaved = rc != 0;
    logInfo("[settings] region %s -> %s (%s)\n", REGIONS[old].code, REGIONS[index].code, rc == 0 ? "saved" : "NOT saved");
+   return rc;
+}
+
+int getContentFocusCount(void) { return FOCUS_COUNT; }
+
+int getContentFocusIndex(void)
+{
+   int index = focusIndex;
+   return (index >= 0 && index < FOCUS_COUNT) ? index : 0;
+}
+
+const char *getContentFocusName(int index)
+{
+   if (index <= 0 || index >= FOCUS_COUNT) return N_("Same as Region");
+   if (index < FOCUS_COUNTRY_FIRST) return FOCUS_LANGUAGES[index - 1].name;
+   return REGIONS[index - FOCUS_COUNTRY_FIRST].name;
+}
+
+const char *getContentFocusCode(int index)
+{
+   if (index <= 0 || index >= FOCUS_COUNT) return getContentRegionCode();
+   if (index < FOCUS_COUNTRY_FIRST) return FOCUS_LANGUAGES[index - 1].code;
+   return REGIONS[index - FOCUS_COUNTRY_FIRST].code;
+}
+
+void getContentFocus(const char **gl, const char **word)
+{
+   int index = getContentFocusIndex();   // one read: a worker may ask while the UI thread changes it
+   if (index >= FOCUS_COUNTRY_FIRST) { *gl = REGIONS[index - FOCUS_COUNTRY_FIRST].code; *word = NULL; }
+   else if (index > 0)               { *gl = "IN"; *word = FOCUS_LANGUAGES[index - 1].word; }
+   else                              { *gl = getContentRegionCode(); *word = NULL; }
+}
+
+int setContentFocusIndex(int index)
+{
+   if (index < 0 || index >= FOCUS_COUNT) {
+      logError("[settings] content-focus index %d is out of range\n", index);
+      return -1;
+   }
+   if (index == getContentFocusIndex()) return 0;
+   focusIndex = index;
+   regionRevision++;   // Home drops its Trending copies and reloads a Live or Trending page, as for a new region
+   const char *slug = index == 0 ? "region" : index < FOCUS_COUNTRY_FIRST ? FOCUS_LANGUAGES[index - 1].slug
+                                                                         : REGIONS[index - FOCUS_COUNTRY_FIRST].code;
+   int rc = saveSetting("content-focus", slug);
+   logInfo("[settings] content-focus %s (%s)\n", slug, rc == 0 ? "saved" : "NOT saved");
    return rc;
 }
 

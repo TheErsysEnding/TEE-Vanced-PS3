@@ -1470,12 +1470,30 @@ static const struct { const char *browseId, *params; } TRENDING_FEEDS[TREND_COUN
    { "FEpodcasts_destination",   "qgcCCAM%3D" },                        // TREND_PODCASTS
 };
 
+// Trending for a language of India (content-focus=): no channel tab lists one language, so it is a search for
+// "<language> <topic>", videos only, uploaded this week, most watched first (protobuf 08 03 12 04 08 03 10 01).
+// Its next pages are search continuations: they go to the search endpoint too.
+#define TRENDING_FOCUS_PARAMS "CAMSBAgDEAE="
+static const char *TRENDING_FOCUS_TOPICS[TREND_COUNT] = { "gaming", "sports", "podcast" };
+
 static int fetchTrending(TrendingCategory category, const char *continuation, SearchResults *out)
 {
    if (category < 0 || category >= TREND_COUNT) return -1;
-   const char *gl = getContentRegionCode();
+   const char *gl, *word;
+   getContentFocus(&gl, &word);   // read once: the whole request uses these
    char body[MAX_CONTINUATION + 512];
    int bodyLen;
+   if (word) {
+      if (continuation) bodyLen = snprintf(body, sizeof body, CONTINUATION_BODY_FMT, gl, continuation);
+      else {
+         char query[96], escaped[256];
+         snprintf(query, sizeof query, "%s %s", word, TRENDING_FOCUS_TOPICS[category]);
+         jsonEscape(query, escaped, sizeof escaped);
+         bodyLen = snprintf(body, sizeof body, SEARCH_BODY_FMT, gl, escaped, TRENDING_FOCUS_PARAMS);
+      }
+      if (bodyLen < 0 || bodyLen >= (int)sizeof body) return refuseBody(bodyLen, out);
+      return postAndParse(SEARCH_URL, body, bodyLen, continuation ? NULL : gl, out);
+   }
    if (continuation) bodyLen = snprintf(body, sizeof body, CONTINUATION_BODY_FMT, gl, continuation);
    else bodyLen = snprintf(body, sizeof body, TRENDING_BODY_FMT, gl, TRENDING_FEEDS[category].browseId, TRENDING_FEEDS[category].params);
    if (bodyLen < 0 || bodyLen >= (int)sizeof body) return refuseBody(bodyLen, out);
@@ -2916,6 +2934,10 @@ static const char *newsWord(const char *gl)
    return "news";
 }
 
+// Live for a language of India (content-focus=): every chip is a live search for "<language> <topic>" with gl=IN -
+// the Live destination's shelves mix every language. In LiveCategory order.
+static const char *LIVE_FOCUS_TOPICS[LIVE_COUNT] = { "live", "gaming", "sports", "podcast", "news", "songs" };
+
 // A live next-page token says which kind of request it continues, and the next page goes wherever that says -
 // never guessed from whether a session is present: "b|<session>|<token>" continues a shelf, whose YouTube token is
 // bound to the session of the reply that handed it out (sent back as X-Goog-Visitor-Id), and "s|<token>" continues
@@ -2973,7 +2995,8 @@ static int keepLiveOnly(SearchResults *out, int from)
 static int fetchLive(LiveCategory category, const char *continuation, SearchResults *out, int (*stopped)(void))
 {
    if (category < 0 || category >= LIVE_COUNT) { memset(out, 0, sizeof *out); return -1; }
-   const char *gl = getContentRegionCode();   // read once: every request of this call uses this one value
+   const char *gl, *focusWord;
+   getContentFocus(&gl, &focusWord);   // read once: every request of this call uses these values
    const char *name = LIVE_FEEDS[category].name;
    char body[MAX_CONTINUATION + 512];
    char sent[LIVE_SESSION_CAP] = "", reply[LIVE_SESSION_CAP] = "";
@@ -2985,6 +3008,11 @@ static int fetchLive(LiveCategory category, const char *continuation, SearchResu
    if (!continuation) {
       const char *idOrQuery = LIVE_FEEDS[category].idOrQuery, *params = LIVE_FEEDS[category].params;
       const char *local = category == LIVE_POPULAR ? liveLocalQuery(gl) : NULL;   // (Test 16) the region's own
+      char focusQuery[96];
+      if (focusWord) {
+         snprintf(focusQuery, sizeof focusQuery, "%s %s", focusWord, LIVE_FOCUS_TOPICS[category]);
+         local = focusQuery;
+      }
       if (local) { browse = 0; idOrQuery = local; params = LIVE_SEARCH_PARAMS; }
       jsonEscape(idOrQuery, escaped, sizeof escaped);
       if (browse) bodyLen = snprintf(body, sizeof body, TRENDING_BODY_FMT, gl, escaped, params);
@@ -3004,7 +3032,7 @@ static int fetchLive(LiveCategory category, const char *continuation, SearchResu
    if (browse) { request.replyVisitor = reply; request.replyVisitorCap = sizeof reply; }
 
    int rc = postAndParseWith(browse ? BROWSE_URL : SEARCH_URL, body, bodyLen, &request, out);
-   int fallbackBelow = continuation ? 0 : LIVE_FEEDS[category].fallbackBelow;
+   int fallbackBelow = (continuation || focusWord) ? 0 : LIVE_FEEDS[category].fallbackBelow;
    // a shelf YouTube has retired may answer with an HTTP error instead of an empty page (FEtrending now says 400):
    // a page 1 that has a fallback goes on to it; a lost connection (rc above -100) fails as every list does
    if (rc < 0 && (fallbackBelow == 0 || rc > -100)) {

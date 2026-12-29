@@ -47,7 +47,7 @@ int readEarlySetting(const char *key, char *value, int cap);
 // first start (the picker asks). saveLanguageSetting writes it: 0 saved, -1 not (UI thread).
 int getLanguageSetting(char *code, int cap);
 int saveLanguageSetting(const char *code);
-// (V3.1.1 Test 33) Settings > Design: theme= in settings.txt ("tee" the gold, "tee-blue" the blue); 0 when saved
+// Settings > Design: theme= in settings.txt ("youtube" the web look, "youtube-tv" the TV app's); 0 when saved
 int saveThemeSetting(const char *slug);
 // settings.txt download-quality=2160|1440|1080|480|xmb: the R3 page's last choice (downloads.h DownloadQuality: 3, 0, 1, 4, 2)
 int getDownloadQuality(void);
@@ -109,3 +109,14 @@ const char *getContentRegionCode(void);               // the current gl, e.g. "D
 int  setContentRegionIndex(int index);                // UI thread only, while no list is loading; saves region= in
                                                       // settings.txt; 0 saved, -1 not saved (the region still changes)
 unsigned getContentRegionRevision(void);              // +1 on every change, for caches to notice
+
+// content-focus=: what Live and Trending show - the region's own lists (index 0), a language of India (its live
+// streams and the week's most watched, gl=IN) or another country's lists. Search, Shorts and channels keep the
+// region. Picked on the Live page (R3); a change bumps getContentRegionRevision so Home reloads those pages.
+int  getContentFocusCount(void);
+int  getContentFocusIndex(void);
+const char *getContentFocusName(int index);   // English, for tr(): "Same as Region", "Tamil", "United Kingdom"
+const char *getContentFocusCode(int index);   // "TA", "GB"; for index 0 the region's code
+// both from one read of the setting: the gl to send, and the language word to search with or NULL (workers)
+void getContentFocus(const char **gl, const char **word);
+int  setContentFocusIndex(int index);         // UI thread only; saves content-focus= (0 saved, -1 not saved)

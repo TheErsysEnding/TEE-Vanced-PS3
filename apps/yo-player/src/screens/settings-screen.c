@@ -17,7 +17,7 @@
 #include "i18n.h"                    // (V3.1.0) tr, and the language in use with its flag
 #include "storage.h"
 #include "settings.h"            // the content region: its name for the Region row
-#include "theme.h"               // (Test 33) isDesignBlue / setDesignBlue: the Design row
+#include "theme.h"              // isDesignTv / setDesignTv: the Design row
 #include "app-paths.h"      // APP_VERSION
 #include "update-check.h"        // (V3.0.0 Test 12) a newer release, under the version
 #include "sponsorblock.h"        // SponsorCategory + getSponsorCategoryName/Color
@@ -353,8 +353,8 @@ static void initSettings(void)
    if (state.segW > SEG_MAX_W) state.segW = SEG_MAX_W;
    state.rowPitch = ROW_PITCH_MAX;
    // (Test 33) the Design value first: its width decides how much of the row its name may have
-   uiInitLabel(&designLabels[0], ROW_FOCUS_WEIGHT, 0, 0, AUTO, SEG_TEXT, TEXT_TINTABLE, TEXT_NOWRAP, tr("Gold"));
-   uiInitLabel(&designLabels[1], ROW_FOCUS_WEIGHT, 0, 0, AUTO, SEG_TEXT, TEXT_TINTABLE, TEXT_NOWRAP, tr("Blue"));
+   uiInitLabel(&designLabels[0], ROW_FOCUS_WEIGHT, 0, 0, AUTO, SEG_TEXT, TEXT_TINTABLE, TEXT_NOWRAP, "YouTube");
+   uiInitLabel(&designLabels[1], ROW_FOCUS_WEIGHT, 0, 0, AUTO, SEG_TEXT, TEXT_TINTABLE, TEXT_NOWRAP, "YouTube TV");
    int designWord = designLabels[0].tt.tex.w > designLabels[1].tt.tex.w ? designLabels[0].tt.tex.w : designLabels[1].tt.tex.w;
    state.designSegW = designWord + 2 * REGION_PAD;
    if (state.designSegW < DESIGN_SEG_MIN_W) state.designSegW = DESIGN_SEG_MIN_W;
@@ -456,8 +456,8 @@ static void updateSettings(void)
    if (isPadButtonPressed(PAD_BTN_CROSS)) {
       if (state.selected == ROW_REGION) { openRegionScreen(); return; }   // a list to pick from, not a toggle
       if (state.selected == ROW_LANGUAGE) { openLanguagePicker(0); return; }   // (V3.1.0) likewise
-      if (state.selected == ROW_DESIGN) {   // (Test 33) gold <-> blue, at once: this page anew in it, the rail too, and
-         setDesignBlue(!isDesignBlue());    // every page below it when it is next in front (i18nRelabelAll)
+      if (state.selected == ROW_DESIGN) {   // YouTube <-> YouTube TV, at once: this page anew in it, the rail too, and
+         setDesignTv(!isDesignTv());        // every page below it when it is next in front (i18nRelabelAll)
          i18nRelabelAll();
          int selected = state.selected;
          termSettings();
@@ -619,7 +619,7 @@ static void drawDesignRow(void)
    int groupY = y + (ROW_H - GROUP_H) / 2, segX = groupX + GROUP_PAD, segY = groupY + GROUP_PAD;
    uiFillRounded(groupX, groupY, groupW, GROUP_H, UI_RADIUS_ROW, activeTheme->appBg);
    uiFillRounded(segX, segY, segW, SEG_H, SEG_RADIUS, focused ? activeTheme->accent : activeTheme->surface3);
-   const Label *word = &designLabels[isDesignBlue() ? 1 : 0];
+   const Label *word = &designLabels[isDesignTv() ? 1 : 0];
    drawTinted(word, segX + (segW - word->tt.tex.w) / 2, uiLabelYForCenter(word, segY, SEG_H),
               focused ? activeTheme->onAccent : activeTheme->textPrimary);
    if (focused) uiDrawFocusRing(segX, segY, segW, SEG_H, UI_RING_SEGMENT, activeTheme->textPrimary);

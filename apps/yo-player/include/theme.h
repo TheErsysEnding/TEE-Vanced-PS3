@@ -65,8 +65,9 @@ extern const Theme *activeTheme;
 // once at startup, after the VFS is up and before anything draws or rasterises a label.
 void initTheme(void);
 
-// (V3.1.1 Test 33) Settings > Design: 1 while TEE's blue is in use, else 0 (gold - or a theme of one's own that
-// settings.txt names). setDesignBlue selects gold or blue at once and saves it to settings.txt's theme=; the caller
-// has the screens make their labels anew (i18nRelabelAll, i18n.h), since a label keeps the colour it was made in.
-int  isDesignBlue(void);
-void setDesignBlue(int blue);
+// Settings > Design: 1 while the YouTube TV design is in use, else 0 (the YouTube web design - or a theme of one's
+// own that settings.txt names). setDesignTv selects one of the two at once and saves it to settings.txt's theme=;
+// the caller has the screens make their labels anew (i18nRelabelAll, i18n.h), since a label keeps the colour it
+// was made in. The TV design also opens Home's pages in the list view (the hero picture with the rows beside it).
+int  isDesignTv(void);
+void setDesignTv(int tv);

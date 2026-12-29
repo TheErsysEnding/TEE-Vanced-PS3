@@ -24,6 +24,7 @@
 #include "channel-avatars.h"          // (Test 15) the channels' pictures on the cards, the hero and the list
 #include "app-paths.h"      // APP_VERSION, in that notice
 #include "screens/download-choice.h"   // R3: in which form to download
+#include "screens/region-screen.h"     // R3 on Live: openContentFocusScreen
 #include "ps-button.h"
 #include "app.h"                // (Test 33) requestAppExit: the rail's Quit
 #include "ui/console-glyphs.h"
@@ -858,17 +859,21 @@ static void setHeading(void)
    else if (home.category == HOME_DOWNLOADS)  snprintf(heading, sizeof heading, "%s", tr("Downloads"));
    else if (home.category == HOME_PLAYLIST)
       snprintf(heading, sizeof heading, "%s", playlistIsAccount ? accountPlaylistTitle : getPlaylistName(openPlaylist));
-   else if (isLiveCategory(home.category))    snprintf(heading, sizeof heading, "%s", tr("Live"));       // the category: a chip
-   else                                       snprintf(heading, sizeof heading, "%s", tr("Trending"));   // the category: a chip
+   else if (isLiveCategory(home.category) || home.category < TREND_COUNT) {   // the category: a chip
+      const char *page = isLiveCategory(home.category) ? tr("Live") : tr("Trending");
+      int focus = getContentFocusIndex();
+      if (focus > 0) snprintf(heading, sizeof heading, "%s \xc2\xb7 %s", page, tr(getContentFocusName(focus)));   // "Live · Tamil"
+      else           snprintf(heading, sizeof heading, "%s", page);
+   }
+   else                                       snprintf(heading, sizeof heading, "%s", tr("Trending"));
    uiSetHintCaption(&hintsTop, CROSS_HINT,    subsAreChannels() ? tr("Open channel") : tr("Play"));
    uiSetHintCaption(&hintsTop, TRIANGLE_HINT, subsAreChannels() ? tr("Unsubscribe")  :
                                               home.category == HOME_DOWNLOADS ? tr("Delete") : tr("Channel"));
    // YouTube's For you tiles name no channel (no id anywhere in them), so Triangle has nothing to open there
    uiSetHintShown(&hintsTop, TRIANGLE_HINT, home.category != HOME_FORYOU && home.category != HOME_SHORTS);   // (Test 34) a Short neither
-   // A live stream cannot be downloaded, and a Live page holds nothing else: R3 does nothing there (updateHome),
-   // so it has no hint either. The bottom row only gets narrower for it.
-   uiSetHintShown(&hintsBottom, R3_HINT, !isLiveCategory(home.category) && home.category != HOME_DOWNLOADS &&
-                  !subsAreChannels());
+   // A live stream cannot be downloaded: on a Live page R3 opens the content picker instead (updateHome).
+   uiSetHintShown(&hintsBottom, R3_HINT, home.category != HOME_DOWNLOADS && !subsAreChannels());
+   uiSetHintCaption(&hintsBottom, R3_HINT, isLiveCategory(home.category) ? tr("Content") : tr("Download"));
    // (V3.0.0) a Subscriptions tile is a channel's picture, no video: nothing to download, file or watch later
    uiSetHintShown(&hintsBottom, 1, !subsAreChannels());   // L3, Add to playlist
    uiSetHintShown(&hintsTop, SQUARE_HINT, !subsAreChannels());
@@ -1314,6 +1319,8 @@ static void initHome(void)
    setGridProgressSource(&home.grid, getWatchedPosition);
    setGridAvatarSource(&home.grid, getChannelAvatarTexture, hasChannelAvatar);   // (Test 15)
    initHomeList(&homeList, 0, 0);
+   // YouTube TV's look: pages open on the hero picture with the rows beside it; the web look on the card grid
+   listWanted = isDesignTv();
 
    subsRevisionSeen = getSubscriptionsRevision();
    watchLaterRevisionSeen = getWatchLaterRevision();
@@ -1616,6 +1623,10 @@ static void updateHome(void)
    // START is the settings now that Search has moved into the rail
    if (isPadButtonPressed(PAD_BTN_START)) { openSettingsScreen(); return; }
 
+   // R3 on a Live page: what Live and Trending show (Tamil, another country...) - also on a page still loading or
+   // left empty, which is when a different choice is wanted most
+   if (isLiveCategory(home.category) && isPadButtonPressed(PAD_BTN_R3)) { openContentFocusScreen(); return; }
+
    // L1/R1 stay responsive even mid-load (the source swap is non-blocking)
    if      (isPadButtonPressed(PAD_BTN_R1)) { switchCategory(1);  return; }
    else if (isPadButtonPressed(PAD_BTN_L1)) { switchCategory(-1); return; }
@@ -1774,7 +1785,7 @@ static void updateHome(void)
       }
       return;
    }
-   // live can't be downloaded: on a Live page R3 does nothing at all (its hint is hidden there, setHeading)
+   // live can't be downloaded: on a Live page R3 picks what Live and Trending show (updateHome, above)
    if (isPadButtonPressed(PAD_BTN_R3)) {
       if (!isLiveCategory(home.category) && !selected->isLive) openDownloadChoice(selected);
       return;

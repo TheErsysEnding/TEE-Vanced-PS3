@@ -50,7 +50,7 @@
 #define CODE_W         60       // kept for the code ("DE" is about 30 px at 20/600)
 #define CODE_GAP       30
 #define LIST_CLEAR     30       // the last row's plate ends at least this far above the hint row (its ring 21)
-#define MAX_ROWS       40       // the table (settings.c) has about thirty; a longer one is cut here, with a warning
+#define MAX_ROWS       64       // the content picker: 1 + 9 languages + the countries (about 45); longer is cut, with a warning
 // The names are rendered once in white and tinted when drawn: the country in use is in the accent's text
 // colour, every other one in text-1, and re-colouring a rendered label means rasterising it again.
 #define TEXT_TINTABLE  0xFFFFFFFFu
@@ -63,6 +63,7 @@ static UiHints      hints;
 static ButtonRepeat navigateRepeat, pageRepeat;
 
 static struct {
+   int focusMode;          // 0: Settings > Region; 1: the Live page's content picker (content-focus=)
    int screenW, screenH;
    int count;              // rows: the table's countries, at most MAX_ROWS
    int current;            // the country in use, marked with the check
@@ -127,7 +128,8 @@ static void jumpPage(int delta)
 // Picking the country already in use writes nothing, unless its last save failed: then it is tried again.
 static void pickSelected(void)
 {
-   setContentRegionIndex(state.selected);
+   if (state.focusMode) setContentFocusIndex(state.selected);
+   else                 setContentRegionIndex(state.selected);
    popScreen();
 }
 
@@ -138,34 +140,39 @@ static void initRegionScreen(void)
    state.plateFill = interpolateColor(activeTheme->appBg, uiWithAlpha(activeTheme->hintFill, 0xFF),
                                       (float)(activeTheme->hintFill >> 24) / 255.0f);
 
-   state.count = getContentRegionCount();
+   state.count = state.focusMode ? getContentFocusCount() : getContentRegionCount();
    if (state.count > MAX_ROWS) {
-      logWarn("[region] %d countries, the picker shows the first %d\n", state.count, MAX_ROWS);
+      logWarn("[region] %d rows, the picker shows the first %d\n", state.count, MAX_ROWS);
       state.count = MAX_ROWS;
    }
    if (state.count < 0) state.count = 0;
-   state.current = getContentRegionIndex();
+   state.current = state.focusMode ? getContentFocusIndex() : getContentRegionIndex();
    state.selected = (state.current >= 0 && state.current < state.count) ? state.current : 0;
 
    // Fonts are shared app-wide (ui-fonts.h): nothing is opened here and nothing may be closed in term. Every
    // text here is the app's own, the country names too, in the language in use (V3.1.0).
    uiInitLabel(&titleLabel, UI_PAGE_TITLE_WEIGHT, CONTENT_X, 0, AUTO, UI_PAGE_TITLE_SIZE, activeTheme->textPrimary,
-               TEXT_NOWRAP, tr("Region"));
+               TEXT_NOWRAP, state.focusMode ? tr("Live & Trending content") : tr("Region"));
    // one line (about 1180 px of the 1648 there are); wrapped rather than cut should a font ever draw it
    // wider, and the list starts under its last line
    uiInitLongLabel(&noteLabel, UI_BODY_WEIGHT, CONTENT_X, 0, UI_SAFE_RIGHT - CONTENT_X, UI_BODY_SIZE,
                activeTheme->textSecondary, TEXT_WRAP,
-               tr("Trending and Live come from this country's YouTube; Search and Sports change only partly. The app's "
-                  "own language is set under Settings > Language."));
+               state.focusMode
+                  ? tr("What Live and Trending show. A language brings its live streams and this week's most watched "
+                       "from India; a country brings its own lists. Search and the app's language stay as they are.")
+                  : tr("Trending and Live come from this country's YouTube; Search and Sports change only partly. The app's "
+                       "own language is set under Settings > Language."));
 
    int nameW = LIST_W - 2 * ROW_PAD - ICON_SIZE - ICON_GAP - CODE_GAP - CODE_W;
    for (int i = 0; i < state.count; i++) {
-      const ContentRegion *region = getContentRegionAt(i);
+      const ContentRegion *region = state.focusMode ? NULL : getContentRegionAt(i);
+      const char *name = state.focusMode ? getContentFocusName(i) : region ? region->name : "";
+      const char *code = state.focusMode ? getContentFocusCode(i) : region ? region->code : "";
       uiInitLabel(&nameLabels[i], ROW_WEIGHT, 0, 0, nameW, ROW_TEXT, TEXT_TINTABLE, TEXT_NOWRAP_ELLIPSIS,
-                  region ? tr(region->name) : "");
+                  name[0] ? tr(name) : "");
       // the code as settings.txt has it (region=DE): what the log names too
       uiInitLabel(&codeLabels[i], UI_META_WEIGHT, 0, 0, AUTO, UI_META_SIZE, activeTheme->textSecondary,
-                  TEXT_NOWRAP, region ? region->code : "");
+                  TEXT_NOWRAP, code);
    }
    initIcon(&checkIcon, ICON_OK, ICON_SIZE);
    uiInitDigits(&positionDigits, POS_WEIGHT, POS_SIZE);
@@ -273,7 +280,7 @@ static void drawPosition(void)
 static void drawRegionScreen(void)
 {
    fillGfxRectangle(0, 0, state.screenW, state.screenH, activeTheme->appBg);
-   drawSidebarPassive(state.screenH, SIDE_SETTINGS);
+   drawSidebarPassive(state.screenH, state.focusMode ? SIDE_LIVE : SIDE_SETTINGS);
 
    int end = state.top + state.visible;
    if (end > state.count) end = state.count;
@@ -305,4 +312,5 @@ static void termRegionScreen(void)
 static Screen regionScreen = { initRegionScreen, NULL, updateRegionScreen, drawRegionScreen, NULL,
                                termRegionScreen, SCREEN_TERMINATED };
 
-void openRegionScreen(void) { pushScreen(&regionScreen); }
+void openRegionScreen(void) { state.focusMode = 0; pushScreen(&regionScreen); }
+void openContentFocusScreen(void) { state.focusMode = 1; pushScreen(&regionScreen); }
