@@ -19,84 +19,77 @@ static char themesPath[96], themesBackup[96], settingsPath[96];
 
 #define SETTINGS_BUFFER 4096
 
-// TEE: the app's own palette. Since V3.1.1 Test 33 it is gold on a warm black (TEE's choice of 2026-11-29, after the
-// mockups and pictures from RPCS3: gold is the standard design, blue stays as an option in the settings). The
-// gold leans yellow - hue about 43 degrees, never towards orange: the warm near-black with TEE orange of v1.0 - v2.0
-// ("Ember") went in V3.0.0 because people took the app for, or joked about it as, an adult site's look. The tokens are
-// Ember's (UEBERGABE 3.1/3.2) with the same jobs and the same lightness steps as the blue below: the accent is #E8C060,
-// the grounds lean warm, the text is an ivory white, the hairlines are gold. The LIVE badge stays red and the
-// letterbox black.
-static const Theme themeTee = {
-   .appBg            = 0xFF0B0A08,
-   .surface          = 0xFF231F17,
-   .accent           = 0xFFE8C060,
-   .focusBorder      = 0xFFE8C060,
-   .focusGlow        = 0x73E8C060,
-   .textPrimary      = 0xFFF7F1E3,
-   .textSecondary    = 0xFFCBBDA2,   // as close to primary as the blue's, for the TV (see the blue's note below)
-   .badgeFill        = 0xD60B0906,
-   .scrim            = 0xD90A0806,
-   .rowHighlight     = 0x33E8C060,
-   .seekTrack        = 0x4DF7F1E3,
-   .seekNotch        = 0xFF0B0A08,
+// YouTube: the web site's dark theme, measured on youtube.com (2026-12-29): #0F0F0F ground, #F1F1F1 titles, #AAAAAA
+// channel and view lines, #272727 chips, the #FF0033 progress red and a red LIVE badge. The web has no focus ring;
+// a pad needs one, so it is the site's own near-white at 3 px. Secondary text stays at #AAAAAA, which holds at the
+// 20 px floor (ui-fonts.h) on a TV.
+static const Theme themeYouTube = {
+   .appBg            = 0xFF0F0F0F,
+   .surface          = 0xFF272727,
+   .accent           = 0xFFFF0033,
+   .focusBorder      = 0xFFF1F1F1,
+   .focusGlow        = 0x26F1F1F1,
+   .textPrimary      = 0xFFF1F1F1,
+   .textSecondary    = 0xFFAAAAAA,
+   .badgeFill        = 0xCC000000,
+   .scrim            = 0xD9000000,
+   .rowHighlight     = 0x33F1F1F1,
+   .seekTrack        = 0x33FFFFFF,
+   .seekNotch        = 0xFF0F0F0F,
    .watchedThumbTint = 0xFF8C8C8C,
-   .surface1         = 0xFF15130F,
-   .surface3         = 0xFF2F291E,
-   .textTertiary     = 0xFFA39780,
-   .accentSoft       = 0x33E8C060,
-   .accentText       = 0xFFF5D88A,
-   .onAccent         = 0xFF1A1407,
-   .live             = 0xFFE5484D,
-   .knobGlow         = 0x80E8C060,
-   .hintFill         = 0x1FF7F1E3,
-   .hintFillOnVideo  = 0x24F7F1E3,
-   .chipOnVideo      = 0xB80D0B08,
-   .panelOnVideo     = 0xDB0D0B08,
-   .progressTrack    = 0x47F7F1E3,
-   .hairline         = 0x24E8C060,
-   .gradientBase     = 0xFF060504,
+   .surface1         = 0xFF212121,
+   .surface3         = 0xFF3F3F3F,
+   .textTertiary     = 0xFFAAAAAA,
+   .accentSoft       = 0x33F1F1F1,
+   .accentText       = 0xFFFFFFFF,
+   .onAccent         = 0xFFFFFFFF,
+   .live             = 0xFFCC0000,
+   .knobGlow         = 0x80FF0033,
+   .hintFill         = 0x1AFFFFFF,
+   .hintFillOnVideo  = 0x24FFFFFF,
+   .chipOnVideo      = 0xB8000000,
+   .panelOnVideo     = 0xE61C1C1C,
+   .progressTrack    = 0x47FFFFFF,
+   .hairline         = 0x1AFFFFFF,
+   .gradientBase     = 0xFF000000,
    .letterbox        = 0xFF000000,
-   .focusThickness   = 4,
+   .focusThickness   = 3,
 };
 
-// TEE's blue of V3.0.0 - V3.1.1 Test 32 (Variant B of TEE's three mockups, 2026-11-11), now Settings > Design's other
-// choice ("tee-blue"): themes.txt carries it as a block of its own, and this copy stands in should that block be
-// missing. The accent is #38BDF8, the grounds lean blue, the text is a cool off-white.
-static const Theme themeTeeBlue = {
-   .appBg            = 0xFF091117,
-   .surface          = 0xFF162A35,
-   .accent           = 0xFF38BDF8,
-   .focusBorder      = 0xFF38BDF8,
-   .focusGlow        = 0x7338BDF8,
-   .textPrimary      = 0xFFF0F7FB,
-   // Secondary text carries the button hints, the "Latest:" lines and every settings value, and it was
-   // measured unreadable on the user's TV at 18px. A television is dimmer and further away than the
-   // monitor this was picked on, so secondary sits much closer to primary here than a desktop palette
-   // would put it - legibility first, hierarchy second (the blue one keeps Ember's lightness).
-   .textSecondary    = 0xFFB0C2CF,
-   .badgeFill        = 0xD6060B0F,
-   .scrim            = 0xD906090D,
-   .rowHighlight     = 0x3338BDF8,
-   .seekTrack        = 0x4DF0F7FB,
-   .seekNotch        = 0xFF091117,
-   .watchedThumbTint = 0xFF8C8C8C,   // 55 % brightness, opaque so the focus ring can't bleed through a watched tile
-   .surface1         = 0xFF0F1B23,
-   .surface3         = 0xFF1F3846,
-   .textTertiary     = 0xFF8DA4B3,   // only at 20 px or more, for the same reason as textSecondary above
-   .accentSoft       = 0x3338BDF8,
-   .accentText       = 0xFF7DD3FC,
-   .onAccent         = 0xFF04121A,
-   .live             = 0xFFE5484D,
-   .knobGlow         = 0x8038BDF8,
-   .hintFill         = 0x1FF0F7FB,
-   .hintFillOnVideo  = 0x24F0F7FB,
-   .chipOnVideo      = 0xB80A141A,
-   .panelOnVideo     = 0xDB0A141A,
-   .progressTrack    = 0x47F0F7FB,
-   .hairline         = 0x14F0F7FB,
-   .gradientBase     = 0xFF05090D,
-   .letterbox        = 0xFF000000,   // video bars stay black whatever the theme: a tinted bar reads as part of the picture
-   .focusThickness   = 4,
+// YouTube TV: the Android TV / youtube.com/tv app, measured 2026-12-29: the same #0F0F0F ground, raised surfaces at
+// #373737 (its search pill), and focus as a solid #F1F1F1 plate with a heavier ring. Secondary text is lighter than
+// the web's, for the distance. Its block in themes.txt overrides this copy; this one stands in should it be missing.
+static const Theme themeYouTubeTv = {
+   .appBg            = 0xFF0F0F0F,
+   .surface          = 0xFF373737,
+   .accent           = 0xFFFF0033,
+   .focusBorder      = 0xFFF1F1F1,
+   .focusGlow        = 0x40F1F1F1,
+   .textPrimary      = 0xFFF1F1F1,
+   .textSecondary    = 0xFFC4C4C4,
+   .badgeFill        = 0xCC000000,
+   .scrim            = 0xD9000000,
+   .rowHighlight     = 0x40F1F1F1,
+   .seekTrack        = 0x33FFFFFF,
+   .seekNotch        = 0xFF0F0F0F,
+   .watchedThumbTint = 0xFF8C8C8C,
+   .surface1         = 0xFF1F1F1F,
+   .surface3         = 0xFF4A4A4A,
+   .textTertiary     = 0xFFB0B0B0,
+   .accentSoft       = 0x40F1F1F1,
+   .accentText       = 0xFFFFFFFF,
+   .onAccent         = 0xFFFFFFFF,
+   .live             = 0xFFCC0000,
+   .knobGlow         = 0x80FF0033,
+   .hintFill         = 0x1FFFFFFF,
+   .hintFillOnVideo  = 0x24FFFFFF,
+   .chipOnVideo      = 0xB8000000,
+   .panelOnVideo     = 0xE61C1C1C,
+   .progressTrack    = 0x47FFFFFF,
+   .hairline         = 0x1FFFFFFF,
+   .gradientBase     = 0xFF000000,
+   .letterbox        = 0xFF000000,
+   .focusThickness   = 5,
 };
 
 // every colour field by name, so a themes.txt "key=value" line maps straight onto the struct.
@@ -140,7 +133,7 @@ static const ThemeColorField COLOR_FIELDS[] = {
 // launch - the new look would simply never appear. initTheme treats such a file the way it treats one from before
 // the rebrand: copied to themes.txt.bak, then replaced. The marker is on the header's second line because the
 // check only reads the first 4 KB of the file. (V3.0.0: "ember-1" became "ice-1" with the blue palette.)
-#define THEMES_FILE_MARKER "palette: gold-1"   // (Test 33) "ice-1" became "gold-1": the [TEE] block is gold now
+#define THEMES_FILE_MARKER "palette: youtube-1"   // "gold-1" became "youtube-1": the base block is YouTube's now
 
 static const char *THEMES_FILE_HEADER =
    "# TEE Vanced themes - edit over FTP; changes apply on the next launch.\n"
@@ -150,86 +143,57 @@ static const char *THEMES_FILE_HEADER =
    "# Each [Name] block is one theme, and its name is what settings.txt selects with\n"
    "# \"theme=<name>\" (lower case, spaces become hyphens). Colours are #RRGGBB, or #RRGGBBAA\n"
    "# when you want transparency (AA comes last: 00 = clear, FF = solid). Every block inherits\n"
-   "# TEE below, so a new one only has to list the colours it changes.\n"
+   "# YouTube below, so a new one only has to list the colours it changes.\n"
    "\n"
-   "# TEE's blue (V3.0.0 - V3.1.1). Settings > Design picks it, or theme=tee-blue.\n"
-   "[TEE Blue]\n"
-   "appBg=#091117\n"
-   "surface=#162A35\n"
-   "accent=#38BDF8\n"
-   "focusBorder=#38BDF8\n"
-   "focusGlow=#38BDF873\n"
-   "textPrimary=#F0F7FB\n"
-   "textSecondary=#B0C2CF\n"
-   "badgeFill=#060B0FD6\n"
-   "scrim=#06090DD9\n"
-   "rowHighlight=#38BDF833\n"
-   "seekTrack=#F0F7FB4D\n"
-   "seekNotch=#091117\n"
-   "watchedThumbTint=#8C8C8C\n"
-   "surface1=#0F1B23\n"
-   "surface3=#1F3846\n"
-   "textTertiary=#8DA4B3\n"
-   "accentSoft=#38BDF833\n"
-   "accentText=#7DD3FC\n"
-   "onAccent=#04121A\n"
-   "live=#E5484D\n"
-   "knobGlow=#38BDF880\n"
-   "hintFill=#F0F7FB1F\n"
-   "hintFillOnVideo=#F0F7FB24\n"
-   "chipOnVideo=#0A141AB8\n"
-   "panelOnVideo=#0A141ADB\n"
-   "progressTrack=#F0F7FB47\n"
-   "hairline=#F0F7FB14\n"
-   "gradientBase=#05090D\n"
-   "letterbox=#000000\n\n"
-   "# The palette this app shipped with before the rebrand. Select it with theme=youtube-classic.\n"
-   "[YouTube Classic]\n"
+   "# YouTube TV (Android TV). Settings > Design picks it, or theme=youtube-tv.\n"
+   "[YouTube TV]\n"
    "appBg=#0F0F0F\n"
-   "surface=#212121\n"
-   "accent=#FF0000\n"
-   "focusBorder=#FFFFFF\n"
-   "focusGlow=#FFFFFF28\n"
-   "textPrimary=#FFFFFF\n"
-   "textSecondary=#D0D0D0\n"
-   "rowHighlight=#FFFFFF28\n"
-   "seekTrack=#FFFFFF66\n"
-   "seekNotch=#000000\n"
-   "watchedThumbTint=#4D4D4D\n"
-   // the v1.0 keys: without them this block would inherit TEE's blue highlights next to its red
-   "surface1=#181818\n"
-   "surface3=#383838\n"
-   "textTertiary=#AAAAAA\n"
-   "accentSoft=#FF000033\n"
-   "accentText=#FF7A7A\n"
+   "surface=#373737\n"
+   "accent=#FF0033\n"
+   "focusBorder=#F1F1F1\n"
+   "focusGlow=#F1F1F140\n"
+   "textPrimary=#F1F1F1\n"
+   "textSecondary=#C4C4C4\n"
+   "badgeFill=#000000CC\n"
+   "scrim=#000000D9\n"
+   "rowHighlight=#F1F1F140\n"
+   "seekTrack=#FFFFFF33\n"
+   "seekNotch=#0F0F0F\n"
+   "watchedThumbTint=#8C8C8C\n"
+   "surface1=#1F1F1F\n"
+   "surface3=#4A4A4A\n"
+   "textTertiary=#B0B0B0\n"
+   "accentSoft=#F1F1F140\n"
+   "accentText=#FFFFFF\n"
    "onAccent=#FFFFFF\n"
-   "live=#FF0000\n"
-   "knobGlow=#FF000080\n"
+   "live=#CC0000\n"
+   "knobGlow=#FF003380\n"
    "hintFill=#FFFFFF1F\n"
    "hintFillOnVideo=#FFFFFF24\n"
    "chipOnVideo=#000000B8\n"
-   "panelOnVideo=#000000DB\n"
+   "panelOnVideo=#1C1C1CE6\n"
    "progressTrack=#FFFFFF47\n"
-   "hairline=#FFFFFF14\n"
+   "hairline=#FFFFFF1F\n"
    "gradientBase=#000000\n"
    "letterbox=#000000\n\n";
 
 static Theme         themes[MAX_THEMES];
 static ThemeRegistry registry;
 
-const Theme *activeTheme = &themeTee;
+const Theme *activeTheme = &themeYouTube;
 
-#define BLUE_SLUG "tee-blue"   // (Test 33) Settings > Design's blue: the [TEE Blue] block, or themeTeeBlue
-static int designBlue;          // the blue is in use
+#define TV_SLUG "youtube-tv"   // Settings > Design's TV look: the [YouTube TV] block, or themeYouTubeTv
+static int designTv;            // the TV design is in use
 
-// (Test 33) a theme by its slug: a block of themes.txt, TEE's blue even without its block, else the built-in gold
+// a theme by its slug: a block of themes.txt, YouTube TV even without its block, else the built-in YouTube. A slug
+// from an older version (tee, tee-blue, youtube-classic) has no block any more and lands on YouTube.
 static void selectThemeSlug(const char *slug)
 {
    int themeIndex = slug ? findThemeBySlug(&registry, slug) : -1;
-   designBlue = slug && strcmp(slug, BLUE_SLUG) == 0;
-   if (themeIndex >= 0)  activeTheme = (const Theme *)getRegisteredTheme(&registry, themeIndex);
-   else if (designBlue)  activeTheme = &themeTeeBlue;
-   else                  activeTheme = (const Theme *)getRegisteredTheme(&registry, 0);
+   designTv = slug && strcmp(slug, TV_SLUG) == 0;
+   if (themeIndex >= 0) activeTheme = (const Theme *)getRegisteredTheme(&registry, themeIndex);
+   else if (designTv)   activeTheme = &themeYouTubeTv;
+   else                 activeTheme = (const Theme *)getRegisteredTheme(&registry, 0);
 }
 
 // selects the theme settings.txt names; an absent or unknown name leaves the built-in in place.
@@ -240,15 +204,25 @@ static void applySettingsTheme(void)
    if (length <= 0) return;
    text[length] = '\0';
 
-   const char *slug = findSettingValue(text, "theme");
-   if (slug) selectThemeSlug(slug);
+   const char *value = findSettingValue(text, "theme");
+   if (!value) return;
+   // the value runs on to the file's end: only its first word is the slug
+   char slug[48];
+   int n = 0;
+   while (n < (int)sizeof slug - 1 && value[n] && value[n] != '\r' && value[n] != '\n' && value[n] != ' ' &&
+          value[n] != '\t' && value[n] != '#') {
+      slug[n] = value[n];
+      n++;
+   }
+   slug[n] = 0;
+   if (n > 0) selectThemeSlug(slug);
 }
 
-int isDesignBlue(void) { return designBlue; }
+int isDesignTv(void) { return designTv; }
 
-void setDesignBlue(int blue)
+void setDesignTv(int tv)
 {
-   const char *slug = blue ? BLUE_SLUG : "tee";
+   const char *slug = tv ? TV_SLUG : "youtube";
    selectThemeSlug(slug);
    if (saveThemeSetting(slug) != 0) logError("[theme] theme=%s not saved - it applies until the app closes\n", slug);
    else logInfo("[theme] Settings > Design: %s\n", slug);
@@ -262,7 +236,7 @@ void initTheme(void)
    snprintf(settingsPath, sizeof settingsPath, "%s/settings.txt",   dir);
    makeDir(dir);
 
-   initThemeRegistry(&registry, themes, sizeof(Theme), &themeTee, "TEE", COLOR_FIELDS, COLOR_FIELD_COUNT);
+   initThemeRegistry(&registry, themes, sizeof(Theme), &themeYouTube, "YouTube", COLOR_FIELDS, COLOR_FIELD_COUNT);
    activeTheme = (const Theme *)getRegisteredTheme(&registry, 0);   // the guaranteed fallback
 
    // First launch writes the built-in out in full, so every key is there to edit.

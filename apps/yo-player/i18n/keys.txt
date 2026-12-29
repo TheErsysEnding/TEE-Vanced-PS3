@@ -324,7 +324,7 @@
 321	Design
 322	Finished
 323	General
-324	Gold
+324	Gold	*
 325	In progress
 326	Library
 327	MINE
@@ -383,3 +383,17 @@
 380	Downloads: R3 lists the formats YouTube offers for the video - size, frame rate, codec and file size - and downloads the one you pick.
 381	Fixed: VP9 videos (1440p, 4K) stopped about a second before their end with the loading circle.
 382	For the XMB also 720p, and the sound alone as an M4A for its Music column (YouTube's AAC, unchanged).
+383	Bengali
+384	Content
+385	Gujarati
+386	Hindi
+387	India
+388	Kannada
+389	Live & Trending content
+390	Malayalam
+391	Marathi
+392	Punjabi
+393	Same as Region
+394	Tamil
+395	Telugu
+396	What Live and Trending show. A language brings its live streams and this week's most watched from India; a country brings its own lists. Search and the app's language stay as they are.
