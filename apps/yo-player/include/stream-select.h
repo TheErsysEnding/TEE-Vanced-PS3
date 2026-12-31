@@ -32,8 +32,8 @@ const StreamFormat *pickBestAudio(const StreamInfo *info);
 // (V3.0.0) the Opus stream for VP9 (itag 251), NULL when there is none
 const StreamFormat *pickOpusAudio(const StreamInfo *info);
 
-// (V3.1.1 Test 25) the bench's 4k60 (TEE: "können wir nicht sogar mittlerweile TEE Vanced auf 4k 60 fps mal
-// ausprobieren?"): 2160p60 (itag 315, VP9 profile 0) kept and played for one run - otherwise 4K stays at up to 30 fps.
-// (Test 28) On from the start: TEE, "baut erstmal die tee vanced app mit 4k60fps" - 4K60 is the app's
+// (V3.1.1 Test 25) the bench's 4k60, for a first try of 4K at 60 pictures a second in the app
+// (TEE's wish): 2160p60 (itag 315, VP9 profile 0) kept and played for one run - otherwise 4K stays at up to 30 fps.
+// (Test 28) On from the start: 4K60 is a part of the app now
 void setStream4k60(int on);
 int  isStream4k60Allowed(void);

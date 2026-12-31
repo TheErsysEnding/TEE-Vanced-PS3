@@ -330,7 +330,7 @@ static void toggleSubscription(void)
 }
 
 // (Test 16) a search's results are Home's list view - the rows on the left, the selection's details on the right -
-// and (Test 17, TEE: "in der neuen version ... außer das dann dort channel steht") a channel page's videos too, its
+// and (Test 17, TEE's wish) a channel page's videos too, in the same view as everywhere else since then, its
 // details without the Channel button: the page is that channel
 static int usesList(void) { return 1; }
 

@@ -415,7 +415,7 @@ static void parseFormatArray(const char *arrayStart, const char *regionEnd, int 
       // array slot the AAC audio (listed after all the video) needs.
       // (V3.1.0) and 4K at 24 / 25 / 30 fps (itag 313) on TEE VP9 0.3.2 - not 4K60 (315): too heavy for the SPEs.
       // (V3.1.1 Test 25) 4K60 too while the bench's 4k60 asks for it (TEE VP9 0.4.10: Costa Rica 4K60 59.8 a second);
-      // (Test 28) always: TEE, "baut erstmal die tee vanced app mit 4k60fps"
+      // (Test 28) always: 4K60 is a part of the app now
       int isVp9 = strstr(mimeType, "webm") && (strstr(mimeType, "\"vp9\"") || strstr(mimeType, "vp09.00.")) &&
                   format->height > 1080 && ((format->height <= 1440 && format->width <= 2560) ||
                                             (format->height <= 2160 && format->width <= 3840 &&
@@ -1613,7 +1613,7 @@ static int parseTileItem(const char *tile, const char *end, SearchResult *item)
 // A channel tile (the account's channel list): its id and name, its handle ("@217ae") in author and its subscriber
 // count ("4.6M subscribers") in views - the tile's two lines.
 // ---- the channels' pictures (V3.0.0) ----
-// Subscriptions draws each channel as its picture (TEE: "All, profile pictures"). YouTube gives it on the account's
+// Subscriptions draws each channel as its picture, every one of them (TEE's choice). YouTube gives it on the account's
 // channel list and on a channel's own page; it is kept here by channel id, without its size part
 // ("=s88-c-k-c0x00ffffff-no-rj"), so a tile asks for the size it draws. The list workers write, the grid's
 // thumbnail workers read: under a lock, created by whichever comes first.

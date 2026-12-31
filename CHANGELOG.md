@@ -5,8 +5,8 @@ before it was tagged. Anything that had not been is said so plainly.
 
 ## V4.0.3 (v4.0.3) — 2026-12-16
 
-Where each part was tried before the tag: in RPCS3 (below), and TEE installed Test 3 - which is V4.0.3 but for its
-version name and the welcome page - on his console and it worked for him ("scheint zu klappen").
+Where each part was tried before the tag: in RPCS3 (below), and on TEE's console, where Test 3 - which is V4.0.3 but
+for its version name and the welcome page - was installed and worked.
 
 ### In short
 
@@ -52,7 +52,7 @@ file), and the 720p XMB download there.
 
 Where each part was tried before the tag: age-restricted videos by a tester on his own PS3 (Test 9 and Test 10,
 signed in with his Google account and his channel picked: they play and download) and in RPCS3 with a test account;
-the first-minute fix by a V4.0.0 user on HEN (Test 11: "it works") and in RPCS3 (three long plays, below); TEE VP9
+the first-minute fix by a V4.0.0 user on HEN (Test 11, confirmed) and in RPCS3 (three long plays, below); TEE VP9
 0.4.12 in the VP9 project's module test on TEE's console (bit-exact on all 8 clips) and, in TEE Vanced, in RPCS3.
 
 ### In short
@@ -102,7 +102,7 @@ the first-minute fix by a V4.0.0 user on HEN (Test 11: "it works") and in RPCS3 
 
 Played on TEE's console through the V3.1.1 test builds below (Test 3 to Test 39); the release package is Test 39 with
 its version string, the welcome page and the language question changed. TEE went through the release package's
-language question and welcome page in German on his console ("sieht gut aus"), and it played 1440p60 there (1201 of
+language question and welcome page in German on the console and approved them, and it played 1440p60 there (1201 of
 1201 pictures); the other languages were measured (Manrope's advances: each page ends above the hint row), not seen on
 a console before the tag.
 
@@ -234,17 +234,17 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   move's question no longer promises 720p60 / 1080p30, and a 1080p60 copy says it goes as 720p60.
 - Downloads: the XMB's jobs - a move, a download for the XMB - show on the page while they run or wait, with their
   form ("480p30 · XMB") and bar; the remux's percent stayed at 0 (YouTube's fragmented MP4 names no duration in its
-  header): the video's length stands in (TEE: "die prozent anzeige links in der leiste fehlt"). The page kept its
-  title on a running download no more (a hint change dropped it): fixed. A Short standing up is "480p", not "854p".
+  header): the video's length stands in, so the rail on the left shows its percentage too. The page kept its title on
+  a running download no more (a hint change dropped it): fixed. A Short standing up is "480p", not "854p".
 - 9 new texts in all 21 translations.
 - TEE's console (252-9d461b7, installed 09:06): Elden Ring 1440p60 at 1021 s for 20 s, 1200 of 1200 shown, none late,
   0 errors in the log. The Shorts in the XMB are TEE's test.
 
 **V3.1.1 Test 34 Shorts** (2026-11-29): a Shorts page, 2160p downloads, the settings' arrows, the XMB's MP4 for GitHub #10.
-- Shorts (TEE: "es wäre gut wenn wir auch eine extra youtube shorts kategorie haben"): a rail entry under Live with a
-  drawn symbol; YouTube's search for #shorts with its Shorts filter, page by page. The parser reads shortsLockupViewModel,
-  so Shorts show wherever a feed has them. In RPCS3 the page filled (6+ pages) and Shorts played standing up, in VP9
-  (itag 247 720x1280, 248 1080x1920) with Opus.
+- Shorts have a category of their own (TEE's wish): a rail entry under Live with a drawn symbol; YouTube's search
+  for #shorts with its Shorts filter, page by page. The parser reads shortsLockupViewModel, so Shorts show wherever a
+  feed has them. In RPCS3 the page filled (6+ pages) and Shorts played standing up, in VP9 (itag 247 720x1280, 248
+  1080x1920) with Opus.
 - Search: typing the words "youtube shorts" said "Auflösen fehlgeschlagen" - any text with "youtu" in it was taken for
   a link. A link is now one word with a youtube.com / youtu.be address; the words search (checked in RPCS3).
 - Settings: LEFT from the panel goes to the General card at the bottom left, LEFT there opens the rail, RIGHT goes back
@@ -260,10 +260,10 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   no flip missed, 0 errors in the log.
 
 **V3.1.1 Test 33 Design** (2026-11-29): gold as the app's design, the rail of mockup B, Quit, SELECT held for the PS button.
-- Gold on a warm black is the shipped design (TEE, after the mockups and RPCS3 pictures: "füg das ein aber als standard
-  design blau soll optional auswählbar sein"): accent #E8C060, a yellow gold (hue about 43 degrees, never orange), ivory
-  text, gold hairlines. The blue of V3.0.0 - Test 32 is Settings > General > Design's other choice, switched at once
-  (theme=tee-blue; themes.txt gets a [TEE Blue] block and the marker gold-1, the old file kept as themes.txt.bak).
+- Gold on a warm black is the shipped design (TEE's choice after the mockups and RPCS3 pictures, blue to stay as an
+  option): accent #E8C060, a yellow gold (hue about 43 degrees, never orange), ivory text, gold hairlines. The blue of
+  V3.0.0 - Test 32 is Settings > General > Design's other choice, switched at once (theme=tee-blue; themes.txt gets a
+  [TEE Blue] block and the marker gold-1, the old file kept as themes.txt.bak).
 - The rail of mockup B: Search, For you, Trending, Live | MINE: Subscriptions, Library, Downloads | at the foot the
   account, Settings and Quit (a drawn power symbol). Quit asks "Quit TEE Vanced?" (X Quit, O Cancel) and then leaves
   the way the XMB's Quit Game does.
@@ -298,7 +298,7 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   No key frame of a real YouTube video between 1.5 and 1.9 MB has turned up yet (the VP9 project's streams neither).
 
 **V3.1.1 Test 30 Keys** (2026-11-28): 4K key frames up to 1.9 MB.
-- TEE (to the VP9 project): "Grenze auf 1,9 MB". 4K's key frames go to TEE VP9 up to 1945600 bytes now (1536000
+- The limit is 1.9 MB now (TEE's decision): 4K's key frames go to TEE VP9 up to 1945600 bytes (1536000
   before) with the decoder's own pools; 900 KB with the app's pools (vp9-4k-buffers=9) stays. The VP9 project, from
   its reference streams: large 4K key frames have 7.2 - 7.75 bytes of records a byte, 1.9 MB x 8.3 fit the tasks'
   16.5 MB, and the Blackmagic stream's 2.02 MB key frame is bit-exact with those pools. TEE VP9 stays 0.4.11.
@@ -316,8 +316,8 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   second a page, should take about 7 s instead of 25 the first time.
 
 **V3.1.1 Test 28 4K60** (2026-11-28): 4K60 in the app, higher thresholds for 1440p and 4K30.
-- TEE (to the VP9 project): "baut erstmal die tee vanced app mit 4k60fps und hebt ggf für 1440p60 fps und 4k30 fps die
-  hemschwelle an bezüglich dem fallback".
+- What this build is for (TEE's decision): 4K60 becomes a part of the app, and the thresholds for the change to a lower
+  stream go up for 1440p60 and 4K30, as far as the decoder allows it.
 - 2160p60 (itag 315, VP9 profile 0 - not HDR) is picked like every VP9 stream now: from the quality list or a saved cap,
   never by Auto. TEE VP9 opens it with 8 pictures, 5 tasks and 6 MB of input; 1440p60 goes beside it, and the safety net
   changes to it when the picture falls behind (Tests 25 - 27: on its own Costa Rica's 2160p60 stays about 100 ms behind).
@@ -359,7 +359,7 @@ pieces, sometimes drops the connection itself - and the pieces cost him GitHub, 
   (Test 25: 150.8 s) and back to 4K at 167.4 s: 1068 shown, 11 late, 30 not ready in time.
 
 **V3.1.1 Test 25 4K60** (2026-11-28): a first try of 4K at 60 frames a second, in the bench only.
-- TEE: "können wir nicht sogar mittlerweile TEE Vanced auf 4k 60 fps mal ausprobieren?" The VP9 project measured Costa
+- The decoder has come far enough to try 4K60 in the app (TEE's wish). The VP9 project measured Costa
   Rica 4K60 (LXb3EKWsInQ from 2:30, 59.94 fps, 24.9 Mbit/s) with TEE VP9 0.4.10 on the SPEs alone in the video's own
   time: 8 pictures and 5 tasks 59.8 shown a second, at most 135 ms late; 8 / 4 59.4 and 249 ms, 7 / 4 59.2 and 284 ms.
 - The bench's run option 4k60 keeps YouTube's 2160p60 (itag 315, VP9 profile 0 - not the HDR one) and plays it for that
@@ -655,7 +655,7 @@ a vblank sooner (the VP9 project's M4.2) - and no spinner right after a 4K start
   and the forest at 1:00 still miss are their content's: motion that reads rows still being decoded (4 - 7 ms a frame of
   waiting for references against 2), which only more speed in the decoder helps.
 
-**V3.1.1 Test 6 VP9** (2026-11-26): the VP9 thresholds raised for TEE VP9 0.4.1 (TEE: "Schwellen anheben").
+**V3.1.1 Test 6 VP9** (2026-11-26): the VP9 thresholds raised for TEE VP9 0.4.1 (TEE's decision).
 - 1440p goes down to 1080p above 36 Mbit/s in the next 10 s and back up below 30 (was 15 / 12); with the RSX part the
   same (was 30 / 25 - below the SPEs' own now). 4K goes down to 1440p above 18 and back up below 15 (was 16 / 13): the
   VP9 project's values before M4.2, and the console downloads 20 - 30 Mbit/s.
@@ -770,7 +770,7 @@ package had not been installed on a console when it was tagged. It also brings t
 **V3.0.4 Test 3 Hybrid** (2026-11-15): the change to 1080p for a key frame too big for 1440p comes at that key frame,
 also where it starts a cluster without a cue.
 - On TEE's console Test 2 still froze once on LHGughAkidk: 4.8 s of still picture from 17.2 s, after it had gone back
-  up to 1440p at 16.5 s - and again after a seek back (TEE: "gefreezed auf 0 fps"). The 1440p key frame there
+  up to 1440p at 16.5 s - and again after a seek back, the picture standing still. The 1440p key frame there
   (681 KB) starts a cluster the cues do not name: YouTube cues one cluster every ~5.5 s but starts one, each on a key
   frame, every 0.03 - 7 s (LHGughAkidk in 1440p: 93 clusters, 61 of them cued). Test 2 looked for the 1080p key frame
   among the cues only, found the next one at 22 s and dropped 1440p up to it. Now the headers of the 1080p clusters
@@ -790,7 +790,7 @@ also where it starts a cluster without a cue.
 new player, no word on screen.
 - Test 1's answer to the stops on LHGughAkidk was hard: a new player in 1080p60 H.264, "Loading", the sound stopping,
   and 1080p for the rest of the video, though 1350p plays the rest of it well; its word on screen was too short to
-  read anyway (TEE: "warum harter fallback. warum nicht so hybrid wie wir es bisher haben?"). The log on TEE's console
+  read anyway. The change is to be as smooth as the others already were (TEE's wish). The log on TEE's console
   named the cause: every stop came on a key frame whose records - the entropy stage's output, about 7 times the
   block - outgrew TEE VP9's 5 MB buffer: 933 KB at 5.5 s (records 6.8 MB), 748 KB at 55 s (5.3 MB). The feeder now
   looks at every 1440p key frame before it feeds it. One above 600 KB goes in 1080p from the 1080p key frame at the

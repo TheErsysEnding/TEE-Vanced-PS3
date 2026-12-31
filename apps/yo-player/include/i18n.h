@@ -1,8 +1,8 @@
 #pragma once
 
-// i18n (V3.1.0) - the app's own texts in many languages, chosen at the first start (TEE: "beim ersten mal start der app
-// [soll] eine sprache ausgewählt werden (standard englisch) und man dann viele sprachen auswählen kann und es sollen die
-// jeweiligen länder flaggen angezeigt werden").
+// i18n (V3.1.0) - the app's own texts in many languages, chosen at the first start. What was asked
+// for: a question about the language before anything else, English as the default, many languages to pick from, and each
+// of them shown with its country's flag.
 //
 // Every fixed text is written in English in the code and goes through tr(): tr("Settings") is the text in the language
 // in use, or the English itself where a translation is missing. The translations live in apps/yo-player/i18n/<code>.txt
@@ -16,8 +16,8 @@
 // Scripts: Latin, Cyrillic, Greek and Vietnamese are Manrope's; Japanese, Korean and Chinese the console's FONT_POP;
 // Arabic DejaVu Sans Bold (embedded, src/assets). Arabic is right to left: the font renderer joins its letters and lays
 // each line out right to left when it draws it (font.c). The layout stays as it is - left aligned, the menu on the left;
-// only the letters of a line run right to left (TEE: "nicht das das ganze menü mit umgewandelt wird von rechts nach
-// links").
+// only the letters of a line run right to left. That is a decision of TEE's: the menus are not mirrored along with the
+// text.
 //
 // The language is settings.txt language=<code>; none yet means the first start, which asks (screens/language-screen.c).
 

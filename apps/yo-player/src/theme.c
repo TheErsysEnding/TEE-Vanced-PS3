@@ -19,8 +19,8 @@ static char themesPath[96], themesBackup[96], settingsPath[96];
 
 #define SETTINGS_BUFFER 4096
 
-// TEE: the app's own palette. Since V3.1.1 Test 33 it is gold on a warm black (TEE, 2026-11-29, after the mockups and
-// RPCS3 pictures of the night before: "füg das ein aber als standard design blau soll optional auswählbar sein"). The
+// TEE: the app's own palette. Since V3.1.1 Test 33 it is gold on a warm black (TEE's choice of 2026-11-29, after the
+// mockups and pictures from RPCS3: gold is the standard design, blue stays as an option in the settings). The
 // gold leans yellow - hue about 43 degrees, never towards orange: the warm near-black with TEE orange of v1.0 - v2.0
 // ("Ember") went in V3.0.0 because people took the app for, or joked about it as, an adult site's look. The tokens are
 // Ember's (UEBERGABE 3.1/3.2) with the same jobs and the same lightness steps as the blue below: the accent is #E8C060,
