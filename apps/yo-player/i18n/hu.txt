@@ -393,3 +393,5 @@
 384	Ha a tévéd levágja a kép széleit, kicsinyítsd, amíg a keret mind a négy sarkát látod.
 385	Visszaállítás
 386	Mentés
+387	TEE HDMI modjával (CFW) a videók valódi 4K-ban mennek 24 Hz-en, vagy 1440p-ben 50 vagy 30 Hz-en, ha illik hozzá az fps. A menük 1080p-ben maradnak.
+388	Beállítások > Általános > Képterület: kisebbre veszi a képet, ha a tévé levágja a széleit.

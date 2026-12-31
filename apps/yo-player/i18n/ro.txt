@@ -393,3 +393,5 @@
 384	Dacă televizorul taie marginile imaginii, micșoreaz-o până vezi toate cele patru colțuri ale cadrului.
 385	Resetează
 386	Salvează
+387	Cu modul HDMI al lui TEE (CFW), videoclipurile rulează în 4K real la 24 Hz sau în 1440p la 50 ori 30 Hz, dacă fps-ul lor se potrivește. Meniurile rămân în 1080p.
+388	Setări > General > Zona vizibilă: micșorează imaginea dacă televizorul taie marginile.

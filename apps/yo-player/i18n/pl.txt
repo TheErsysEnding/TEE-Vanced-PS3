@@ -393,3 +393,5 @@
 384	Jeśli telewizor obcina krawędzie obrazu, zmniejsz go, aż zobaczysz wszystkie cztery rogi ramki.
 385	Resetuj
 386	Zapisz
+387	Z modem HDMI od TEE (CFW) filmy są wyświetlane w prawdziwym 4K przy 24 Hz albo w 1440p przy 50 lub 30 Hz, jeśli pasuje ich fps. Menu zostaje w 1080p.
+388	Ustawienia > Ogólne > Pole obrazu: zmniejsza obraz, gdy telewizor ucina brzegi.

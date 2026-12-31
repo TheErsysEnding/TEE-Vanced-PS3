@@ -393,3 +393,5 @@
 384	Pokud tvoje televize ořezává okraje obrazu, zmenšuj ho, dokud neuvidíš všechny čtyři rohy rámečku.
 385	Obnovit
 386	Uložit
+387	S HDMI modem od TEE (CFW) se videa zobrazí ve skutečném 4K při 24 Hz, nebo v 1440p při 50 či 30 Hz, pokud sedí jejich fps. Nabídky zůstávají v 1080p.
+388	Nastavení > Obecné > Výřez obrazu: zmenší obraz, když televize ořezává okraje.

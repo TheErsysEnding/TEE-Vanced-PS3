@@ -393,3 +393,5 @@
 384	Om din tv skär av bildens kanter, gör den mindre tills du ser ramens alla fyra hörn.
 385	Återställ
 386	Spara
+387	Med TEE:s HDMI-mod (CFW) visas videor i äkta 4K vid 24 Hz, eller i 1440p vid 50 eller 30 Hz, om deras fps passar. Menyerna stannar i 1080p.
+388	Inställningar > Allmänt > Bildyta: gör bilden mindre om din tv skär av kanterna.

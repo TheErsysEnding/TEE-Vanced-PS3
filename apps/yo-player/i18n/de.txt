@@ -393,3 +393,5 @@
 384	Schneidet dein Fernseher die Ränder des Bildes ab, verkleinere es, bis du alle vier Ecken des Rahmens siehst.
 385	Zurücksetzen
 386	Speichern
+387	Mit TEEs HDMI-Mod (CFW) laufen Videos in echtem 4K mit 24 Hz oder 1440p mit 50 oder 30 Hz, wenn ihre Bildrate passt. Menüs bleiben in 1080p.
+388	Einstellungen > Allgemein > Bildbereich: macht das Bild kleiner, wenn dein Fernseher die Ränder abschneidet.

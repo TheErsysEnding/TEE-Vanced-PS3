@@ -367,8 +367,8 @@
 364	YouTube did not say which channels this account manages. O goes back.
 365	Your Google account
 366	Age-restricted videos play when you are signed in: the first one takes about a minute, once. Account > Channel picks which channel of your Google account this PS3 uses.
-367	Fixed: videos longer than a minute stopped after 20 to 45 seconds and went on to the next one.
-368	TEE VP9 0.4.12: 1440p60 and 4K faster (up to 6%), every picture bit-exact.
+367	Fixed: videos longer than a minute stopped after 20 to 45 seconds and went on to the next one.	*
+368	TEE VP9 0.4.12: 1440p60 and 4K faster (up to 6%), every picture bit-exact.	*
 369	720p  ·  MP4 for the XMB
 370	For the XMB, the sound goes to its Music column, and the system takes the file: TEE Vanced will not list or play it afterwards.
 371	Goes to the XMB's Music column: YouTube's AAC sound (128 kbit/s), unchanged.
@@ -387,3 +387,5 @@
 384	If your TV cuts off the edges of the picture, make it smaller until you see all four corners of the frame.
 385	Reset
 386	Save
+387	With TEE's HDMI mod (CFW), videos play in real 4K at 24 Hz, or 1440p at 50 or 30 Hz, when their frame rate fits. Menus stay in 1080p.
+388	Settings > General > Display area makes the picture smaller if your TV cuts off its edges.

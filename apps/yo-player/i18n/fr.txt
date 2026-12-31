@@ -393,3 +393,5 @@
 384	Si ta TV coupe les bords de l'image, réduis-la jusqu'à voir les quatre coins du cadre.
 385	Réinitialiser
 386	Enregistrer
+387	Avec le mod HDMI de TEE (CFW), les vidéos passent en vraie 4K à 24 Hz, ou en 1440p à 50 ou 30 Hz, si leurs i/s correspondent. Les menus restent en 1080p.
+388	Paramètres > Général > Zone visible : réduit l'image si ta télé coupe les bords.

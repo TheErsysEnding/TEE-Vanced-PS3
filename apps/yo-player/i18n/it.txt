@@ -393,3 +393,5 @@
 384	Se la TV taglia i bordi dell'immagine, rimpiccioliscila finché vedi tutti e quattro gli angoli della cornice.
 385	Ripristina
 386	Salva
+387	Con la mod HDMI di TEE (CFW) i video vanno in vero 4K a 24 Hz, o in 1440p a 50 o 30 Hz, se i loro fps corrispondono. I menu restano in 1080p.
+388	Impostazioni > Generale > Area visibile: riduce l'immagine se la TV taglia i bordi.

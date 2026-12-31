@@ -393,3 +393,5 @@
 384	Snijdt je tv de randen van het beeld af, maak het dan kleiner tot je alle vier de hoeken van het kader ziet.
 385	Herstellen
 386	Opslaan
+387	Met TEE's HDMI-mod (CFW) spelen video's in echt 4K op 24 Hz, of in 1440p op 50 of 30 Hz, als hun fps past. De menu's blijven in 1080p.
+388	Instellingen > Algemeen > Beeldgebied: maakt het beeld kleiner als je tv de randen afsnijdt.

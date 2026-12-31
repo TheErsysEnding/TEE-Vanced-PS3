@@ -393,3 +393,5 @@
 384	Jika TV memotong tepi gambar, perkecil sampai kamu melihat keempat sudut bingkai.
 385	Atur ulang
 386	Simpan
+387	Dengan mod HDMI dari TEE (CFW), video tampil dalam 4K asli pada 24 Hz, atau 1440p pada 50 atau 30 Hz, jika fps-nya cocok. Menu tetap 1080p.
+388	Pengaturan > Umum > Area layar: memperkecil gambar jika TV memotong tepinya.
