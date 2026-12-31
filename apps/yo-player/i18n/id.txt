@@ -389,3 +389,9 @@
 380	Unduhan: R3 menampilkan format yang ditawarkan YouTube untuk video - resolusi, fps, codec, dan ukuran - lalu mengunduh yang kamu pilih.
 381	Diperbaiki: video VP9 (1440p, 4K) berhenti sekitar satu detik sebelum selesai dengan lingkaran pemuatan.
 382	Untuk XMB kini juga 720p, dan hanya suara sebagai M4A untuk kolom Musik (AAC dari YouTube, tanpa diubah).
+383	Area layar
+384	Jika TV memotong tepi gambar, perkecil sampai kamu melihat keempat sudut bingkai.
+385	Atur ulang
+386	Simpan
+387	Dengan mod HDMI dari TEE (CFW), video tampil dalam 4K asli pada 24 Hz, atau 1440p pada 50 atau 30 Hz, jika fps-nya cocok. Menu tetap 1080p.
+388	Pengaturan > Umum > Area layar: memperkecil gambar jika TV memotong tepinya.

@@ -9,17 +9,39 @@ hardware. A fork of **[mohasi's Yo! Player](https://github.com/mohasi/ps3-dev)**
 (Apache-2.0) — see [NOTICE](NOTICE); the application and its libraries are his
 work. The H.264 decoder it plays most videos with, and the VP9 decoder that plays 1440p and 4K, are TEE's own (below).
 
-**Status: V4.0.3.** Every version up to v3.0.3 was installed and used on a real
+**Status: V4.0.4.** Every version up to v3.0.3 was installed and used on a real
 console before being called done. V4's playback, its downloads to the XMB and its
 new design were played on TEE's console through 37 test builds (V3.1.1 Test 3 to
 Test 39) before the tag, and the release package itself there: its language question
 and welcome page in German, and 1440p60. V4.0.2's age-restricted videos and its fix
 for videos that stopped after a minute were tried by users on their own consoles,
-V4.0.3 by TEE on his; see [CHANGELOG.md](CHANGELOG.md) for what was tried where.
+V4.0.3 and V4.0.4's 4K and 1440p output by TEE on his; see [CHANGELOG.md](CHANGELOG.md)
+for what was tried where.
 
 ---
 
 ## What this fork adds
+
+**V4.0.4: real 4K and 1440p on the TV, with TEE's HDMI mod.** Until now a 4K or 1440p
+video was scaled to 1080p for the screen. With
+[TEE's HDMI mod](https://github.com/TheErsysEnding/ps3-real-4k-1440p) (CFW only:
+Evilnat 4.93) the picture leaves the PS3 in the mod's own mode. Switch the mode on in
+the mod's patcher and start TEE Vanced; a video whose frame rate fits changes the
+screen over by itself, and the menus come back in 1080p60 after it:
+
+| Mode in the patcher | Videos shown in it |
+|---|---|
+| 4K at 24 Hz | 24 fps |
+| 1440p at 50 Hz | 25 and 50 fps |
+| 1440p at 30 Hz | 30 fps |
+
+Auto takes the 4K or 1440p stream there by itself, and R3 shows what the screen gets.
+Everything else - 60 fps videos, Shorts, consoles without the mod - stays in 1080p60.
+`hdmi-mod=off` in `settings.txt` leaves the mod alone. TEE Vanced only looks whether
+the mod is there; it does not bring it along.
+
+**V4.0.4: a smaller picture for TVs that cut off the edges.** Settings > General >
+Display area, 80 to 100 %, with a frame on the screen to set it by.
 
 **V4.0.3: downloads in the video's own formats.** R3 lists the formats YouTube
 offers for a video - size, frame rate, codec and file size, 24 to 60 fps and unusual
@@ -82,7 +104,7 @@ In the player (this repository):
 the PS3 decodes. The TEE VP9 decoder - TEE's own, on all six SPEs - plays it at 60
 frames a second, scaled to 1080p by the RSX, and the TEE Opus building block
 plays its Opus sound on the PPU. Pick 1440p in START > Quality; Auto stays on
-1080p60 H.264. Only for a key frame above 600 KB, or above 45 Mbit/s in the next 10
+1080p60 H.264 (except in the HDMI mod's modes, above). Only for a key frame above 600 KB, or above 45 Mbit/s in the next 10
 seconds, does a 1440p60 video go to YouTube's 1080p60 VP9 stream for some seconds -
 on its own, at a key frame - and back below 38, so the picture keeps its 60 frames
 a second; 1440p30 keeps key frames up to 2 MB in 1440p.

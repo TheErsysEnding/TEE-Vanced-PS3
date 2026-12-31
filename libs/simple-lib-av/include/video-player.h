@@ -134,8 +134,14 @@ typedef struct {
    uint32_t (*nextFlipId)(void);   // the number the flip of the frame being drawn will have (flips queued + 1)
    uint32_t (*flipsDone)(void);    // flips the screen has shown so far
    uint32_t (*vblanksMissed)(void);   // vertical blanks the screen showed a frame again for (by the flips' times)
+   // (TEE Vanced V4.0.4 Test 2) the screen's rate as the mode in use has it, in mHz (59940, 23995, 50000), 0 not known. May
+   // be NULL: then the console is asked, which knows nothing of a mode TEE's HDMI mod put behind one of its resolutions
+   int      (*refreshMilliHz)(void);
 } VideoDisplayHooks;
 void setVideoDisplayHooks(const VideoDisplayHooks *hooks);
+// (TEE Vanced V4.0.4 Test 2) after a change of video mode: the player goes by the screen's new rate (display sync: one or
+// two vertical blanks a picture, or by the clock). Nothing when the rate is the one it has. UI thread
+void updateVideoDisplayRate(VideoPlayer *player);
 // settings.txt display-sync=flips|wall: display sync advances the picture by one per present plus the vertical blanks the
 // screen showed the last frame again for (1, the default), or by the wall time between two presents, rounded (0: V3.1.0
 // Test 2 - a present that ran late but still made its vblank counted 2 and the next one 0: a dropped and a repeated

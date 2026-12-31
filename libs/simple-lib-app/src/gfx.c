@@ -89,9 +89,28 @@ static int       targetH = 0;
 static int       surfaceW = 0;
 static int       surfaceH = 0;
 static int       targetIsDisplay = 0;   // drawing to the screen buffer (vs an offscreen target)
+static int       displayAreaPercent = 100;   // (TEE Vanced V4.0.4) setGfxDisplayArea: the screen's share the canvas takes
 static uint32_t  framePitch = 0;
 static uint32_t  frameOffset[FRAME_COUNT];
 static uint32_t  backBuffer = 0;
+// (TEE Vanced V4.0.4 Test 2) the display buffers in use: initGfx's, or a bigger set (setGfxOutput). A set has its own numbers
+// for libgcm - display buffers and tiled regions 0 - 2 and 3 - 5 -, so changing over registers nothing anew
+typedef struct {
+   int      resolutionId, aspect, width, height, milliHz;
+   uint32_t pitch, vblankUs;
+   uint32_t firstId;                 // its first display buffer's (and tiled region's) number
+   uint32_t count;                   // how many buffers it has
+   uint32_t offset[FRAME_COUNT];
+} OutputSet;
+static OutputSet baseSet, bigSet;
+static void     *bigBuffers[FRAME_COUNT];   // the bigger set's memory, NULL: there is none
+static int       bigInUse;                  // the bigger set is the one drawn to
+static int       bigRetiring;               // it is not any more: its memory goes once bigRetireFlip has been shown
+static uint32_t  bigRetireFlip;
+static uint32_t  bufferCount = FRAME_COUNT; // the set in use: how many buffers ...
+static uint32_t  firstBufferId = 0;         // ... and the number of the first
+static int       screenMilliHz = 0;         // ... and the screen's rate with it, 0: not known
+static GfxVsync  vsyncInUse = GFX_VSYNC_ON;
 
 static uint8_t  *vramBase = 0;
 static size_t    vramSize = 0;
@@ -279,8 +298,11 @@ static void onGfxFlip(const uint32_t head)
    uint64_t now = sys_time_get_system_time();
    if (lastFlipUs) {
       uint64_t gap = now - lastFlipUs;
-      if (gap > 25000) flipGaps25++;
-      if (gap > 41700) flipGaps42++;
+      // more than one and a half vertical blanks (25 ms at 59.94 Hz), more than two and a half (41.7 ms): (TEE Vanced
+      // V4.0.4 Test 2) of the mode in use - at 24 Hz every flip is 41.7 ms after the last
+      uint32_t vblankUs = screenVblankUs ? screenVblankUs : 16683;
+      if (gap * 2 > (uint64_t)vblankUs * 3) flipGaps25++;
+      if (gap * 2 > (uint64_t)vblankUs * 5) flipGaps42++;
       if (gap > flipMaxGapUs) flipMaxGapUs = (uint32_t)(gap > 0xFFFFFFFFull ? 0xFFFFFFFFull : gap);
    }
    lastFlipUs = now;
@@ -496,7 +518,13 @@ static void writeSurfaceState(uint32_t offset, uint32_t pitch, int w, int h)
 
    cellGcmSetSurface(CTX, &sf);
 
-   float scale[4]  = { w * 0.5f,  h * -0.5f, 0.5f, 0.0f };
+   // (TEE Vanced V4.0.4) on the screen buffer the canvas takes the display area's share of it, round the middle: the
+   // viewport's scale shrinks every vertex alike (clip space stays -1..1), the offset keeps the middle where it was.
+   // The scissor stays the whole surface, so clearGfx still clears the border round it. Offscreen targets: 1:1 as ever.
+   float area = 1.0f;
+   for (int i = 0; i < FRAME_COUNT; i++)
+      if (offset == frameOffset[i] && displayAreaPercent < 100) area = (float)displayAreaPercent / 100.0f;
+   float scale[4]  = { w * 0.5f * area,  h * -0.5f * area, 0.5f, 0.0f };
    float offs[4]   = { w * 0.5f,  h *  0.5f, 0.5f, 0.0f };
    cellGcmSetViewport(CTX, 0, 0, w, h, 0.0f, 1.0f, scale, offs);
    cellGcmSetScissor(CTX, 0, 0, w, h);
@@ -831,12 +859,12 @@ static void endGfxFrameShared(void)
          cellGcmResetFlipStatus();   // (never while a flip may happen: none is pending now)
          if (gfxBurstBegin()) {
             uint32_t *before = CTX->current;
-            int32_t rc = cellGcmSetFlip(CTX, (uint8_t)backBuffer);
+            int32_t rc = cellGcmSetFlip(CTX, (uint8_t)(firstBufferId + backBuffer));
             uint32_t bytes = (uint32_t)((uint8_t *)CTX->current - (uint8_t *)before);
             if (gfxBurstEnd(0) && rc == CELL_OK && bytes) {
                flipsSubmitted++;
                flipQueuedUs = gfxNowUs();
-               backBuffer = (backBuffer + 1) % FRAME_COUNT;
+               backBuffer = (backBuffer + 1) % bufferCount;
                if (!flipBurstBytes) flipBurstBytes = bytes;
                flipped = 1;
             }
@@ -1020,6 +1048,21 @@ int initGfx(GfxVsync vsync)
    uint16_t rates = videoState.displayMode.refreshRates;   // one vblank of the screen, for the distance between flips
    screenVblankUs = (rates & CELL_VIDEO_OUT_REFRESH_RATE_59_94HZ) ? 16683 : (rates & CELL_VIDEO_OUT_REFRESH_RATE_60HZ) ? 16667
                   : (rates & CELL_VIDEO_OUT_REFRESH_RATE_50HZ) ? 20000 : (rates & CELL_VIDEO_OUT_REFRESH_RATE_30HZ) ? 33333 : 0;
+   screenMilliHz = (rates & CELL_VIDEO_OUT_REFRESH_RATE_59_94HZ) ? 59940 : (rates & CELL_VIDEO_OUT_REFRESH_RATE_60HZ) ? 60000
+                 : (rates & CELL_VIDEO_OUT_REFRESH_RATE_50HZ) ? 50000 : (rates & CELL_VIDEO_OUT_REFRESH_RATE_30HZ) ? 30000 : 0;
+   // (TEE Vanced V4.0.4 Test 2) the mode found here is the one setGfxOutput(NULL) goes back to
+   memset(&baseSet, 0, sizeof baseSet);
+   baseSet.resolutionId = videoState.displayMode.resolutionId;
+   baseSet.width = screenW;
+   baseSet.height = screenH;
+   baseSet.milliHz = screenMilliHz;
+   baseSet.vblankUs = screenVblankUs;
+   baseSet.pitch = framePitch;
+   baseSet.count = FRAME_COUNT;
+   for (int i = 0; i < FRAME_COUNT; ++i) baseSet.offset[i] = frameOffset[i];
+   bufferCount = FRAME_COUNT;
+   firstBufferId = 0;
+   bigInUse = bigRetiring = 0;
    // (V3.1.0 Test 4) the flips wake the shared mode's wait for them (gfxPreviousFlipDone)
    if (!flipSemaOk) {
       sys_semaphore_attribute_t semaAttr;
@@ -1126,8 +1169,149 @@ void termGfx(void)
    }
    blockListHead = NULL;
    vramAllocated = 0;
+   for (int i = 0; i < FRAME_COUNT; ++i) bigBuffers[i] = NULL;   // (TEE Vanced V4.0.4 Test 2) it went with the list
+   bigInUse = bigRetiring = 0;
 
    initialized = 0;
+}
+
+// ============================================================================
+// (TEE Vanced V4.0.4 Test 2) another video mode while the app runs (gfx.h setGfxOutput)
+// ============================================================================
+
+int getGfxOutputWidth(void)    { return screenW; }
+int getGfxOutputHeight(void)   { return screenH; }
+int getGfxRefreshMilliHz(void) { return screenMilliHz; }
+int getGfxFlipsPending(void)   { return (int)(flipsSubmitted - flipsCompleted); }
+
+// the bigger set's buffers and tiled regions given back: nothing draws to them and the screen has left them
+static void freeBigSet(void)
+{
+   for (int i = 0; i < FRAME_COUNT; ++i) {
+      if (!bigBuffers[i]) continue;
+      cellGcmUnbindTile((uint8_t)(FRAME_COUNT + i));
+      freeVram(bigBuffers[i]);
+      bigBuffers[i] = NULL;
+   }
+   bigRetiring = 0;
+}
+
+// draws go to this set from the next frame on
+static void useOutputSet(const OutputSet *set)
+{
+   screenW       = set->width;
+   screenH       = set->height;
+   framePitch    = set->pitch;
+   bufferCount   = set->count;
+   firstBufferId = set->firstId;
+   // (a set of two names its first buffer again in the third place: writeSurfaceState looks a display buffer up in all)
+   for (int i = 0; i < FRAME_COUNT; ++i) frameOffset[i] = set->offset[i < (int)set->count ? i : 0];
+   backBuffer     = 0;
+   screenMilliHz  = set->milliHz;
+   screenVblankUs = set->vblankUs;
+   lastFlipUs     = 0;       // the time the change takes is no gap between two flips
+   lastFlipTimeUs = 0;
+   lastFlipVblank = 0;
+}
+
+static int askForMode(const OutputSet *set)
+{
+   CellVideoOutConfiguration cfg;
+   memset(&cfg, 0, sizeof(cfg));
+   cfg.resolutionId = (uint8_t)set->resolutionId;
+   cfg.format       = CELL_VIDEO_OUT_BUFFER_COLOR_FORMAT_X8R8G8B8;
+   cfg.aspect       = (uint8_t)set->aspect;
+   cfg.pitch        = set->pitch;
+   int ret = cellVideoOutConfigure(CELL_VIDEO_OUT_PRIMARY, &cfg, 0, 0);
+   if (ret < 0) logError("[gfx] cellVideoOutConfigure(resolution %d, pitch %u): 0x%08x\n", set->resolutionId, set->pitch, ret);
+   return ret < 0 ? -1 : 0;
+}
+
+// the bigger set's buffers, in tiled memory as initGfx's: 0, or -1 with nothing left behind
+static int makeBigSet(const GfxOutput *output)
+{
+   freeBigSet();
+   memset(&bigSet, 0, sizeof bigSet);
+   bigSet.aspect   = CELL_VIDEO_OUT_ASPECT_16_9;
+   bigSet.width    = output->width;
+   bigSet.height   = output->height;
+   bigSet.milliHz  = output->milliHz;
+   bigSet.vblankUs = (uint32_t)((1000000000ull + (uint64_t)output->milliHz / 2) / (uint64_t)output->milliHz);
+   bigSet.firstId  = FRAME_COUNT;
+   bigSet.count    = output->milliHz <= 30500 ? 2 : FRAME_COUNT;
+   // 3840 pixels are 15360 bytes, which is no width of tiled memory: the next one is 16384
+   bigSet.pitch    = cellGcmGetTiledPitchSize((uint32_t)output->width * BYTES_PER_PIXEL);
+   uint32_t size = bigSet.pitch * cellGcmAlign(CELL_GCM_ZCULL_ALIGN_HEIGHT, output->height);
+   size = cellGcmAlign(CELL_GCM_TILE_ALIGN_SIZE, size);   // a tiled region ends on 64 KB as it begins
+   if (!bigSet.pitch) return -1;
+   for (uint32_t i = 0; i < bigSet.count; ++i) {
+      bigBuffers[i] = allocateVram(size, CELL_GCM_TILE_ALIGN_OFFSET);
+      if (!bigBuffers[i]) {
+         logError("[gfx] no VRAM for %u display buffers of %d x %d (%u KB each, %zu KB free, %zu KB in one piece)\n", bigSet.count,
+                  output->width, output->height, size / 1024, getFreeVram() / 1024, getLargestFreeBlock() / 1024);
+         freeBigSet();
+         return -1;
+      }
+      uint8_t id = (uint8_t)(FRAME_COUNT + i);
+      int ret = cellGcmAddressToOffset(bigBuffers[i], &bigSet.offset[i]);
+      if (ret == CELL_OK) {
+         // (without its tiled region a buffer works too, only slower)
+         int tiled = cellGcmSetTileInfo(id, CELL_GCM_LOCATION_LOCAL, bigSet.offset[i], size, bigSet.pitch, CELL_GCM_COMPMODE_DISABLED, 0, 0);
+         if (tiled == CELL_OK) tiled = cellGcmBindTile(id);
+         if (tiled != CELL_OK) logWarn("[gfx] tiled region %u: 0x%08x\n", id, tiled);
+         ret = cellGcmSetDisplayBuffer(id, bigSet.offset[i], bigSet.pitch, (uint32_t)output->width, (uint32_t)output->height);
+      }
+      if (ret != CELL_OK) {
+         logError("[gfx] display buffer %u of %d x %d: 0x%08x\n", id, output->width, output->height, ret);
+         freeBigSet();
+         return -1;
+      }
+   }
+   return 0;
+}
+
+int setGfxOutput(const GfxOutput *output)
+{
+   if (!initialized || gfxShareActive) return -1;
+   if (!output && !bigInUse) return 0;
+   // the frames queued are on the screen within a vertical blank or two. A flip that hangs - the mode asked for last did not
+   // come - keeps nobody from asking for another, but then the RSX is not waited for: it waits for that flip in its stream
+   for (int waited = 0; waited < 1000 && getGfxFlipsPending() > 0; waited++) sys_timer_usleep(1000);
+   if (getGfxFlipsPending() == 0) finishGfx();
+   else {
+      logWarn("[gfx] output: %d flip(s) have not happened within a second\n", getGfxFlipsPending());
+      if (!bigInUse) return -1;
+   }
+
+   if (!output) {
+      if (askForMode(&baseSet) != 0) return -1;
+      useOutputSet(&baseSet);
+      setGfxVsync(vsyncInUse);
+      bigInUse = 0;
+      bigRetiring = 1;
+      bigRetireFlip = flipsSubmitted + 2;   // two frames of the old set on the screen first
+      logInfo("[gfx] output: back to %d x %d\n", screenW, screenH);
+      return 0;
+   }
+
+   if (output->width <= 0 || output->height <= 0 || output->width > MAX_TEX_DIM || output->height > MAX_TEX_DIM ||
+       output->milliHz <= 0) return -1;
+   int again = bigInUse && bigSet.width == output->width && bigSet.height == output->height;
+   if (!again) {
+      if (bigInUse) return -1;   // (one bigger mode to another: back to initGfx's first)
+      if (makeBigSet(output) != 0) return -1;
+   }
+   bigSet.resolutionId = output->resolutionId;
+   if (askForMode(&bigSet) != 0) {
+      if (!again) freeBigSet();
+      return -1;
+   }
+   useOutputSet(&bigSet);
+   setGfxVsync(vsyncInUse);
+   bigInUse = 1;
+   logInfo("[gfx] output: %d x %d at %d mHz asked for through resolution %d, %u buffers of pitch %u, %zu KB of VRAM free\n",
+           screenW, screenH, screenMilliHz, output->resolutionId, bufferCount, framePitch, getFreeVram() / 1024);
+   return 0;
 }
 
 void beginGfxFrame(void)
@@ -1139,6 +1323,7 @@ void beginGfxFrame(void)
       parkRetried = 0;
    }
    freeRetiredTextures();   // the frame that named them has been shown
+   if (bigRetiring && (int32_t)(flipsCompleted - bigRetireFlip) >= 0) freeBigSet();   // (TEE Vanced V4.0.4 Test 2)
    setRenderTarget();   // binds the display buffer + sets viewport/scissor to the screen
 
    if (!gfxShareActive) {   // (V3.1.0 Test 4) shared: emitTargetState sets these, in the frame's first burst
@@ -1426,7 +1611,8 @@ void drawGfxTexture(int x, int y, int w, int h, GfxTexture tex, float u0, float 
    // nearest is crisp only at 1:1. on a sub-1080p screen every draw is shrunk from the virtual
    // canvas, so force smooth filtering there or text and sprites go blocky. offscreen targets
    // stay 1:1 (their logical size is their real size) and keep the caller's choice.
-   if (filter == GFX_FILTER_NEAREST && targetIsDisplay && screenW != VIRTUAL_W)
+   // (TEE Vanced V4.0.4) likewise on a display area below 100 %: the canvas is shrunk then too
+   if (filter == GFX_FILTER_NEAREST && targetIsDisplay && (screenW != VIRTUAL_W || displayAreaPercent < 100))
       filter = GFX_FILTER_LINEAR;
 
    // flush if texture or filter mode changes
@@ -1585,6 +1771,7 @@ void drawGfxYuvPlanes(int x, int y, int w, int h, const GfxYuvPlanes *p)
 
 void setGfxVsync(GfxVsync vsync)
 {
+   vsyncInUse = vsync;
    cellGcmSetFlipMode(vsync == GFX_VSYNC_ON ? CELL_GCM_DISPLAY_VSYNC : CELL_GCM_DISPLAY_HSYNC);
 }
 
@@ -1598,20 +1785,23 @@ void endGfxFrame(void)
 
    // queue this frame's flip without blocking the CPU on it. cellGcmSetWaitFlip is a gpu-side barrier:
    // the RSX won't draw into a buffer still on screen, so no tearing beyond what vsync-off already implies.
-   if (cellGcmSetFlip(CTX, backBuffer) != CELL_OK) return;
+   if (cellGcmSetFlip(CTX, (uint8_t)(firstBufferId + backBuffer)) != CELL_OK) return;
    cellGcmFlush(CTX);
    cellGcmSetWaitFlip(CTX);
    flipsSubmitted++;
 
-   backBuffer = (backBuffer + 1) % FRAME_COUNT;
+   backBuffer = (backBuffer + 1) % bufferCount;
 
    // stall only when the pipeline is full - one buffer on screen plus FRAME_COUNT-2 flips already queued.
    // with three buffers the CPU may run one flip ahead, so a slow GPU frame overlaps the next frame's work
    // instead of stalling us. the timeout is a safety net: a missed flip callback falls back to a brief wait
    // rather than a hard-lock.
+   // (TEE Vanced V4.0.4 Test 2) a set of two buffers (up to 30 Hz) queues none ahead; the guard is three vertical blanks where
+   // those are longer than 50 ms
    uint64_t startUs = sys_time_get_system_time();
-   while ((uint32_t)(flipsSubmitted - flipsCompleted) >= FRAME_COUNT - 1) {
-      if (sys_time_get_system_time() - startUs > 50000) break;   // 50ms guard, never a hard-lock
+   uint64_t guardUs = (uint64_t)screenVblankUs * 3 > 50000 ? (uint64_t)screenVblankUs * 3 : 50000;
+   while ((uint32_t)(flipsSubmitted - flipsCompleted) >= bufferCount - 1) {
+      if (sys_time_get_system_time() - startUs > guardUs) break;   // 50ms guard, never a hard-lock
       sys_timer_usleep(200);
    }
    lastFlipWaitUs = sys_time_get_system_time() - startUs;
@@ -1634,6 +1824,16 @@ void finishGfx(void)
 // virtual canvas size, not the TV's real resolution -- all layout happens in this space
 int getGfxScreenWidth(void)  { return VIRTUAL_W; }
 int getGfxScreenHeight(void) { return VIRTUAL_H; }
+
+// (TEE Vanced V4.0.4) the next frame's setRenderTarget (and, shared, its emitTargetState) writes the viewport with it
+void setGfxDisplayArea(int percent)
+{
+   if (percent < 80) percent = 80;
+   if (percent > 100) percent = 100;
+   displayAreaPercent = percent;
+}
+
+int getGfxDisplayArea(void) { return displayAreaPercent; }
 
 int getGfxCoreClockMhz(void)
 {
@@ -1770,7 +1970,7 @@ const void *getGfxDisplayBuffer(int *w, int *h, int *pitch)
 {
    if (!initialized) return (const void *)0;
    finishGfx();   // ensure the RSX has finished the frame that produced the front buffer
-   uint32_t front = (backBuffer + FRAME_COUNT - 1) % FRAME_COUNT;   // the buffer flipped last
+   uint32_t front = (backBuffer + bufferCount - 1) % bufferCount;   // the buffer flipped last
    if (w)     *w = screenW;
    if (h)     *h = screenH;
    if (pitch) *pitch = (int)framePitch;

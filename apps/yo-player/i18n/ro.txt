@@ -389,3 +389,9 @@
 380	Descărcări: R3 arată formatele pe care YouTube le oferă pentru videoclip - rezoluție, fps, codec și mărime - și îl descarcă pe cel ales.
 381	Remediat: videoclipurile VP9 (1440p, 4K) se opreau cu aproximativ o secundă înainte de final, cu cercul de încărcare.
 382	Pentru XMB acum și 720p, plus doar sunetul ca M4A pentru coloana Muzică (AAC-ul de la YouTube, neschimbat).
+383	Zona vizibilă
+384	Dacă televizorul taie marginile imaginii, micșoreaz-o până vezi toate cele patru colțuri ale cadrului.
+385	Resetează
+386	Salvează
+387	Cu modul HDMI al lui TEE (CFW), videoclipurile rulează în 4K real la 24 Hz sau în 1440p la 50 ori 30 Hz, dacă fps-ul lor se potrivește. Meniurile rămân în 1080p.
+388	Setări > General > Zona vizibilă: micșorează imaginea dacă televizorul taie marginile.

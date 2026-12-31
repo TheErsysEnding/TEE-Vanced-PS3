@@ -17,6 +17,8 @@
 #include "downloads.h"       // LOCAL_INPUT_PREFIX: a download plays from disk
 
 #include "gfx.h"
+#include "hires-output.h"       // (V4.0.4 Test 2) a video in 4K at 24 Hz or 1440p at 50 / 30 Hz, with TEE's HDMI mod
+#include "app.h"                // appExitRequested: no way back to 1080p60 when the app ends anyway
 #include "theme.h"              // every colour, the letterbox's included
 #include "pad.h"
 #include "font.h"
@@ -373,6 +375,12 @@ static struct {
    int              controlsHidden;       // O put the controls away (even while paused) until the next activity
 
    int              vidItag, vidW, vidH, vidFps, audItag;   // picked formats (worker sets, UI reads)
+   // (V4.0.4 Test 2) TEE's HDMI mod (hires-output.h): the mode it has ready, whether this video plays in it, and - set last
+   // by whoever decides, the worker or a change of quality - that the UI thread has to see to it (updatePlay)
+   int              hiresOffered;
+   HiresMode        hiresMode;
+   int              hiresWanted;
+   volatile int     hiresDue;
    int              isLive;           // a live stream: no duration, no resume/save; a rewind only with its DVR
 
    // a live stream's segment line (see LIVE_SEGMENT_SEC_DEFAULT): the worker sets the stream's part, the UI the
@@ -478,7 +486,8 @@ static struct {
    LegendPlace      legendPlace;
 } state;
 
-#define STAT_LINES 6   // video, frame rate and decoder, audio, time, (V3.1.1 Test 4) the network - and how to put it away
+#define STAT_LINES 7   // video, frame rate and decoder, audio, time, (V3.1.1 Test 4) the network, (V4.0.4 Test 2) the
+                       // screen - and how to put it away
 // R3's stats panel: in body text, on a panel under the title block and clear of the volume plate below it
 #define STATS_TEXT_SIZE    UI_BODY_SIZE
 #define STATS_TEXT_WEIGHT  UI_BODY_WEIGHT
@@ -682,6 +691,28 @@ static VideoPlayer *createPlayerFor(const StreamFormat *video, const StreamForma
    return openPlayer(openVideo, openAudio);   // (Test 14) a live descriptor pairs with nothing
 }
 
+// ---- (V4.0.4 Test 2) TEE's HDMI mod: which videos play in its mode ----
+
+static int hiresKept;   // autoplay goes on to the next video: the mode stays until that one is known (advanceAutoplay)
+
+// the mode's rate shows every picture of such a video for one or two vertical blanks. Not a picture standing up (Shorts go
+// by in seconds, and the TV would be black between any two)
+static int hiresTakes(int width, int height, int fps)
+{
+   return state.hiresOffered && width >= height && isHiresFit(&state.hiresMode, fps);
+}
+
+// worker or UI thread: what is to play is known, the UI thread sees to the screen (updatePlay)
+static void decideHires(int width, int height, int fps)
+{
+   state.hiresWanted = hiresTakes(width, height, fps);
+   if (state.hiresOffered)
+      logInfo("[hires] a video of %d x %d at %d fps %s %d x %d at %d mHz\n", width, height, fps,
+              state.hiresWanted ? "plays in" : "is not for", state.hiresMode.width, state.hiresMode.height, state.hiresMode.milliHz);
+   __sync_synchronize();
+   state.hiresDue = 1;
+}
+
 static void worker(uint64_t arg)
 {
    (void)arg;
@@ -748,8 +779,17 @@ static void worker(uint64_t arg)
          logInfo("[net] Auto starts at most at %dp: the connection was too slow for more earlier\n", cap);
       }
       video = pickVideoForPlayback(info, teeUsable, cap);   // (V3.1.0 Test 3)
+      // (V4.0.4 Test 2) a big HDMI mode is ready and the video's frame rate fits it: Auto plays up to the mode's own size -
+      // 2160p in 4K, 1440p in 1440p -, VP9 and all, which it leaves to the viewer on a 1080p screen
+      state.hiresOffered = probeHires(&state.hiresMode);
+      if (state.hiresOffered && !cap && video && !video->isLiveSegmented) {
+         const StreamFormat *big = pickVideoForPlayback(info, teeUsable, state.hiresMode.height);
+         if (big && hiresTakes(big->width, big->height, big->fps)) video = big;
+      }
    }
    if (!video) { fail(tr("no playable mp4 video")); goto done; }
+   if (!state.hiresOffered) state.hiresOffered = probeHires(&state.hiresMode);   // (a download)
+   decideHires(video->width, video->height, video->fps);   // the UI thread changes over while the streams open
 
    // a live stream's segment line: the edge the resolve just saw (every format has the same numbers), the
    // segment length, and how far the rewind reaches when the streamer left it on. A stream that has ended plays
@@ -975,6 +1015,7 @@ static int advanceAutoplay(void)
 
    const SearchResult *next = &playQueue[++playQueueIndex];
    markWatchedItem(next);   // the full entry, so History and "Continue watching" can list it later
+   hiresKept = 1;           // (V4.0.4 Test 2) the TV's picture stays in the mode it is in until the next video is known
    popScreen();             // terminates this screen (saving the finished video's position)
    beginPlayback(next->videoId);   // ...and starts the next one; the queue lives outside the screen state
    return 1;
@@ -1890,9 +1931,13 @@ static void qualityName(char *out, int cap, int height, int fps)
 
 // (V3.0.0) the row Auto plays: the best quality that is not VP9 - 1440p VP9 plays only when picked (no sound with
 // all 6 SPEs on the picture)
+// (V4.0.4 Test 2) in a big HDMI mode: the best up to the mode's size, VP9 too (the worker's rule)
 static int autoQualityIndex(void)
 {
-   for (int i = 0; i < state.qualityCount; i++) if (!state.qualities[i].isVp9) return i;
+   for (int i = 0; i < state.qualityCount; i++) {
+      const QualityChoice *q = &state.qualities[i];
+      if (!q->isVp9 || (!state.isLive && q->height <= state.hiresMode.height && hiresTakes(q->width, q->height, q->fps))) return i;
+   }
    return 0;
 }
 
@@ -1960,6 +2005,7 @@ static void setPlayingQuality(int index)
    state.videoIsVp9 = quality->isVp9;
    state.vidItag = quality->itag; state.vidW = quality->width; state.vidH = quality->height; state.vidFps = quality->fps;
    state.qualityPick = index;
+   decideHires(quality->width, quality->height, quality->fps);   // (V4.0.4 Test 2) 60 -> 30 fps may fit a mode, or no more
    setQualityChip();
 }
 
@@ -2358,9 +2404,11 @@ static int higherQualityIndex(void)
 {
    if (state.qualityPick < 0) return -1;
    const QualityChoice *now = &state.qualities[state.qualityPick];
-   for (int i = state.qualityPick - 1; i >= autoQualityIndex(); i--) {
+   int top = autoQualityIndex();
+   for (int i = state.qualityPick - 1; i >= top; i--) {
       const QualityChoice *q = &state.qualities[i];
-      if (!q->isVp9 && (q->height > now->height || (q->height == now->height && q->fps > now->fps))) return i;
+      if ((!q->isVp9 || i == top) &&   // (V4.0.4 Test 2) Auto's own may be VP9, in a big HDMI mode
+          (q->height > now->height || (q->height == now->height && q->fps > now->fps))) return i;
    }
    return -1;
 }
@@ -2400,6 +2448,8 @@ static void netSwitchQuality(int index, const HttpStreamHealth *health, const ch
 // answered for 2000 ms (0 pictures done)", flushed, again, the screen on "Loading..." for good - and TEE's console
 // stopped it the same way on WLAN.
 #define NET_START_US (8ull * 1000000ull)
+
+static void freeCopySurfaces(void);   // below
 
 static void updateNetwork(void)
 {
@@ -2515,6 +2565,18 @@ static void updateNetwork(void)
 
 static void updatePlay(void)
 {
+   // (V4.0.4 Test 2) what is to play is known and the worker opens its streams: the screen changes over meanwhile - to the
+   // HDMI mod's mode, or back from it where autoplay came along with a video that does not fit. The surfaces for the
+   // picture's copies have the old screen's size: made anew
+   if (state.hiresDue) {
+      state.hiresDue = 0;
+      __sync_synchronize();
+      int before = getGfxOutputWidth();
+      if (state.hiresWanted) enterHires(&state.hiresMode);
+      else leaveHires();
+      if (getGfxOutputWidth() != before && !state.player) { finishGfx(); freeCopySurfaces(); }
+   }
+   updateHires();
    // (V3.0.4) a VP9 stream whose decoder stopped for good goes on in 1080p60 H.264 (fallBackFromVp9) - before the
    // autoplay below takes the stopped player for a finished video
    if (state.stage == STAGE_PLAYING && state.player && state.videoIsVp9 && !state.threadActive &&
@@ -2566,13 +2628,15 @@ static void updatePlay(void)
       volumeMeter.repeat.repeats = 0;
    }
 
-   // reap the worker once it's done; adopt the player it built
-   if (state.workerDone && state.threadActive) {
+   // reap the worker once it's done; adopt the player it built. (V4.0.4 Test 2) Not while a TV still looks for the signal of
+   // a big HDMI mode: the video's first second would go by unseen
+   if (state.workerDone && state.threadActive && !isHiresSettling()) {
       joinThread(state.workerTid);
       state.threadActive = 0;
       if (state.pendingPlayer) {
          state.player = state.pendingPlayer;
          state.pendingPlayer = NULL;
+         updateVideoDisplayRate(state.player);   // (V4.0.4 Test 2) it was built while the screen changed over
          state.netBuffering = 0;                // (V3.1.1 Test 4) a new player has not waited for anything yet
          state.netLoadingSinceUs = 0;
          setAudioPcmFeedVolume(feedVolume());   // (V3.1.0 Test 3) none in a bench run with mute=1
@@ -2828,8 +2892,13 @@ static void updateStatLabels(void)
       if (netCapHeight) snprintf(line + n, sizeof line - n, "   Auto %dp", netCapHeight);
    }
    setLabelText(&statLabels[4], line);
+   // (V4.0.4 Test 2) the display buffers and the mode's rate - 1920x1080 at 59.94 Hz, or what TEE's HDMI mod gives
+   int milliHz = getGfxRefreshMilliHz();
+   snprintf(line, sizeof line, "Screen  %dx%d   %d.%d%d Hz%s", getGfxOutputWidth(), getGfxOutputHeight(), milliHz / 1000,
+            milliHz % 1000 / 100, milliHz % 100 / 10, isHiresOn() ? "   HDMI mod" : "");
+   setLabelText(&statLabels[5], line);
    // so a panel opened by a stray R3 says how it goes away again
-   setLabelText(&statLabels[5], tr("Press R3 to hide"));
+   setLabelText(&statLabels[6], tr("Press R3 to hide"));
 }
 
 // the stats panel sits under the title block, so the two never overlap while the controls are up, and
@@ -3445,6 +3514,7 @@ static void drawNetSpinner(void)
 #define COPY_SURFACES_COPY  2
 #define COPY_SURFACES_AHEAD 6   // 8100 KB each at 1080p: 47 MB of the 220 MB of VRAM free while a 4K video plays
 #define COPY_SURFACES_MAX   6
+#define COPY_VRAM_SPARE     (16u * 1024 * 1024)   // (V4.0.4 Test 2) left for labels, the description, the menus' textures
 #define COPY_CHECK_FIRST  3
 #define COPY_CHECK_EVERY  600
 #define COPY_CHECK_POINTS 9
@@ -3560,15 +3630,30 @@ static void copyCheckRun(void)
               copyView.checksFailed);
 }
 
+// (V4.0.4 Test 2) n pixels of the 1920 x 1080 canvas in the screen's own, where those are more (TEE's HDMI mod)
+static int screenPixels(int n)
+{
+   int out = getGfxOutputWidth();
+   return out > state.screenW ? (n * out + state.screenW / 2) / state.screenW : n;
+}
+
 // the surfaces, made at the first copy of the screen's stay for a picture drawn w x h: COPY_SURFACES_AHEAD of them to copy
-// ahead, else COPY_SURFACES_COPY. 0: none - the picture is drawn from its planes
+// ahead, else COPY_SURFACES_COPY. 0: none - the picture is drawn from its planes. (V4.0.4 Test 2) They hold the picture in
+// the screen's pixels: in 4K one of 1920 x 1080 would throw three of four away. There each takes 32 MB, so there are as
+// many as leave COPY_VRAM_SPARE for the rest, from two on
 static int copySurfacesFor(int w, int h, int ahead)
 {
    if (copyView.failed) return 0;
    if (copyView.made) return 1;
+   w = screenPixels(w);
+   h = screenPixels(h);
    int want = ahead ? COPY_SURFACES_AHEAD : COPY_SURFACES_COPY;
+   size_t each = (((size_t)w * 4 + 63) & ~(size_t)63) * (size_t)h, room = getFreeVram();
+   int fit = room > COPY_VRAM_SPARE ? (int)((room - COPY_VRAM_SPARE) / each) : 0;
+   if (want > fit && fit >= 2) want = fit;
    for (int k = 0; k < want; k++) {
       if (createGfxRenderTarget(&copyView.surface[k], w, h) == 0) continue;
+      if (k >= 2) { want = k; break; }   // (the free VRAM lies in pieces: fewer will do)
       for (int j = 0; j < k; j++) freeGfxRenderTarget(&copyView.surface[j]);   // (made just now: nothing reads them)
       copyView.failed = 1;
       logWarn("[play] copy mode: no VRAM for %d %dx%d surfaces - the picture is drawn from the decoder's buffer\n", want, w,
@@ -3691,14 +3776,19 @@ static void drawPlay(void)
          }
          // (V3.1.1 Test 9) copy ahead: the next picture to come into a free surface now - its buffer goes back after this
          // frame's flip, long before it is due
+         // (V4.0.4 Test 2) Up to two where a present is as long as a picture (24 Hz): one would only make up for the one shown,
+         // and the pictures ahead that a big key frame used up would never come back
          if (copyMode == 2) {
-            VideoFrameLayout next;
-            if (getVideoFrameToCopy(state.player, &next)) {
+            int milliHz = getGfxRefreshMilliHz();
+            for (int n = milliHz > 0 && milliHz <= 30500 ? 2 : 1; n > 0; n--) {
+               VideoFrameLayout next;
+               if (!getVideoFrameToCopy(state.player, &next)) break;
                GfxYuvPlanes nextPlanes = { next.y, next.u, next.v, next.pitchY, next.pitchC, next.planeW, next.planeH,
                                            next.planeWC, next.planeHC, next.left, next.top, next.width, next.height,
                                            next.leftC, next.topC };
                int k = copyIntoSurface(state.player, &nextPlanes, next.pts, dw, dh, 1);
-               if (k >= 0) markVideoFrameCopied(state.player, next.pts, k);
+               if (k < 0) break;
+               markVideoFrameCopied(state.player, next.pts, k);
             }
          }
       }
@@ -3802,6 +3892,10 @@ static void termPlay(void)
    freeTextTexture(&descriptionTexture);
    // no closeFont: the fonts are the app's shared ones, and closing one would blank every label on every
    // screen still using it (ui-fonts.h)
+   // (V4.0.4 Test 2) the lists are shown in 1080p60 again - unless autoplay goes on (the next video decides), or the app
+   // ends (the XMB sets its own mode)
+   if (!hiresKept && !appExitRequested) leaveHires();
+   hiresKept = 0;
 }
 
 // (V3.1.0 Test 3) what the bench reads of the screen (bench.h)

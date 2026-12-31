@@ -404,6 +404,7 @@ struct VideoPlayer {
    int      syncPerFrame;       // vblanks per picture when the rates match (1 or 2), 0 = no display sync
    double   syncBaseSpeed;      // the sound's tempo that matches: screen rate / (syncPerFrame x frame rate)
    uint64_t syncVblankUs;       // one vblank of the screen
+   double   syncScreenHz;       // (TEE Vanced V4.0.4 Test 2) the screen's rate all this was worked out for
    int      syncActive;         // frame-locked right now (UI thread, under lock)
    uint64_t syncLastUs;         // when the last present ran
    int      syncVblanks;        // vblanks counted toward the next picture
@@ -1950,6 +1951,9 @@ static int roundUp16(int value) { return (value + 15) & ~15; }
 // the screen's refresh rate as the console drives it, 0 if unknown
 static double screenRefreshHz(void)
 {
+   // (TEE Vanced V4.0.4 Test 2) the app's gfx layer knows the mode it asked for, the big ones of TEE's HDMI mod too
+   int milliHz = haveDisplayHooks && displayHooks.refreshMilliHz ? displayHooks.refreshMilliHz() : 0;
+   if (milliHz > 0) return milliHz == 59940 ? 60000.0 / 1001.0 : (double)milliHz / 1000.0;
    CellVideoOutState state;
    if (cellVideoOutGetState(CELL_VIDEO_OUT_PRIMARY, 0, &state) < 0) return 0.0;
    uint16_t rates = state.displayMode.refreshRates;
@@ -1965,6 +1969,7 @@ static double screenRefreshHz(void)
 static void setUpDisplaySync(VideoPlayer *player)
 {
    double screenHz = screenRefreshHz();
+   player->syncScreenHz = screenHz;
    if (screenHz <= 0.0 || !player->demuxer.frameDurationNs) {
       logInfo("[video-player] display sync off: screen rate %s, frame rate %s\n", screenHz > 0.0 ? "known" : "unknown",
               player->demuxer.frameDurationNs ? "known" : "unknown");
@@ -1984,6 +1989,22 @@ static void setUpDisplaySync(VideoPlayer *player)
    else
       logInfo("[video-player] display sync off: screen %d mHz, video %d mHz\n", (int)(screenHz * 1000.0 + 0.5),
               (int)(fps * 1000.0 + 0.5));
+}
+
+// (TEE Vanced V4.0.4 Test 2) see video-player.h
+void updateVideoDisplayRate(VideoPlayer *player)
+{
+   if (!player) return;
+   double screenHz = screenRefreshHz();
+   lock(&player->lock);
+   double off = screenHz - player->syncScreenHz;
+   if (off > 0.001 || off < -0.001) {
+      player->syncPerFrame = 0;
+      player->syncActive = 0;   // locks on again from a picture chosen by the clock
+      player->syncVblanks = 0;
+      setUpDisplaySync(player);
+   }
+   unlock(&player->lock);
 }
 
 void setVideoVp9Spes(int spes) { vp9Spes = spes == 5 ? 5 : 6; }

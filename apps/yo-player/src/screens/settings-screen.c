@@ -14,6 +14,7 @@
 #include "screens/settings-screen.h"
 #include "screens/region-screen.h"   // openRegionScreen: X on the Region row
 #include "screens/language-screen.h" // (V3.1.0) openLanguagePicker: X on the Language row
+#include "screens/display-area-screen.h" // (V4.0.4) openDisplayAreaScreen: X on the Display area row
 #include "i18n.h"                    // (V3.1.0) tr, and the language in use with its flag
 #include "storage.h"
 #include "settings.h"            // the content region: its name for the Region row
@@ -143,6 +144,12 @@
 // (V3.1.1 Test 33) the Design row under the language's, one row pitch on: its name, and Gold or Blue on one lit segment
 // at the card's right edge (as Region's value), as wide as the longer word needs - at most half the card
 #define DESIGN_SEG_MIN_W 100
+// (V4.0.4) the Display area row under Design: "92 %" on a lit segment as Design's word. The card then reaches nearly to the
+// safe line, so this page's hints moved up beside the clock, as Home has its top hint row
+#define AREA_SEG_MIN_W   90
+#define AREA_PAD         14     // "100 %" -> its segment's edges: tighter than Region's, so the row's name has room
+#define HEADER_HINTS_Y   (HEADER_Y + (HEADER_H - UI_HINT_GLYPH_H) / 2)   // the hint row, centred on the header band
+#define HEADER_GAP       40     // the hint row -> the clock, as on Home
 
 // The words on the controls are rendered once in white and tinted when drawn (as the rail's names are):
 // a segment's word takes three colours by state, and re-colouring a label would rasterise it again.
@@ -154,6 +161,7 @@
 enum {
    ROW_LANGUAGE,   // (V3.1.0) in the card under About
    ROW_DESIGN,     // (V3.1.1 Test 33) ... and under it: Gold or Blue
+   ROW_DISPLAY,    // (V4.0.4) ... and under that: the display area (overscan)
    ROW_AUTOPLAY,
    ROW_REGION,
    ROW_SKIP_FIRST,
@@ -170,6 +178,7 @@ static Label       switchLabels[2];               // "Off" [0] / "On" [1] in whi
 static Label       regionLabel;                   // the country in use, in white at 800 like a lit segment's word
 static Label       languageHeading;               // (V3.1.0) the Language card's title (Test 33: "General")
 static Label       designLabels[2];               // (Test 33) "Gold" [0] / "Blue" [1] in white at 800, as Region's
+static Label       areaLabel;                     // (V4.0.4) the display area, "92 %", in white at 800 as Design's word
 static GfxTexture  languageFlag;                  // ... and the flag of the language in use
 static UiHints     hints;
 static ButtonRepeat navigateRepeat;
@@ -185,6 +194,8 @@ static struct {
    int languageY, languageCardH;   // (V3.1.0) the Language card's top and height
    int segW, rowPitch;             // (V3.1.0) a segment's width, the skip rows' pitch
    int designSegW;                 // (Test 33) the Design value's segment
+   int areaSegW, areaShown;        // (V4.0.4) the Display area value's segment, and the per cent its label shows
+   int cardPitch;                  // (V4.0.4) the General card's rows' pitch: 68, closer should a long note push it down
    unsigned languageSeen;          // (V3.1.0) the language the labels are in (i18nRevision)
    int panelRow;                   // (Test 34) the panel's row LEFT went to the General card from: RIGHT goes back
    uint32_t boxEdge;      // the hairline blended over surface-1, opaque
@@ -261,13 +272,18 @@ static void layOut(void)
    state.noteBaseline = state.linkBaseline + NOTE_GAP;
    state.cardH        = lastBaselineOf(&noteLabel, state.noteBaseline) + CARD_PAD_BOTTOM - BODY_Y;
    state.languageY     = BODY_Y + state.cardH + LANG_CARD_GAP;
-   state.languageCardH = LANG_ROW_DY + ROW_PITCH_MAX + ROW_H + LANG_CARD_BOTTOM;   // (Test 33) two rows
+   // (V4.0.4) three rows, 68 apart - closer (down to a row's height) should a note of three lines leave less room
+   int cardRoom = UI_SAFE_BOTTOM - LANG_CARD_BOTTOM - ROW_H - (state.languageY + LANG_ROW_DY);
+   state.cardPitch = cardRoom / 2 < ROW_PITCH_MAX ? cardRoom / 2 : ROW_PITCH_MAX;
+   if (state.cardPitch < ROW_H) state.cardPitch = ROW_H;
+   state.languageCardH = LANG_ROW_DY + 2 * state.cardPitch + ROW_H + LANG_CARD_BOTTOM;   // (Test 33) two rows, (V4.0.4) three
 }
 
 static int rowY(int row)
 {
    if (row == ROW_LANGUAGE) return state.languageY + LANG_ROW_DY;
-   if (row == ROW_DESIGN)   return state.languageY + LANG_ROW_DY + ROW_PITCH_MAX;   // (Test 33)
+   if (row == ROW_DESIGN)   return state.languageY + LANG_ROW_DY + state.cardPitch;       // (Test 33)
+   if (row == ROW_DISPLAY)  return state.languageY + LANG_ROW_DY + 2 * state.cardPitch;   // (V4.0.4)
    if (row == ROW_AUTOPLAY) return state.autoplayY;
    if (row == ROW_REGION)   return state.regionY;
    return state.categoryY + (row - ROW_SKIP_FIRST) * ROW_PITCH;
@@ -359,6 +375,11 @@ static void initSettings(void)
    state.designSegW = designWord + 2 * REGION_PAD;
    if (state.designSegW < DESIGN_SEG_MIN_W) state.designSegW = DESIGN_SEG_MIN_W;
    if (state.designSegW > (CARD_W - 2 * CARD_PAD_X) / 2) state.designSegW = (CARD_W - 2 * CARD_PAD_X) / 2;
+   // (V4.0.4) the Display area value: as wide as "100 %" needs
+   uiInitLabel(&areaLabel, ROW_FOCUS_WEIGHT, 0, 0, AUTO, SEG_TEXT, TEXT_TINTABLE, TEXT_NOWRAP, "100 %");
+   state.areaSegW = areaLabel.tt.tex.w + 2 * AREA_PAD;
+   if (state.areaSegW < AREA_SEG_MIN_W) state.areaSegW = AREA_SEG_MIN_W;
+   state.areaShown = 100;
    int nameW = GROUP_X - NAME_GAP - (TEXT_X + DOT_SIZE + DOT_GAP);
    for (int row = 0; row < ROW_SKIP_END; row++) {
       const char *name;
@@ -370,6 +391,10 @@ static void initSettings(void)
       else if (row == ROW_DESIGN) {     // (Test 33) its name, short of its value
          name  = tr("Design");
          width = CARD_W - 2 * CARD_PAD_X - (state.designSegW + 2 * GROUP_PAD) - NAME_GAP;
+      }
+      else if (row == ROW_DISPLAY) {    // (V4.0.4) likewise
+         name  = tr("Display area");
+         width = CARD_W - 2 * CARD_PAD_X - (state.areaSegW + 2 * GROUP_PAD) - NAME_GAP / 2;
       }
       else if (row == ROW_AUTOPLAY) name = tr("Autoplay next video");
       else if (row == ROW_REGION)   name = tr("Region");
@@ -428,7 +453,7 @@ static void updateSettings(void)
    // (V3.1.1 Test 34, TEE) LEFT from the panel goes to the General card at the bottom left first, and only LEFT there
    // opens the rail; RIGHT in the card goes back to the panel's row it came from
    if (!isSidebarFocused()) {
-      int inCard = state.selected == ROW_LANGUAGE || state.selected == ROW_DESIGN;
+      int inCard = state.selected == ROW_LANGUAGE || state.selected == ROW_DESIGN || state.selected == ROW_DISPLAY;
       if (!inCard && isPadButtonPressed(PAD_BTN_LEFT)) {
          state.panelRow = state.selected;
          state.selected = ROW_LANGUAGE;
@@ -456,6 +481,7 @@ static void updateSettings(void)
    if (isPadButtonPressed(PAD_BTN_CROSS)) {
       if (state.selected == ROW_REGION) { openRegionScreen(); return; }   // a list to pick from, not a toggle
       if (state.selected == ROW_LANGUAGE) { openLanguagePicker(0); return; }   // (V3.1.0) likewise
+      if (state.selected == ROW_DISPLAY) { openDisplayAreaScreen(); return; }   // (V4.0.4) its own page, with the frame
       if (state.selected == ROW_DESIGN) {   // (Test 33) gold <-> blue, at once: this page anew in it, the rail too, and
          setDesignBlue(!isDesignBlue());    // every page below it when it is next in front (i18nRelabelAll)
          i18nRelabelAll();
@@ -625,6 +651,30 @@ static void drawDesignRow(void)
    if (focused) uiDrawFocusRing(segX, segY, segW, SEG_H, UI_RING_SEGMENT, activeTheme->textPrimary);
 }
 
+// (V4.0.4) the Display area row under Design: its name, and the per cent in use on one lit segment as Design's word -
+// re-read on every draw like the other values (the label renders only when it changes, back from its page)
+static void drawDisplayRow(void)
+{
+   int x = CARD_X + CARD_PAD_X, y = rowY(ROW_DISPLAY), focused = state.selected == ROW_DISPLAY;
+   if (focused)
+      uiFillRounded(x - ROW_PLATE_OUT, y, CARD_W - 2 * CARD_PAD_X + 2 * ROW_PLATE_OUT, ROW_H, UI_RADIUS_ROW, activeTheme->hintFill);
+   const Label *name = &rowLabels[ROW_DISPLAY][focused];
+   uiDrawLabelAt(name, x, uiLabelYForCenter(name, y, ROW_H));
+   if (state.areaShown != getDisplayArea()) {
+      char text[16];
+      state.areaShown = getDisplayArea();
+      snprintf(text, sizeof text, "%d %%", state.areaShown);
+      setLabelText(&areaLabel, text);
+   }
+   int segW = state.areaSegW, groupW = segW + 2 * GROUP_PAD, groupX = CARD_X + CARD_W - CARD_PAD_X - groupW;
+   int groupY = y + (ROW_H - GROUP_H) / 2, segX = groupX + GROUP_PAD, segY = groupY + GROUP_PAD;
+   uiFillRounded(groupX, groupY, groupW, GROUP_H, UI_RADIUS_ROW, activeTheme->appBg);
+   uiFillRounded(segX, segY, segW, SEG_H, SEG_RADIUS, focused ? activeTheme->accent : activeTheme->surface3);
+   drawTinted(&areaLabel, segX + (segW - areaLabel.tt.tex.w) / 2, uiLabelYForCenter(&areaLabel, segY, SEG_H),
+              focused ? activeTheme->onAccent : activeTheme->textPrimary);
+   if (focused) uiDrawFocusRing(segX, segY, segW, SEG_H, UI_RING_SEGMENT, activeTheme->textPrimary);
+}
+
 static void drawPanel(void)
 {
    drawBox(PANEL_X, BODY_Y, PANEL_W, state.panelH);
@@ -646,11 +696,12 @@ static void drawSettings(void)
    drawCard();
    drawLanguageCard();   // (V3.1.0)
    drawDesignRow();      // (V3.1.1 Test 33)
+   drawDisplayRow();     // (V4.0.4)
    drawPanel();
-   // bottom left, under the About card, where the Ember settings design (Bild 3) puts this screen's hints
-   uiDrawHints(&hints, CONTENT_X, UI_HINTS_BOTTOM_Y, UI_ALIGN_LEFT);
-   // The rail, open, goes over everything - the hints included: they start at x 176, inside the open panel,
-   // and drawn over it they would run into its names. Its scrim dims them with the rest of the page.
+   // (V4.0.4) up beside the clock, as Home's top hint row: the General card's third row reaches down to where the Ember
+   // settings design (Bild 3) had them, bottom left under the About card
+   uiDrawHints(&hints, UI_SAFE_RIGHT - uiGetClockWidth() - HEADER_GAP, HEADER_HINTS_Y, UI_ALIGN_RIGHT);
+   // The rail, open, goes over everything. Its scrim dims the page under it.
    if (isSidebarFocused()) drawSidebar(state.screenH);
 }
 
@@ -673,6 +724,7 @@ static void termSettings(void)
    freeLabel(&languageHeading);
    freeLabel(&designLabels[0]);   // (Test 33)
    freeLabel(&designLabels[1]);
+   freeLabel(&areaLabel);   // (V4.0.4)
    if (languageFlag.offset) retireGfxTexture(&languageFlag);
    // no closeFont: the fonts belong to ui-fonts.c and every other screen is still drawing with them
 }

@@ -389,3 +389,9 @@
 380	İndirmeler: R3, YouTube'un video için sunduğu biçimleri listeler - çözünürlük, fps, codec ve dosya boyutu - ve seçtiğini indirir.
 381	Düzeltildi: VP9 videolar (1440p, 4K) bitişten yaklaşık bir saniye önce yükleme halkasıyla duruyordu.
 382	XMB için artık 720p de var, ayrıca Müzik sütunu için yalnızca ses M4A olarak (YouTube'un AAC sesi, değiştirilmeden).
+383	Ekran alanı
+384	Televizyonun görüntünün kenarlarını kesiyorsa, çerçevenin dört köşesini de görene kadar küçült.
+385	Sıfırla
+386	Kaydet
+387	TEE'nin HDMI moduyla (CFW) videolar, fps değerleri uyuyorsa 24 Hz'de gerçek 4K veya 50 ya da 30 Hz'de 1440p olarak gösterilir. Menüler 1080p kalır.
+388	Ayarlar > Genel > Ekran alanı: televizyonun kenarları kesiyorsa görüntüyü küçültür.

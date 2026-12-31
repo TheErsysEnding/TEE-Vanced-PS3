@@ -134,6 +134,33 @@ void  drawGfxYuvPlanes(int x, int y, int w, int h, const GfxYuvPlanes *planes);
 int getGfxScreenWidth(void);
 int getGfxScreenHeight(void);
 
+// (TEE Vanced V4.0.4) the display area: everything drawn on the screen - the UI and the video alike - is shrunk to this
+// share of the screen around its middle, for a TV that cuts the picture's edges off (overscan). In per cent, 80 to 100
+// (100 = the whole screen, the default); it applies from the next frame on. The virtual canvas stays 1920x1080: the
+// viewport does the shrinking, so no draw call changes and nothing costs more. Offscreen targets are never shrunk.
+void setGfxDisplayArea(int percent);
+int  getGfxDisplayArea(void);
+
+// (TEE Vanced V4.0.4 Test 2) another video mode while the app runs: display buffers of another size, and the console asked
+// for the resolution that goes with them. It is there for the modes TEE's HDMI mod puts behind two resolutions nobody uses
+// (3840x2160 behind 1440x1080, 2560x1440 behind 1600x1080): hires-output.h of the app knows them and checks that they
+// came, gfx only makes the buffers and asks. The virtual canvas stays 1920x1080, the viewport scales it up. Up to 30 Hz
+// there are two buffers and no frame is queued ahead - a frame has 33 ms or more, and what is drawn now is on the screen
+// one vertical blank later -; above, three buffers and one frame ahead, as in initGfx's mode.
+typedef struct {
+   int resolutionId;     // for cellVideoOutConfigure (CELL_VIDEO_OUT_RESOLUTION_*), asked for as 16:9
+   int width, height;    // the display buffers, in the screen's own pixels
+   int milliHz;          // the mode's vertical blanks in 1000 s
+} GfxOutput;
+// UI thread, between two frames; waits for the last flip and the RSX. 0: asked for - the screen follows within a second
+// or two, draw black frames meanwhile (one at a time: getGfxFlipsPending) -, -1: nothing changed (no memory, refused).
+// NULL: back to the mode initGfx found. The size in use again with another resolutionId only asks again.
+int  setGfxOutput(const GfxOutput *output);
+int  getGfxOutputWidth(void);      // the display buffers' pixels - not the virtual canvas
+int  getGfxOutputHeight(void);
+int  getGfxRefreshMilliHz(void);   // the screen's rate as the mode in use has it (59940, 23995 ...), 0: not known
+int  getGfxFlipsPending(void);     // flips queued that the screen has not shown yet
+
 // the rsx clocks the console is actually running at. stock is 500 / 650 MHz;
 // an overclocked cfw reports higher values here.
 int getGfxCoreClockMhz(void);

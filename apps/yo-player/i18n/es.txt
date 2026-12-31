@@ -390,3 +390,9 @@
 380	Descargas: R3 muestra los formatos que YouTube ofrece para el video - resolución, fps, códec y tamaño - y descarga el que elijas.
 381	Corregido: los videos VP9 (1440p, 4K) se detenían cerca de un segundo antes del final con el círculo de carga.
 382	Para el XMB también 720p, y solo el sonido como M4A para su columna Música (el AAC de YouTube, sin cambios).
+383	Zona visible
+384	Si tu TV corta los bordes de la imagen, hazla más pequeña hasta que veas las cuatro esquinas del marco.
+385	Restablecer
+386	Guardar
+387	Con el mod HDMI de TEE (CFW), los videos se ven en 4K real a 24 Hz, o en 1440p a 50 o 30 Hz, si sus fps coinciden. Los menús siguen en 1080p.
+388	Ajustes > General > Zona visible: reduce la imagen si tu televisor corta los bordes.

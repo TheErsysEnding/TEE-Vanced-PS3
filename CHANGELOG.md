@@ -3,6 +3,35 @@
 Every release listed here was installed and used on a real PS3 (EVILNAT 4.92 DEX)
 before it was tagged. Anything that had not been is said so plainly.
 
+## V4.0.4 (v4.0.4) — 2026-12-31
+
+Where each part was tried before the tag: on TEE's console the 4K and the 1440p output, where Test 2 - which is V4.0.4
+but for its version name and the welcome page - was installed and worked; everything else in RPCS3 (below). RPCS3 knows
+neither the hypervisor nor the big modes, so there the change of mode was simulated.
+
+### In short
+
+- **Real 4K and 1440p on the TV, with TEE's HDMI mod** (https://github.com/TheErsysEnding/ps3-real-4k-1440p, CFW only:
+  Evilnat 4.93). A video whose frame rate fits the mode switched on in the mod's patcher plays in it: 24 fps in
+  3840 x 2160 at 24 Hz, 25 and 50 fps in 2560 x 1440 at 50 Hz, 30 fps in 2560 x 1440 at 30 Hz. The menus stay in
+  1080p60, and so does everything else: other frame rates, Shorts, consoles without the mod. The mod's 1080p 94 Hz and
+  720p 120 Hz are not used, no video has a use for them.
+- In such a mode Auto takes the VP9 stream up to the mode's height by itself. Changes of quality and autoplay keep the
+  mode while the frame rate fits; downloads and live streams go by the same rule. R3's panel has a line for the screen.
+- The hypervisor's memory is only read, never written. If the mode does not come up, the app is back in 1080p60 after
+  about 10 seconds and does not ask for it again until its next start. `hdmi-mod=off` in settings.txt switches it off.
+- **Display area** (GitHub issue #17): Settings > General makes the whole picture smaller, 80 to 100 %, for TVs that cut
+  off the edges.
+- The welcome page lists V4.0.4's changes, V4.0.3's, and V4.0.2's age-restricted videos.
+
+### The test builds
+
+- **V4.0.4 Test 1 Area** (2026-12-21): the display area. RPCS3: Settings, Home and a playing video at 92 %, saved and
+  read back at the next start.
+- **V4.0.4 Test 2 4K** (2026-12-26): the HDMI mod's modes. RPCS3, simulated: 4K at 24 Hz 480 of 480 pictures shown and
+  1440p at 50 Hz 1000 of 1000, none late; 1440p at 30 Hz, two live streams, two downloads, autoplay into a fitting and an
+  unfitting video, a display area of 90 % in 4K, and a mode that never comes. Then on TEE's console: 4K and 1440p worked.
+
 ## V4.0.3 (v4.0.3) — 2026-12-16
 
 Where each part was tried before the tag: in RPCS3 (below), and on TEE's console, where Test 3 - which is V4.0.3 but
